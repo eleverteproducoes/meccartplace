@@ -1,0 +1,225 @@
+index.html
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#171719">
+  <meta name="description" content="Descubra produtos, compare opções e encontre boas oportunidades na MECCARTPLACE.">
+  <title>MECCARTPLACE | Descubra. Compare. Escolha.</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f8f7f5;
+      color: #171719;
+    }
+
+    header {
+      background: #171719;
+      color: white;
+      padding: 22px 6%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .logo {
+      font-size: 25px;
+      font-weight: 800;
+      letter-spacing: -1px;
+    }
+
+    .logo span { color: #d52d48; }
+
+    nav { display: flex; gap: 20px; flex-wrap: wrap; }
+
+    nav a {
+      color: white;
+      text-decoration: none;
+      font-size: 13px;
+    }
+
+    .hero {
+      background: #171719;
+      color: white;
+      padding: 75px 7% 90px;
+      text-align: center;
+    }
+
+    .hero small {
+      color: #ed7183;
+      letter-spacing: 3px;
+      font-weight: bold;
+    }
+
+    .hero h1 {
+      font-size: clamp(36px, 7vw, 64px);
+      margin: 20px 0;
+      letter-spacing: -2px;
+    }
+
+    .hero h1 span { color: #d52d48; }
+
+    .hero p {
+      color: #d4d1d1;
+      max-width: 550px;
+      margin: auto;
+      line-height: 1.7;
+    }
+
+    .search {
+      display: flex;
+      max-width: 520px;
+      margin: 30px auto 0;
+      background: white;
+      padding: 6px;
+      border-radius: 8px;
+    }
+
+    .search input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      padding: 12px;
+      font-size: 14px;
+    }
+
+    .search button {
+      background: #d52d48;
+      color: white;
+      border: 0;
+      padding: 12px 18px;
+      border-radius: 6px;
+      font-weight: bold;
+    }
+
+    main { padding: 55px 6%; }
+
+    .section-title {
+      font-size: 25px;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      color: #777;
+      margin-bottom: 28px;
+      line-height: 1.5;
+    }
+
+    .categories {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 14px;
+    }
+
+    .category {
+      background: white;
+      border: 1px solid #eee;
+      border-radius: 10px;
+      padding: 24px 12px;
+      text-align: center;
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .category span {
+      display: block;
+      font-size: 27px;
+      margin-bottom: 12px;
+    }
+
+    .featured {
+      margin-top: 65px;
+      padding: 35px;
+      background: white;
+      border-radius: 12px;
+      border-left: 4px solid #d52d48;
+    }
+
+    .featured h2 { margin-bottom: 12px; }
+
+    .featured p {
+      color: #666;
+      line-height: 1.7;
+    }
+
+    footer {
+      background: #171719;
+      color: white;
+      text-align: center;
+      padding: 35px 6%;
+      line-height: 2;
+      font-size: 13px;
+    }
+
+    footer span { color: #d52d48; }
+
+    @media (max-width: 600px) {
+      header { justify-content: center; }
+      nav { justify-content: center; gap: 13px; }
+      .hero { padding: 55px 6%; }
+      main { padding: 40px 5%; }
+      .featured { padding: 25px 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">MECCART<span>PLACE</span></div>
+  <nav>
+    <a href="#inicio">Início</a>
+    <a href="#categorias">Categorias</a>
+    <a href="#destaques">Destaques</a>
+  </nav>
+</header>
+
+<section class="hero" id="inicio">
+  <small>UM NOVO JEITO DE DESCOBRIR</small>
+  <h1>Encontre o que <span>combina</span> com você.</h1>
+  <p>Explore produtos, conheça novidades e descubra oportunidades em diferentes categorias.</p>
+
+  <form class="search" onsubmit="event.preventDefault(); alert('Nossa busca estará disponível em breve!');">
+    <input type="search" placeholder="O que você está procurando?">
+    <button type="submit">Buscar</button>
+  </form>
+</section>
+
+<main>
+  <section id="categorias">
+    <h2 class="section-title">Explore categorias</h2>
+    <p class="subtitle">Um universo de possibilidades em um só lugar.</p>
+
+    <div class="categories">
+      <div class="category"><span>📱</span>Tecnologia</div>
+      <div class="category"><span>🏠</span>Casa</div>
+      <div class="category"><span>👕</span>Moda</div>
+      <div class="category"><span>✨</span>Beleza</div>
+      <div class="category"><span>🏍️</span>Automotivo</div>
+      <div class="category"><span>⚽</span>Esportes</div>
+      <div class="category"><span>🎮</span>Games</div>
+      <div class="category"><span>🧸</span>Infantil</div>
+    </div>
+  </section>
+
+  <section class="featured" id="destaques">
+    <h2>Novidades estão chegando.</h2>
+    <p>Estamos preparando uma seleção especial de produtos e oportunidades para você. Em breve, a MECCARTPLACE estará pronta para explorar.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="logo">MECCART<span>PLACE</span></div>
+  <p>Descubra. Compare. Escolha.</p>
+  <p>© 2026 MECCARTPLACE. Todos os direitos reservados.</p>
+  <p>Alguns links poderão gerar comissões de afiliados.</p>
+</footer>
+
+</body>
+</html>
