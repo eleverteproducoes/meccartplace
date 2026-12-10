@@ -97,3 +97,12 @@ summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere }
 #catalogo, #conteudo { scroll-margin-top: 150px }
 @media (max-width: 960px) { .distribution { grid-template-columns: 1fr; gap: 0 } }
 @media (max-width: 640px) { .fields { grid-template-columns: 1fr } .publish { position: static } }
+
+/* Tabler integration: preserve MECCARTPLACE branding and existing chart layout. */
+body { --tblr-body-bg: var(--background); --tblr-body-color: var(--text); --tblr-primary: #eac47d; --tblr-border-color: var(--line); }
+.sidebar.navbar { align-items: stretch; justify-content: flex-start; }
+.sidebar .navbar-brand { margin: 0; }
+.card.panel, .metrics .card { --tblr-card-bg: var(--surface); --tblr-card-border-color: var(--line); box-shadow: 0 2px 8px #0002; }
+.table { --tblr-table-color: var(--text); --tblr-table-bg: transparent; }
+.btn { white-space: normal; }
+@media (max-width:760px) { .sidebar.navbar { align-items: center; } }

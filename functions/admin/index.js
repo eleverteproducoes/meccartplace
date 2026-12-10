@@ -1,17 +1,18 @@
 export function onRequestGet() {
   return new Response(`<!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-bs-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Visão geral | MECCARTPLACE</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <script src="/assets/admin.js" defer></script>
 </head>
-<body>
-<aside class="sidebar">
-  <a class="brand" href="/admin" aria-label="MECCARTPLACE, visão geral"><img src="/assets/logo.svg" alt="MECCARTPLACE"></a>
+<body class="layout-fluid">
+<aside class="sidebar navbar navbar-dark">
+  <a class="brand navbar-brand" href="/admin" aria-label="MECCARTPLACE, visão geral"><img src="/assets/logo.svg" alt="MECCARTPLACE"></a>
   <nav aria-label="Painel administrativo">
     <a href="#visao-geral">Visão geral</a>
     <a href="#trafego">Tráfego</a>
@@ -35,13 +36,13 @@ export function onRequestGet() {
     </fieldset>
   </header>
   <div class="metrics">
-    <section><h2>Visualizações</h2><strong id="views">—</strong><p id="view-change">No período selecionado</p></section>
-    <section><h2>Cliques em ofertas</h2><strong id="clicks">—</strong><p id="click-change">No período selecionado</p></section>
-    <section><h2>Cliques por 100 visualizações</h2><strong id="click-rate">—</strong><p>Pode incluir cliques repetidos</p></section>
-    <section><h2>Visualizações recentes</h2><strong id="recent">—</strong><p>Últimos 5 minutos</p></section>
+    <section class="card"><h2>Visualizações</h2><strong id="views">—</strong><p id="view-change">No período selecionado</p></section>
+    <section class="card"><h2>Cliques em ofertas</h2><strong id="clicks">—</strong><p id="click-change">No período selecionado</p></section>
+    <section class="card"><h2>Cliques por 100 visualizações</h2><strong id="click-rate">—</strong><p>Pode incluir cliques repetidos</p></section>
+    <section class="card"><h2>Visualizações recentes</h2><strong id="recent">—</strong><p>Últimos 5 minutos</p></section>
   </div>
-  <section class="panel chart" id="trafego">
-    <div class="panel-header">
+  <section class="card panel chart" id="trafego">
+    <div class="card panel-header">
       <div><h2>Tráfego ao longo do tempo</h2><p id="chart-period">Horário de São Paulo</p></div>
       <p class="legend"><span class="views">●</span> Visualizações <span class="clicks">●</span> Cliques</p>
     </div>
@@ -51,12 +52,12 @@ export function onRequestGet() {
     <p id="empty-chart" hidden>Nenhuma atividade registrada neste período.</p>
   </section>
   <div class="distribution">
-    <section class="panel"><h2>Cliques por produto</h2><div id="product-pie" class="pie"></div></section>
-    <section class="panel"><h2>Cliques por categoria</h2><div id="category-pie" class="pie"></div></section>
+    <section class="card panel"><h2>Cliques por produto</h2><div id="product-pie" class="pie"></div></section>
+    <section class="card panel"><h2>Cliques por categoria</h2><div id="category-pie" class="pie"></div></section>
   </div>
-  <section class="panel products" id="produtos">
-    <div class="panel-header"><div><h2>Desempenho por produto</h2><p>Produtos ordenados pelo número de cliques no período.</p></div></div>
-    <table>
+  <section class="card panel products" id="produtos">
+    <div class="card panel-header"><div><h2>Desempenho por produto</h2><p>Produtos ordenados pelo número de cliques no período.</p></div></div>
+    <table class="table table-vcenter">
       <thead><tr><th scope="col">Produto</th><th scope="col">Cliques</th><th scope="col">Participação</th></tr></thead>
       <tbody id="product-rows"></tbody>
     </table>
