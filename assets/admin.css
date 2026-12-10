@@ -1,0 +1,20 @@
+:root{color-scheme:dark;--bg:#151419;--card:#201f25;--line:#3c3942;--gold:#f3cb79;--silver:#a6c4fa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#f5f2ed;font:1rem/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:clamp(1rem,4vw,3rem)}
+header{margin-bottom:1.5rem}
+header p:first-child{color:var(--gold);letter-spacing:.15em;font-weight:700}
+h1,h2,p{margin:0 0 .65rem}
+h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.15}
+h2{font-size:1rem}
+#status,.chart p{color:#cfccd5}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:1.25rem;margin-bottom:1rem}
+strong{font-size:2rem}
+.views{color:var(--gold)}
+.clicks{color:var(--silver);margin-left:.7rem}
+svg{width:100%;display:block}
+svg text{fill:#cfccd5;font:14px system-ui,sans-serif}
+table{width:100%;border-collapse:collapse}
+td,th{padding:.6rem .1rem;text-align:left;border-bottom:1px solid var(--line)}
+td:last-child,th:last-child{text-align:right}
