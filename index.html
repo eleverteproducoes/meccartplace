@@ -85,7 +85,7 @@ header{background:var(--black);color:white;position:relative;z-index:5}
 .coming-card h3{font-family:'Manrope';font-size:16px;margin:15px 0 7px}
 .coming-card p{font-size:12px;color:var(--muted);line-height:1.7}
 .product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px;margin-top:30px}
-.product-card{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff;transition:transform .25s,box-shadow .25s}
+.product-card{scroll-margin-top:100px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff;transition:transform .25s,box-shadow .25s}
 .product-card:hover{transform:translateY(-4px);box-shadow:0 12px 30px #00000012}
 .product-image{height:240px;background:#f7f4f2;display:flex;align-items:center;justify-content:center}
 .product-image img{width:100%;height:100%;object-fit:contain;padding:18px}
@@ -204,7 +204,7 @@ footer{background:#111113;color:white;padding:55px 5% 25px}
 <div class="product-grid" id="novidades">
 
   <!-- LATTAFA YARA -->
-  <article class="product-card">
+  <article class="product-card" id="lattafa-yara" data-product="lattafa-yara">
     <div class="product-image">
       <img src="https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=650&q=85" alt="Imagem ilustrativa do perfume Lattafa Yara">
     </div>
@@ -212,12 +212,13 @@ footer{background:#111113;color:white;padding:55px 5% 25px}
       <span class="product-category">PERFUMES</span>
       <h3>Lattafa Yara Eau de Parfum 100 ml</h3>
       <p>Uma fragrância importada para quem procura uma nova descoberta.</p>
+      <p class="offer-detail" aria-live="polite" hidden></p>
       <a class="product-button" href="https://meli.la/1E7XCi9" target="_blank" rel="noopener sponsored">VER OFERTA ↗</a>
     </div>
   </article>
 
   <!-- LATTAFA ASAD -->
-  <article class="product-card">
+  <article class="product-card" id="lattafa-asad" data-product="lattafa-asad">
     <div class="product-image">
       <img src="https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=650&q=85" alt="Imagem ilustrativa do perfume Lattafa Asad">
     </div>
@@ -225,11 +226,12 @@ footer{background:#111113;color:white;padding:55px 5% 25px}
       <span class="product-category">PERFUMES</span>
       <h3>Lattafa Asad EDP 100 ml</h3>
       <p>Uma fragrância masculina importada para quem busca personalidade e presença.</p>
+      <p class="offer-detail" aria-live="polite" hidden></p>
       <a class="product-button" href="https://meli.la/1Q7336B" target="_blank" rel="noopener sponsored">VER OFERTA ↗</a>
     </div>
   </article>
 <!-- REDMI BUDS 6 PLAY -->
-<article class="product-card">
+<article class="product-card" id="redmi-buds-6-play" data-product="redmi-buds-6-play">
   <div class="product-image">
     <img src="https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?auto=format&fit=crop&w=650&q=85"
          alt="Imagem ilustrativa de fones Redmi Buds 6 Play">
@@ -238,10 +240,13 @@ footer{background:#111113;color:white;padding:55px 5% 25px}
     <span class="product-category">ELETRÔNICOS</span>
     <h3>Redmi Buds 6 Play</h3>
     <p>Fones sem fio para acompanhar sua rotina com praticidade.</p>
+    <p class="offer-detail" aria-live="polite" hidden></p>
     <a class="product-button" href="https://meli.la/2sUpm2o"
        target="_blank" rel="noopener sponsored">VER OFERTA ↗</a>
-  <!-- CARREGADOR APPLE 20W -->
-<article class="product-card">
+  </div>
+</article>
+<!-- CARREGADOR APPLE 20W -->
+<article class="product-card" id="apple-usb-c-20w" data-product="apple-usb-c-20w">
   <div class="product-image">
     <img src="https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=650&q=85"
          alt="Imagem ilustrativa de carregador USB-C Apple">
@@ -250,7 +255,7 @@ footer{background:#111113;color:white;padding:55px 5% 25px}
     <span class="product-category">ACESSÓRIOS PARA CELULAR</span>
     <h3>Adaptador de energia Apple USB-C 20W</h3>
     <p>Carregador compacto para dispositivos Apple compatíveis.</p>
-    <p><strong></strong></p>
+    <p class="offer-detail" aria-live="polite" hidden></p>
     <a class="product-button" href="https://meli.la/2YYDww2"
        target="_blank" rel="noopener sponsored">VER OFERTA ↗</a>
 
@@ -262,17 +267,17 @@ footer{background:#111113;color:white;padding:55px 5% 25px}
   Alguns links desta página são links de afiliado. Podemos receber uma comissão por compras realizadas, sem custo adicional para você.
 </p>
    
-<a class="category" href="#destaques">
+<a class="category" href="#lattafa-yara">
   <img src="https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=650&q=80" alt="Perfumes">
   <span class="category-name">Perfumes ↗</span>
 </a>
 
-<a class="category" href="#destaques">
+<a class="category" href="#apple-usb-c-20w">
   <img src="https://images.unsplash.com/photo-1511709268805-4e9042af9f23?auto=format&fit=crop&w=650&q=80" alt="Acessórios para celular">
   <span class="category-name">Acessórios ↗</span>
 </a>
 
-<a class="category" href="#destaques">
+<a class="category" href="#redmi-buds-6-play">
   <img src="https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=650&q=80" alt="Eletrônicos">
   <span class="category-name">Eletrônicos ↗</span>
 </a>
@@ -298,7 +303,7 @@ footer{background:#111113;color:white;padding:55px 5% 25px}
    <div class="section-heading" style="margin-top:65px;margin-bottom:0">
     <div><div class="kicker">EM CONSTRUÇÃO</div><h2>Uma vitrine de possibilidades.</h2><p class="section-description">Estamos preparando novidades para cada categoria.</p></div>
    </div>
-   <div class="coming-grid" id="novidades">
+   <div class="coming-grid">
     <article class="coming-card"><span>✦</span><h3>Seleções especiais</h3><p>Produtos escolhidos para facilitar sua busca por boas opções.</p></article>
     <article class="coming-card"><span>⌕</span><h3>Descobertas do momento</h3><p>Novidades e oportunidades reunidas em um só lugar.</p></article>
     <article class="coming-card"><span>♡</span><h3>Mais praticidade</h3><p>Uma experiência simples para comparar e encontrar o que procura.</p></article>
@@ -332,5 +337,6 @@ footer{background:#111113;color:white;padding:55px 5% 25px}
  </div>
 </footer>
 <script src="assets/menu.js" defer></script>
+<script src="assets/offers.js" defer></script>
 </body>
 </html>
