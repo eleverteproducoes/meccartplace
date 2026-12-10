@@ -1,3 +1,4 @@
+import { readSite } from '../../lib/site.js';
 const periods = new Map([['1', [60, 5]], ['6', [360, 15]], ['24', [1440, 60]]]);
 
 export async function onRequestGet({ request, env }) {
@@ -23,7 +24,9 @@ export async function onRequestGet({ request, env }) {
         "SELECT COALESCE(SUM(total), 0) AS total FROM traffic WHERE minute BETWEEN ? AND ? AND event = 'view'"
       ).bind(minute - 4, minute),
     ]);
+    const site = await readSite(env.TRAFFIC_DB);
     return Response.json({
+      products: site.products.map(({ id, name, category }) => ({ id, name, category })),
       start, interval, slots: duration / interval,
       current: current.results, previous: previous.results, timeline: timeline.results,
       recent: recent.results[0].total, updatedAt: now,

@@ -15,7 +15,9 @@ export function onRequestGet() {
   <nav aria-label="Painel administrativo">
     <a href="#visao-geral">Visão geral</a>
     <a href="#trafego">Tráfego</a>
-    <a href="#produtos">Produtos</a>
+    <a href="#produtos">Desempenho</a>
+    <a href="/admin/editor#catalogo">Gerenciar produtos</a>
+    <a href="/admin/editor#conteudo">Editar página inicial</a>
   </nav>
   <a class="store" href="/">Abrir a vitrine <span aria-hidden="true">↗</span></a>
 </aside>
@@ -48,6 +50,10 @@ export function onRequestGet() {
     </div>
     <p id="empty-chart" hidden>Nenhuma atividade registrada neste período.</p>
   </section>
+  <div class="distribution">
+    <section class="panel"><h2>Cliques por produto</h2><div id="product-pie" class="pie"></div></section>
+    <section class="panel"><h2>Cliques por categoria</h2><div id="category-pie" class="pie"></div></section>
+  </div>
   <section class="panel products" id="produtos">
     <div class="panel-header"><div><h2>Desempenho por produto</h2><p>Produtos ordenados pelo número de cliques no período.</p></div></div>
     <table>

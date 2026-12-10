@@ -73,3 +73,27 @@ footer { padding-top: 18px }
   td progress { display: none }
 }
 @media (max-width: 380px) { .metrics { grid-template-columns: 1fr } }
+.distribution { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+.pie { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 20px; color: var(--muted) }
+.pie canvas { width: min(150px, 100%); height: auto }
+.pie ul { flex: 1 1 160px; margin: 0; padding: 0; list-style: none; font-size: 13px; overflow-wrap: anywhere }
+.pie li { margin: 7px 0 }
+.pie svg { width: 12px; display: inline-block; margin-right: 7px }
+.publish, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
+.publish { position: sticky; top: 0; z-index: 1; background: var(--background); padding: 16px 0; border-bottom: 1px solid var(--line) }
+.publish p { flex: 1 1 180px; color: var(--muted) }
+button, .fields input, .fields textarea { border: 1px solid #484c59; border-radius: 8px; padding: 11px 14px; color: var(--text); background: #21242b; font: inherit }
+button { cursor: pointer }
+button.primary { color: #241708; background: var(--gold); font-weight: 650 }
+button:disabled { opacity: .5; cursor: default }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0 }
+.fields label { display: grid; align-content: start; gap: 6px; color: var(--muted); font-size: 13px }
+.fields input, .fields textarea { width: 100%; font-size: 16px }
+.fields textarea { min-height: 100px; resize: vertical }
+.fields img { max-width: 100%; height: 110px; object-fit: contain }
+.hint { color: var(--muted); margin: 10px 0 18px }
+details { border-top: 1px solid var(--line); padding: 15px 0 }
+summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere }
+#catalogo, #conteudo { scroll-margin-top: 150px }
+@media (max-width: 960px) { .distribution { grid-template-columns: 1fr; gap: 0 } }
+@media (max-width: 640px) { .fields { grid-template-columns: 1fr } .publish { position: static } }

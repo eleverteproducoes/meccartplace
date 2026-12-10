@@ -1,9 +1,3 @@
-const products = {
-  'lattafa-yara': 'Lattafa Yara',
-  'lattafa-asad': 'Lattafa Asad',
-  'redmi-buds-6-play': 'Redmi Buds 6 Play',
-  'apple-usb-c-20w': 'Adaptador Apple USB-C 20W',
-};
 const byId = id => document.getElementById(id);
 const chart = byId('activity');
 const status = byId('status');
@@ -65,7 +59,11 @@ function drawActivity({ start, interval, slots, timeline }) {
 }
 
 function totalClicks(totals) {
-  return Object.keys(products).reduce((total, product) => total + (totals.get(product) ?? 0), 0);
+  let total = 0;
+  for (const [event, count] of totals) {
+    if (event !== 'view') total += count;
+  }
+  return total;
 }
 
 function describeChange(current, previous) {
@@ -73,6 +71,41 @@ function describeChange(current, previous) {
   const change = ((current - previous) / previous) * 100;
   if (Math.abs(change) < 0.05) return 'Estável em relação ao período anterior';
   return (change > 0 ? '+' : '') + decimals.format(change) + '% vs. período anterior';
+}
+
+function drawPie(id, rows, total) {
+  const panel = byId(id);
+  panel.replaceChildren();
+  if (!total) {
+    panel.textContent = 'Nenhum clique registrado neste período.';
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 360;
+  canvas.setAttribute('aria-hidden', 'true');
+  const context = canvas.getContext('2d');
+  const legend = document.createElement('ul');
+  const palette = ['#eac47d', '#a9c3ff', '#86d9ac', '#e698ae', '#b79beb', '#74ced4'];
+  let angle = -Math.PI / 2;
+  rows.filter(row => row.count > 0).forEach(({ name, count }, index) => {
+    const end = angle + 2 * Math.PI * count / total;
+    const color = palette[index % palette.length];
+    context.beginPath();
+    context.moveTo(180, 180);
+    context.arc(180, 180, 170, angle, end);
+    context.closePath();
+    context.fillStyle = color;
+    context.fill();
+    angle = end;
+    const item = document.createElement('li');
+    const marker = document.createElementNS(chart.namespaceURI, 'svg');
+    marker.setAttribute('viewBox', '0 0 12 12');
+    marker.setAttribute('aria-hidden', 'true');
+    draw('circle', { cx: 6, cy: 6, r: 5, fill: color }, undefined, marker);
+    item.append(marker, name + ' · ' + integers.format(count) + ' (' + decimals.format(count * 100 / total) + '%)');
+    legend.append(item);
+  });
+  panel.append(canvas, legend);
 }
 
 function render(data) {
@@ -88,8 +121,18 @@ function render(data) {
   byId('click-change').textContent = describeChange(clicks, totalClicks(previous));
   const body = byId('product-rows');
   body.replaceChildren();
-  const sorted = Object.entries(products).map(([id, name]) => ({ name, count: current.get(id) ?? 0 }))
+  const products = new Map(data.products.map(product => [product.id, product]));
+  for (const id of current.keys()) {
+    if (id !== 'view' && !products.has(id)) products.set(id, { name: 'Removido · ' + id, category: 'Produtos removidos' });
+  }
+  const sorted = [...products].map(([id, product]) => ({ ...product, count: current.get(id) ?? 0 }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR'));
+  const categories = new Map();
+  for (const product of sorted) {
+    categories.set(product.category, (categories.get(product.category) ?? 0) + product.count);
+  }
+  drawPie('product-pie', sorted, clicks);
+  drawPie('category-pie', [...categories].map(([name, count]) => ({ name, count })), clicks);
   for (const { name, count } of sorted) {
     const row = body.insertRow();
     const heading = document.createElement('th');

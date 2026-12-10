@@ -1,5 +1,4 @@
-const events = new Set(['view', 'lattafa-yara', 'lattafa-asad', 'redmi-buds-6-play', 'apple-usb-c-20w']);
-
+import { readSite } from '../../lib/site.js';
 export async function onRequestPost({ request, env }) {
   if (!env.TRAFFIC_DB) return new Response(null, { status: 204 });
   const url = new URL(request.url);
@@ -10,7 +9,10 @@ export async function onRequestPost({ request, env }) {
     return new Response(null, { status: 400 });
   }
   const event = await request.text();
-  if (!events.has(event)) return new Response(null, { status: 400 });
+  if (event !== 'view') {
+    const site = await readSite(env.TRAFFIC_DB);
+    if (!site.products.some(item => item.id === event && item.visible)) return new Response(null, { status: 400 });
+  }
 
   const minute = Math.floor(Date.now() / 60000);
   try {
