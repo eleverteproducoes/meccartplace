@@ -13,13 +13,7 @@ export function onRequestGet() {
 <body class="layout-fluid">
 <aside class="sidebar navbar navbar-dark">
   <a class="brand navbar-brand" href="/admin" aria-label="MECCARTPLACE, visão geral"><img src="/assets/logo.svg" alt="MECCARTPLACE"></a>
-  <nav aria-label="Painel administrativo">
-    <a href="#visao-geral">Visão geral</a>
-    <a href="#trafego">Tráfego</a>
-    <a href="#produtos">Desempenho</a>
-    <a href="/admin/editor#catalogo">Gerenciar produtos</a>
-    <a href="/admin/editor#conteudo">Editar página inicial</a>
-  </nav>
+  <nav aria-label="Administração"><small>ANÁLISES</small><a href="/admin">Visão geral</a><a href="/admin#trafego">Tráfego</a><a href="/admin#produtos">Desempenho</a><small>GESTÃO DA LOJA</small><a href="/admin/editor#catalogo">Produtos e afiliados</a><a href="/admin/editor#conteudo">Editar vitrine</a><a href="/admin/ofertas">Monitor de ofertas</a></nav>
   <a class="store" href="/">Abrir a vitrine <span aria-hidden="true">↗</span></a>
 </aside>
 <main id="visao-geral">
@@ -35,14 +29,14 @@ export function onRequestGet() {
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
-  <div class="metrics">
+  <div class="quick-actions"><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Gerenciar catálogo</a><a class="btn btn-outline-secondary" href="/admin/ofertas">Ver ofertas verificadas</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div><div class="metrics">
     <section class="card"><h2>Visualizações</h2><strong id="views">—</strong><p id="view-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques em ofertas</h2><strong id="clicks">—</strong><p id="click-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques por 100 visualizações</h2><strong id="click-rate">—</strong><p>Pode incluir cliques repetidos</p></section>
     <section class="card"><h2>Visualizações recentes</h2><strong id="recent">—</strong><p>Últimos 5 minutos</p></section>
   </div>
   <section class="card panel chart" id="trafego">
-    <div class="card panel-header">
+    <div class="panel-header">
       <div><h2>Tráfego ao longo do tempo</h2><p id="chart-period">Horário de São Paulo</p></div>
       <p class="legend"><span class="views">●</span> Visualizações <span class="clicks">●</span> Cliques</p>
     </div>
@@ -56,7 +50,7 @@ export function onRequestGet() {
     <section class="card panel"><h2>Cliques por categoria</h2><div id="category-pie" class="pie"></div></section>
   </div>
   <section class="card panel products" id="produtos">
-    <div class="card panel-header"><div><h2>Desempenho por produto</h2><p>Produtos ordenados pelo número de cliques no período.</p></div></div>
+    <div class="panel-header"><div><h2>Desempenho por produto</h2><p>Produtos ordenados pelo número de cliques no período.</p></div></div>
     <table class="table table-vcenter">
       <thead><tr><th scope="col">Produto</th><th scope="col">Cliques</th><th scope="col">Participação</th></tr></thead>
       <tbody id="product-rows"></tbody>

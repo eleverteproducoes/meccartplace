@@ -42,6 +42,7 @@ function field(parent, model, key, label, type = 'text', limit = 1000) {
 function action(label, run) {
   const button = document.createElement('button');
   button.type = 'button';
+  button.className = 'btn btn-outline-secondary';
   button.textContent = label;
   button.addEventListener('click', run);
   return button;
@@ -94,10 +95,19 @@ function drawProducts(openId) {
       drawProducts();
     }));
     details.append(summary, grid, actions);
+    details.dataset.productId = item.id;
     items.append(details);
   });
+  filterProducts();
 }
 
+function filterProducts() {
+ const q = document.getElementById('product-search').value.toLocaleLowerCase('pt-BR').trim(); const filter = document.getElementById('product-filter').value; let count=0;
+ for(const node of items.children){const p=site.products.find(p=>p.id===node.dataset.productId); node.hidden=!(p && (p.name+' '+p.category).toLocaleLowerCase('pt-BR').includes(q) && (filter==='all'||p.visible===(filter==='visible'))); if(!node.hidden)count++;}
+ document.getElementById('catalog-count').textContent=count+' de '+site.products.length+' produtos';
+}
+ document.getElementById('product-search').addEventListener('input',()=>{if(site)filterProducts()});
+ document.getElementById('product-filter').addEventListener('change',()=>{if(site)filterProducts()});
 function drawEditor() {
   fields.replaceChildren();
   for (const [key, label] of Object.entries(labels)) {
@@ -128,6 +138,7 @@ function lock(value) {
 
 document.getElementById('add').addEventListener('click', () => {
   const id = 'p-' + crypto.randomUUID().replaceAll('-', '').slice(0, 20);
+  document.getElementById('product-search').value=''; document.getElementById('product-filter').value='all';
   site.products.unshift({ id, name: '', category: '', description: '', image: '', link: '', visible: true });
   drawProducts(id);
   changed();

@@ -156,6 +156,7 @@ async function refresh() {
   request?.abort();
   const active = new AbortController();
   request = active;
+  byId('export-report').disabled = true;
   const hours = periods.querySelector(':checked').value;
   try {
     const response = await fetch('/admin/traffic?hours=' + hours, {
@@ -166,6 +167,7 @@ async function refresh() {
     const data = await response.json();
     if (active.signal.aborted) return;
     render(data);
+    byId('export-report').disabled = false;
     status.dataset.state = 'live';
     status.textContent = 'Atualizado às ' + time.format(data.updatedAt) + ' (São Paulo)';
   } catch (error) {
@@ -183,3 +185,10 @@ periods.addEventListener('change', () => {
   refresh();
 });
 refresh();
+
+byId('refresh-now').addEventListener('click', refresh);
+byId('export-report').addEventListener('click', () => {
+ const rows = [['Produto','Cliques','Participação'], ...Array.from(byId('product-rows').rows, row => Array.from(row.cells, cell => cell.textContent.trim()))];
+ const csv = rows.map(row => row.map(value => { const safe = /^[=+@\-\t\r\n]/.test(value) ? "'" + value : value; return '"' + safe.replaceAll('"','""') + '"'; }).join(';')).join('\r\n');
+ const url = URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'})); const a=document.createElement('a'); a.href=url; a.download='meccartplace-trafego.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+});

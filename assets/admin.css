@@ -106,3 +106,5 @@ body { --tblr-body-bg: var(--background); --tblr-body-color: var(--text); --tblr
 .table { --tblr-table-color: var(--text); --tblr-table-bg: transparent; }
 .btn { white-space: normal; }
 @media (max-width:760px) { .sidebar.navbar { align-items: center; } }
+
+.sidebar nav small { color:var(--muted);font-size:10px;letter-spacing:1.4px;margin:14px 12px 3px; } .quick-actions,.catalog-tools {display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0} .catalog-tools input{flex:2 1 220px}.catalog-tools select{flex:1 1 140px}.catalog-tools p{color:var(--muted)} .sidebar{overflow-y:auto}.table-responsive{overflow-x:auto}
