@@ -4,26 +4,58 @@ export function onRequestGet() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tráfego | MECCARTPLACE</title>
+<title>Visão geral | MECCARTPLACE</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/admin.css">
 <script src="/assets/admin.js" defer></script>
 </head>
 <body>
-<main>
-<header><p>MECCARTPLACE</p><h1>Tráfego da vitrine</h1><p id="status" role="status">Carregando métricas…</p></header>
-<div class="metrics">
-<section><h2>Visualizações · 24 h</h2><strong id="views">—</strong></section>
-<section><h2>Cliques em ofertas · 24 h</h2><strong id="clicks">—</strong></section>
-<section><h2>Visualizações · 5 min</h2><strong id="recent">—</strong></section>
-</div>
-<section class="chart">
-<h2>Atividade na última hora</h2>
-<p><span class="views">●</span> Visualizações <span class="clicks">●</span> Cliques em ofertas</p>
-<svg id="activity" viewBox="0 0 720 240" role="img" aria-label="Visualizações e cliques por intervalo de cinco minutos"></svg>
-</section>
-<section><h2>Cliques por produto · 24 h</h2>
-<table><thead><tr><th scope="col">Produto</th><th scope="col">Cliques</th></tr></thead><tbody id="products"></tbody></table>
-</section>
+<aside class="sidebar">
+  <a class="brand" href="/admin" aria-label="MECCARTPLACE, visão geral"><img src="/assets/logo.svg" alt="MECCARTPLACE"></a>
+  <nav aria-label="Painel administrativo">
+    <a href="#visao-geral">Visão geral</a>
+    <a href="#trafego">Tráfego</a>
+    <a href="#produtos">Produtos</a>
+  </nav>
+  <a class="store" href="/">Abrir a vitrine <span aria-hidden="true">↗</span></a>
+</aside>
+<main id="visao-geral">
+  <header class="page-header">
+    <div>
+      <h1>Visão geral</h1>
+      <p id="status" role="status">Carregando métricas…</p>
+    </div>
+    <fieldset class="periods">
+      <legend>Período</legend>
+      <label><input type="radio" name="period" value="1"><span>1 h</span></label>
+      <label><input type="radio" name="period" value="6"><span>6 h</span></label>
+      <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
+    </fieldset>
+  </header>
+  <div class="metrics">
+    <section><h2>Visualizações</h2><strong id="views">—</strong><p id="view-change">No período selecionado</p></section>
+    <section><h2>Cliques em ofertas</h2><strong id="clicks">—</strong><p id="click-change">No período selecionado</p></section>
+    <section><h2>Cliques por 100 visualizações</h2><strong id="click-rate">—</strong><p>Pode incluir cliques repetidos</p></section>
+    <section><h2>Visualizações recentes</h2><strong id="recent">—</strong><p>Últimos 5 minutos</p></section>
+  </div>
+  <section class="panel chart" id="trafego">
+    <div class="panel-header">
+      <div><h2>Tráfego ao longo do tempo</h2><p id="chart-period">Horário de São Paulo</p></div>
+      <p class="legend"><span class="views">●</span> Visualizações <span class="clicks">●</span> Cliques</p>
+    </div>
+    <div class="chart-frame">
+      <svg id="activity" viewBox="0 0 720 252" role="img" aria-label="Evolução de visualizações e cliques"></svg>
+    </div>
+    <p id="empty-chart" hidden>Nenhuma atividade registrada neste período.</p>
+  </section>
+  <section class="panel products" id="produtos">
+    <div class="panel-header"><div><h2>Desempenho por produto</h2><p>Produtos ordenados pelo número de cliques no período.</p></div></div>
+    <table>
+      <thead><tr><th scope="col">Produto</th><th scope="col">Cliques</th><th scope="col">Participação</th></tr></thead>
+      <tbody id="product-rows"></tbody>
+    </table>
+  </section>
+  <footer>O painel conta visualizações e cliques registrados pelo navegador. Atualização a cada 15 segundos.</footer>
 </main>
 </body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

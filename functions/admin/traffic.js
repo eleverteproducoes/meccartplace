@@ -1,15 +1,34 @@
-export async function onRequestGet({ env }) {
+const periods = new Map([['1', [60, 5]], ['6', [360, 15]], ['24', [1440, 60]]]);
+
+export async function onRequestGet({ request, env }) {
   if (!env.TRAFFIC_DB) return Response.json({ error: 'Banco de tráfego ainda não vinculado.' }, { status: 503 });
-  const minute = Math.floor(Date.now() / 60000);
-  const bucket = Math.floor(minute / 5);
+  const period = new URL(request.url).searchParams.get('hours') ?? '24';
+  if (!periods.has(period)) return Response.json({ error: 'Período inválido.' }, { status: 400 });
+
+  const [duration, interval] = periods.get(period);
+  const now = Date.now();
+  const minute = Math.floor(now / 60000);
+  const start = minute - duration + 1;
+
   try {
-    const [daily, hourly, recent] = await env.TRAFFIC_DB.batch([
-      env.TRAFFIC_DB.prepare('SELECT event, SUM(total) AS total FROM traffic WHERE minute BETWEEN ? AND ? GROUP BY event').bind(minute - 1439, minute),
-      env.TRAFFIC_DB.prepare('SELECT CAST(minute / 5 AS INTEGER) AS bucket, event, SUM(total) AS total FROM traffic WHERE minute BETWEEN ? AND ? GROUP BY bucket, event').bind((bucket - 11) * 5, minute),
-      env.TRAFFIC_DB.prepare("SELECT COALESCE(SUM(total), 0) AS total FROM traffic WHERE minute BETWEEN ? AND ? AND event = 'view'").bind(minute - 4, minute),
+    const totals = 'SELECT event, SUM(total) AS total FROM traffic WHERE minute BETWEEN ? AND ? GROUP BY event';
+    const [current, previous, timeline, recent] = await env.TRAFFIC_DB.batch([
+      env.TRAFFIC_DB.prepare(totals).bind(start, minute),
+      env.TRAFFIC_DB.prepare(totals).bind(start - duration, start - 1),
+      env.TRAFFIC_DB.prepare(
+        'SELECT CAST((minute - ?) / ? AS INTEGER) AS slot, event, SUM(total) AS total ' +
+        'FROM traffic WHERE minute BETWEEN ? AND ? GROUP BY slot, event'
+      ).bind(start, interval, start, minute),
+      env.TRAFFIC_DB.prepare(
+        "SELECT COALESCE(SUM(total), 0) AS total FROM traffic WHERE minute BETWEEN ? AND ? AND event = 'view'"
+      ).bind(minute - 4, minute),
     ]);
-    return Response.json({ bucket, daily: daily.results, hourly: hourly.results, recent: recent.results[0].total, updatedAt: Date.now() });
+    return Response.json({
+      start, interval, slots: duration / interval,
+      current: current.results, previous: previous.results, timeline: timeline.results,
+      recent: recent.results[0].total, updatedAt: now,
+    });
   } catch {
-    return Response.json({ error: 'Banco de tráfego indisponível. Confira se a tabela traffic foi criada.' }, { status: 503 });
+    return Response.json({ error: 'As métricas estão temporariamente indisponíveis.' }, { status: 503 });
   }
 }
