@@ -1,0 +1,22 @@
+﻿# Backups do projeto
+index-backup*.html
+index-antes-*.html
+index-premium-*.html
+index-corrigido-*.html
+assets/*-anterior.*
+assets/*-backup*.*
+assets/*-ajuste.*
+
+# Arquivos temporários
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+
+# Configurações locais e credenciais
+.env
+.env.*
+!.env.example
+
+# Imagens PNG mantidas apenas como backup local
+assets/*.png

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 140">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F8E8C5"/>
+      <stop offset=".48" stop-color="#B89558"/>
+      <stop offset="1" stop-color="#DCC18A"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".5" stop-color="#AEB5C0"/>
+      <stop offset="1" stop-color="#E2E5EA"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Lua dourada -->
+  <path d="
+    M 84 20
+    C 43 0 5 29 5 70
+    C 5 111 43 140 84 120
+    C 57 112 42 93 42 70
+    C 42 47 57 28 84 20 Z"
+    fill="url(#gold)"/>
+
+  <!-- Lua prateada, em sentido oposto -->
+  <path d="
+    M 84 20
+    C 43 0 5 29 5 70
+    C 5 111 43 140 84 120
+    C 57 112 42 93 42 70
+    C 42 47 57 28 84 20 Z"
+    transform="translate(174 0) scale(-1 1)"
+    fill="url(#silver)"/>
+
+  <text x="195" y="79"
+    font-family="Georgia,serif"
+    font-size="48"
+    letter-spacing="1.5"
+    fill="#E8E9EC">MECCART<tspan fill="url(#gold)">PLACE</tspan></text>
+
+  <text x="198" y="105"
+    font-family="Arial,sans-serif"
+    font-size="10"
+    letter-spacing="3.5"
+    fill="#B8BBC2">DESCUBRA &#8226; COMPARE &#8226; ESCOLHA</text>
+</svg>
