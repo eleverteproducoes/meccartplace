@@ -13,7 +13,7 @@ export function onRequestGet() {
 <body class="layout-fluid">
 <aside class="sidebar navbar navbar-dark">
   <a class="brand navbar-brand" href="/admin" aria-label="MECCARTPLACE, visão geral"><img src="/assets/logo.svg" alt="MECCARTPLACE"></a>
-  <nav aria-label="Administração"><small>ANÁLISES</small><a href="/admin">Visão geral</a><a href="/admin#trafego">Tráfego</a><a href="/admin#produtos">Desempenho</a><small>GESTÃO DA LOJA</small><a href="/admin/editor#catalogo">Produtos e afiliados</a><a href="/admin/editor#conteudo">Editar vitrine</a><a href="/admin/ofertas">Monitor de ofertas</a></nav>
+  <nav aria-label="Administração"><small>ANÁLISES</small><a href="/admin">Visão geral</a><a href="/admin#trafego">Tráfego</a><a href="/admin#produtos">Desempenho</a><small>GESTÃO DA LOJA</small><a href="/admin/editor#catalogo">Produtos e afiliados</a><a href="/admin/editor#conteudo">Editar vitrine</a><a href="/admin/ofertas">Monitor de ofertas</a><a href="/admin/automacoes">Automações</a></nav>
   <a class="store" href="/">Abrir a vitrine <span aria-hidden="true">↗</span></a>
 </aside>
 <main id="visao-geral">

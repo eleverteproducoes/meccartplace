@@ -1,0 +1,2 @@
+# Automação MECCARTPLACE
+Configure o binding TRAFFIC_DB para o mesmo D1 do Pages. Configure MELI_ACCESS_TOKEN e MELI_AFFILIATE_OFFERS como secrets no Worker, sem publicar valores no Git. Execute npx wrangler deploy --config automation-worker/wrangler.toml. O Cron roda a cada 15 minutos. O painel permite pausar e executar manualmente. A busca limita-se aos anúncios afiliados configurados; falhas e dados com mais de uma hora não são exibidos na vitrine.
