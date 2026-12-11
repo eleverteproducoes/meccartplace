@@ -128,7 +128,12 @@ import { brandDefaults, palettes, brandValues, validBrand } from './brand-model.
  if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(f.email))return 'Confira o e-mail de contato.';
  for(const p of site.products){if(!p.name.trim()||!p.category.trim()||!p.description.trim()||!validImage(p.image)||!/^https:\/\/(meli\.la\/[A-Za-z0-9]+|(?:www\.|produto\.)?mercadolivre\.com\.br\/[^\s]+)$/.test(p.link))return 'Confira nome, categoria, descrição, imagem e link de '+(p.name||'novo produto')+'.'}return ''}
  $('add').onclick=()=>{if(site.products.length>=100){$('message').textContent='Limite atual: 100 produtos.';return}const p={id:newId(),name:'',category:'',description:'',image:'',link:'',visible:false};site.products.unshift(p);$('product-search').value='';$('product-filter').value='all';mark();list();open(p.id)};
- $('product-search').oninput=list;$('product-filter').onchange=list;
+ function filterProducts(){
+  selected.clear();
+  list();
+ }
+ $('product-search').oninput=filterProducts;
+ $('product-filter').onchange=filterProducts;
  $('select-visible').onclick=()=>{if(selected.size)selected.clear();else for(const p of matching())selected.add(p.id);list()};
  for(const [id,v] of [['bulk-show',true],['bulk-hide',false]])$(id).onclick=()=>{for(const p of site.products)if(selected.has(p.id))p.visible=v;selected.clear();mark();list();if(editing)open(editing)};
  $('discard').onclick=()=>ask('Descartar rascunho?','A versão publicada continuará intacta.',()=>{site=clone(published);draw()});
