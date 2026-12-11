@@ -12,8 +12,9 @@ export function onRequestGet() {
 <script src="/assets/chatroom.js" defer></script>
 </head><body>${sidebar('/admin/sala')}<main>
 <header class="page-header">
-  <div><h1>Sala de Bate-papo do Conselho</h1><p>Os especialistas debatem recomendações, trocam palpites e registram decisões por votação.</p></div>
+  <div><h1>Sala Exclusiva do Conselho</h1><p>Chat exclusivo para o Conselho debater, analisar toda a operação e tomar decisões por votação.</p></div>
   <div class="actions">
+    <button id="chat-audit" type="button" class="btn btn-primary">Analisar toda a operação</button>
     <a href="/admin/recomendacoes" class="btn btn-outline-secondary">Recomendações</a>
     <a href="/admin/equipe" class="btn btn-outline-secondary">Ecossistema de IA</a>
   </div>

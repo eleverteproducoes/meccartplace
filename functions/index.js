@@ -49,13 +49,18 @@ export async function onRequestGet({ env, request }) {
   for (const product of products) {
     if (!categories.has(product.category)) categories.set(product.category, product);
   }
-  const cards = products.map(item => `<article class="product-card" id="${item.id}" data-product="${item.id}" data-category="${escape(item.category)}">
-    <div class="product-image">${topIds.has(item.id) ? '<span class="product-badge">Mais clicado</span>' : ''}<img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}</div>
+  const cards = products.map(item => {
+    const gallery = [item.image, ...(Array.isArray(item.images) ? item.images : [])].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+    const thumbs = gallery.length > 1
+      ? `<div class="product-thumbs" role="group" aria-label="Fotos de ${escape(item.name)}">${gallery.map((src, idx) => `<button type="button" class="product-thumb${idx === 0 ? ' is-active' : ''}" data-src="${escape(src)}" aria-label="Foto ${idx + 1} de ${escape(item.name)}"><img loading="lazy" src="${escape(src)}" alt=""></button>`).join('')}</div>`
+      : '';
+    return `<article class="product-card" id="${item.id}" data-product="${item.id}" data-category="${escape(item.category)}">
+    <div class="product-image">${topIds.has(item.id) ? '<span class="product-badge">Mais clicado</span>' : ''}<img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}${thumbs}</div>
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
     <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: ${escape(item.name)} (abre em nova aba)">VER OFERTA ↗</a></div>
-  </article>`).join('');
+  </article>`;}).join('');
   const options = [...categories.keys()].map(name => `<option value="${escape(name)}">${escape(name)}</option>`).join('');
   const links = [...categories].map(([name, item]) => `<a class="category" href="#${item.id}" data-filter="${escape(name)}">
     <img loading="lazy" src="${escape(item.image)}" alt=""><span class="category-name">${escape(name)} ↗</span></a>`).join('');

@@ -52,7 +52,8 @@
 
     const feed = $('chat-feed');
     feed.replaceChildren();
-    const msgs = [...(data.messages || [])].reverse();
+    const councilTopics = new Set(['Sala do Conselho', 'Conselho Unânime de Fotos', 'Votação de Catálogo', 'Pauta do Admin', 'Auditoria Completa da Operação']);
+    const msgs = [...(data.messages || [])].filter((m) => councilTopics.has(m.topic) || m.to_agent === 'council').reverse();
     if (!msgs.length) {
       feed.append(el('p', 'hint', 'A sala está pronta. Escolha uma pauta ao lado ou digite uma pergunta abaixo para iniciar o debate.'));
     } else {
@@ -141,6 +142,34 @@
   document.querySelectorAll('.chat-prompt-btn').forEach((btn) => {
     btn.onclick = () => discuss(btn.dataset.topic || '');
   });
+  if ($('chat-audit')) {
+    $('chat-audit').onclick = async () => {
+      if (busy) return;
+      busy = true;
+      $('chat-audit').disabled = true;
+      $('chat-send').disabled = true;
+      $('chat-status').textContent = 'Conselho reunido analisando toda a operação (catálogo, tráfego, preços, redes e financeiro)…';
+      try {
+        const r = await fetch('/admin/team-data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'council_audit' }),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw Error(data.error || 'Erro ao auditar operação.');
+        render(data);
+        $('chat-status').textContent = data.debateResult
+          ? `Resolução do Conselho: ${data.debateResult.decisionTitle} (${data.debateResult.approvals}/${data.debateResult.totalVotes} votos)`
+          : 'Auditoria concluída.';
+      } catch (e) {
+        $('chat-status').textContent = e.message;
+      } finally {
+        busy = false;
+        $('chat-audit').disabled = false;
+        $('chat-send').disabled = false;
+      }
+    };
+  }
   $('chat-refresh').onclick = load;
   setInterval(() => { if (!busy && !document.hidden) load(); }, 10000);
   load();

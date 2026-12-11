@@ -69,5 +69,12 @@
     search.value = ''; category.value = link.dataset.filter; onlySaved = false;
     render(); search.focus();
   }));
+  grid.querySelectorAll('.product-thumb').forEach(btn => btn.addEventListener('click', () => {
+    const box = btn.closest('.product-image');
+    const mainImg = box?.querySelector(':scope > img');
+    if (!mainImg || !btn.dataset.src) return;
+    mainImg.src = btn.dataset.src;
+    box.querySelectorAll('.product-thumb').forEach(b => b.classList.toggle('is-active', b === btn));
+  }));
   render(); controls.hidden = false;
 })();

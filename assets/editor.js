@@ -205,7 +205,23 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  function open(id){editing=id;const p=site.products.find(v=>v.id===id),box=$('product-detail');box.hidden=false;box.replaceChildren();const head=el('div','panel-header');head.append(el('h2','',p.name||'Novo produto'),action('Fechar edição',()=>{editing=null;box.hidden=true;list()}));box.append(head);
   const grid=el('div','fields');field(grid,p,'name','Nome do produto','text',140);
   const cats=[...new Set(site.products.map(v=>v.category).filter(Boolean).concat(['Perfumes','Eletrônicos','Acessórios para celular','Informática']))];const cat=field(grid,p,'category','Categoria','text',50);const dl=el('datalist');dl.id='category-options';for(const v of cats){const o=el('option');o.value=v;dl.append(o)}cat.setAttribute('list',dl.id);grid.append(dl);
-  field(grid,p,'description','Descrição','textarea',500);field(grid,p,'image','Endereço da imagem','url');field(grid,p,'link','Link de afiliado','url');
+  field(grid,p,'description','Descrição','textarea',500);field(grid,p,'image','Foto principal','url');
+ const extraWrap=el('div','field full');extraWrap.append(el('span','label','Fotos adicionais da galeria (até 6)'));
+ const thumbRow=el('div','');thumbRow.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:6px 0';
+ const drawExtras=()=>{
+   thumbRow.replaceChildren();
+   const imgs=Array.isArray(p.images)?p.images:[];
+   for(let i=0;i<imgs.length;i++){
+     const chip=el('div','');chip.style.cssText='display:flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line,#dce3ed);border-radius:8px';
+     const im=el('img','');im.src=imgs[i];im.alt='';im.style.cssText='width:36px;height:36px;object-fit:cover;border-radius:4px';
+     const rm=action('Remover',()=>{p.images.splice(i,1);drawExtras();mark();});
+     chip.append(im,rm);thumbRow.append(chip);
+   }
+ };
+ drawExtras();
+ const addLib=action('Adicionar foto da biblioteca',()=>{if(!Array.isArray(p.images))p.images=[];if(p.images.length>=6){$('message').textContent='Limite de 6 fotos adicionais por produto.';return}window.StudioMedia.open(url=>{if(!p.images.includes(url)){p.images.push(url);drawExtras();mark()}})});
+ extraWrap.append(thumbRow,addLib);grid.append(extraWrap);
+ field(grid,p,'link','Link de afiliado','url');
   const show=el('label','studio-switch','Exibir na vitrine ');const cb=el('input');cb.type='checkbox';cb.checked=p.visible;cb.onchange=()=>{p.visible=cb.checked;mark();list()};show.append(cb);grid.append(show);box.append(grid);
   const actions=el('div','actions');const index=site.products.indexOf(p);
   for(const [text,off] of [['Subir',-1],['Descer',1]]){const b=action(text,()=>{site.products.splice(index,1);site.products.splice(index+off,0,p);mark();list();open(id)});b.disabled=index+off<0||index+off>=site.products.length;actions.append(b)}
