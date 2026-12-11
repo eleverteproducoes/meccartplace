@@ -7,6 +7,8 @@ const decimals = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 let request;
 let timer;
+let lastData;
+const themeColor = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 function draw(tag, attributes, text, parent = chart) {
   const element = document.createElementNS(chart.namespaceURI, tag);
@@ -35,7 +37,7 @@ function drawActivity({ start, interval, slots, timeline }) {
   draw('desc', {}, 'Cada ponto representa ' + interval + ' minutos. O último intervalo inclui o minuto atual.');
   for (let tick = 0; tick <= 4; tick++) {
     const value = tick * step;
-    draw('line', { x1: left, x2: right, y1: y(value), y2: y(value), stroke: '#353844' });
+    draw('line', { x1: left, x2: right, y1: y(value), y2: y(value), stroke: themeColor('--chart-grid') });
     draw('text', { x: left - 8, y: y(value) + 5, 'text-anchor': 'end' }, integers.format(value));
   }
   const labels = narrow ? 3 : 5;
@@ -43,7 +45,7 @@ function drawActivity({ start, interval, slots, timeline }) {
     const slot = Math.round((tick * (slots - 1)) / (labels - 1));
     draw('text', { x: x(slot), y: 240, 'text-anchor': 'middle' }, time.format((start + slot * interval) * 60000));
   }
-  ['#eac47d', '#a9c3ff'].forEach((color, series) => {
+  [themeColor('--chart-views'), themeColor('--chart-clicks')].forEach((color, series) => {
     const coordinates = points.map((values, slot) => x(slot) + ',' + y(values[series]));
     draw('polyline', { points: coordinates.join(' '), fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
     points.forEach((values, slot) => {
@@ -85,7 +87,7 @@ function drawPie(id, rows, total) {
   canvas.setAttribute('aria-hidden', 'true');
   const context = canvas.getContext('2d');
   const legend = document.createElement('ul');
-  const palette = ['#eac47d', '#a9c3ff', '#86d9ac', '#e698ae', '#b79beb', '#74ced4'];
+  const palette = document.documentElement.dataset.bsTheme === 'dark' ? ['#91adff','#5ed2c3','#f1c16c','#f29db9','#bfabff','#74c5eb'] : ['#385bc9','#087d76','#b46a16','#b54773','#7653be','#1677a7'];
   let angle = -Math.PI / 2;
   rows.filter(row => row.count > 0).forEach(({ name, count }, index) => {
     const end = angle + 2 * Math.PI * count / total;
@@ -105,6 +107,7 @@ function drawPie(id, rows, total) {
     item.append(marker, name + ' · ' + integers.format(count) + ' (' + decimals.format(count * 100 / total) + '%)');
     legend.append(item);
   });
+  context.save(); context.globalCompositeOperation = 'destination-out'; context.beginPath(); context.arc(180,180,100,0,2*Math.PI); context.fill(); context.restore();
   panel.append(canvas, legend);
 }
 
@@ -166,6 +169,7 @@ async function refresh() {
     if (!response.ok) throw new Error(response.status === 401 ? 'Entre novamente para consultar as métricas.' : 'Falha ao carregar as métricas.');
     const data = await response.json();
     if (active.signal.aborted) return;
+    lastData = data;
     render(data);
     byId('export-report').disabled = false;
     status.dataset.state = 'live';
@@ -184,6 +188,7 @@ periods.addEventListener('change', () => {
   status.textContent = 'Carregando o período selecionado…';
   refresh();
 });
+document.addEventListener('control-theme-change', () => { if(lastData) render(lastData); });
 refresh();
 
 byId('refresh-now').addEventListener('click', refresh);
