@@ -1,4 +1,4 @@
-import { brandDefaults, palettes, brandValues, validBrand, contrast } from './brand-model.js';
+import { brandDefaults, palettes, brandValues, validBrand } from './brand-model.js';
 (() => {
  const $=id=>document.getElementById(id), el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
  const clone=v=>JSON.parse(JSON.stringify(v));
@@ -28,7 +28,7 @@ import { brandDefaults, palettes, brandValues, validBrand, contrast } from './br
  function preview(){
   if(!site)return;
   for(const id of ['content-preview','appearance-preview']){
-   const target=$(id), f=site.fields;target.replaceChildren();target.dataset.theme=f.theme;target.dataset.layout=f.layout;
+   const target=$(id), f=site.fields;target.replaceChildren();target.dataset.theme=f.theme;target.dataset.layout=f.layout;const colors=brandValues(f);target.style.setProperty('--pv-ink',colors.ink);target.style.setProperty('--pv-accent',colors.accent);target.style.backgroundColor=colors.paper;
    const hero=el('div','preview-hero');hero.append(el('small','','MECCARTPLACE'),el('h3','',f.headline+' '+f.accent),el('p','',f.intro),el('span','preview-cta',f.heroButton));
    if(validImage(f.banner)){const img=el('img');img.alt='';img.src=f.banner;hero.append(img)}
    target.append(hero);
