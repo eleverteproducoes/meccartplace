@@ -7,13 +7,13 @@ const media=v=>typeof v==='string'&&/^\/media\/[a-f0-9]{64}\.webp$/.test(v);
 export function luminance(color){const c=color.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]}
 export function contrast(a,b){const l=[luminance(a),luminance(b)].sort((x,y)=>y-x);return (l[0]+.05)/(l[1]+.05)}
 export function validBrand(f){
- return Object.entries(choices).every(([k,v])=>v.includes(f[k]))&&['brandAccent','brandInk','brandPaper'].every(k=>hex(f[k]))&&contrast(f.brandInk,'#FFFFFF')>=4.5&&contrast(f.brandPaper,'#171719')>=4.5&&(f.brandLogo===brandDefaults.brandLogo||media(f.brandLogo))&&(f.brandFavicon===brandDefaults.brandFavicon||media(f.brandFavicon));
+ return Object.entries(choices).every(([k,v])=>v.includes(f[k]))&&['brandAccent','brandInk','brandPaper'].every(k=>hex(f[k]))&&(f.brandColors!=='custom'||(contrast(f.brandInk,'#FFFFFF')>=4.5&&contrast(f.brandPaper,'#171719')>=4.5))&&(f.brandLogo===brandDefaults.brandLogo||media(f.brandLogo))&&(f.brandFavicon===brandDefaults.brandFavicon||media(f.brandFavicon));
 }
 export function brandValues(fields){
  const f={...brandDefaults,...fields};
  if(!validBrand(f))Object.assign(f,brandDefaults);
- const [accent,ink,paper]=f.brandColors==='custom'?[f.brandAccent,f.brandInk,f.brandPaper]:(palettes[f.theme]||palettes.signature);
- return {...f,accent,ink,paper,buttonText:contrast(accent,'#171719')>=4.5?'#171719':'#FFFFFF',accentOnInk:contrast(accent,ink)>=4.5?accent:'#FFFFFF',accentOnPaper:contrast(accent,paper)>=4.5?accent:'#171719'};
+ const [accent,ink,paper]=f.brandColors==='custom'?[f.brandAccent,f.brandInk,f.brandPaper]:(Object.hasOwn(palettes,f.theme)?palettes[f.theme]:palettes.signature);
+ return {...f,accent,ink,paper,buttonText:contrast(accent,'#171719')>=4.5?'#171719':contrast(accent,'#FFFFFF')>=4.5?'#FFFFFF':'#000000',accentOnInk:contrast(accent,ink)>=4.5?accent:'#FFFFFF',accentOnPaper:contrast(accent,paper)>=4.5?accent:'#171719'};
 }
 export function brandCSS(fields){
  const f=brandValues(fields);
@@ -31,7 +31,7 @@ export function brandCSS(fields){
  'body[data-store-theme] .product-card,body[data-store-theme] .category,body[data-store-theme] .featured-banner{border-radius:'+card+'}'+
  'body[data-store-theme] .header-main .logo img{width:'+size+'px;max-width:min(60vw,100%);max-height:88px;object-fit:contain}'+
  'body[data-store-theme] .footer-inner .logo img{width:'+Math.round(size*.84)+'px;max-height:88px;object-fit:contain}'+
- (f.brandColors==='custom'?'body[data-store-theme] .kicker,body[data-store-theme] .product-category,body[data-store-theme] .view-all,body[data-store-theme] .trust-icon{color:'+f.accentOnPaper+'}body[data-store-theme] .brand-message .kicker{color:'+f.accentOnInk+'}':'')+
+ (f.brandColors==='custom'?'body[data-store-theme] .kicker,body[data-store-theme] .product-category,body[data-store-theme] .view-all,body[data-store-theme] .trust-icon{color:'+f.accentOnPaper+'}body[data-store-theme] .brand-message .kicker{color:'+f.accentOnInk+'}body[data-store-theme] .hero-copy,body[data-store-theme] .brand-message p,body[data-store-theme] .nav a,body[data-store-theme] .hero .text-link{color:#fff}':'')+
  (f.brandHeader==='sticky'?'body[data-store-theme] header{position:sticky;top:0;z-index:8}body[data-store-theme] section,body[data-store-theme] #novidades{scroll-margin-top:120px}':'')+
  (f.brandFooter==='matching'?'body[data-store-theme] footer{background:'+f.ink+'}':'');
 }
