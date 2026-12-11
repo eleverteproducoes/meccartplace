@@ -52,6 +52,7 @@ export async function onRequestGet({ env, request }) {
   const sections = new Set(fields.sections.split(','));
   const visibility = name => ({ element(element) { if (!sections.has(name)) element.remove(); } });
   return applyBrand(new HTMLRewriter(),fields,nonce)
+    .on('body', attribute('data-site-revision', String(site.revision)))
     .on('title', text(fields.seoTitle))
     .on('meta[name="description"]', attribute('content', fields.seoDescription))
     .on('meta[property="og:title"]', attribute('content', fields.seoTitle))

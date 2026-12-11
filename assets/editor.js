@@ -4,6 +4,10 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
  const $=id=>document.getElementById(id), el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
  const clone=v=>JSON.parse(JSON.stringify(v));
  const key='meccartplace:studio:draft:v2';
+ const hostname=location.hostname;
+ const venue=hostname.endsWith('.meccartplace.pages.dev')?'no Preview':hostname==='meccartplace.pages.dev'?'em produção':'neste ambiente';
+ $('studio-environment').textContent='Editando a vitrine '+venue+' · '+hostname;
+ $('published-site-link').textContent='Ver vitrine '+venue+' ↗';
  let site, published, dirty=false, busy=false, selected=new Set(), editing=null, decision;
  const groups=[['Abertura',[['headline','Título principal'],['accent','Trecho em destaque'],['intro','Texto de abertura','textarea'],['banner','Imagem principal','url'],['heroButton','Texto do botão']]],['Catálogo',[['catalogTitle','Título da seleção']]],['Destaques',[['featuredTitle','Título'],['featuredText','Descrição','textarea'],['featuredImage','Imagem','url']]],['Sobre e rodapé',[['about','Sobre a marca','textarea'],['footer','Texto do rodapé','textarea']]]];
  const sectionNames={categories:'Categorias',featured:'Destaques',how:'Como funciona',about:'Sobre a marca'};
@@ -14,7 +18,8 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
  $('dialog-cancel').onclick=()=>$('studio-dialog').close();
  $('dialog-confirm').onclick=()=>{const fn=decision;$('studio-dialog').close();decision=null;fn?.()};
  function mark(){dirty=JSON.stringify(site)!==JSON.stringify(published);let saved=true;try{if(dirty)localStorage.setItem(key,JSON.stringify(site));else localStorage.removeItem(key)}catch{saved=false}
- $('message').textContent=dirty?(saved?'Rascunho salvo neste navegador · não publicado':'Rascunho nesta sessão · não publicado'):'Versão '+site.revision+' publicada';$('publish').disabled=busy||!dirty;$('discard').disabled=busy||!dirty;preview()}
+ const current='Versão '+published.revision+' no ar '+venue+'.';
+ $('message').textContent=dirty?current+' '+(saved?'Rascunho salvo neste navegador. Clique em Publicar alterações para colocá-lo no ar.':'Rascunho disponível nesta sessão. Clique em Publicar alterações para colocá-lo no ar.'):current;$('publish').disabled=busy||!dirty;$('discard').disabled=busy||!dirty;preview()}
  function field(parent,model,k,label,type='text',max=1000,options=[]){
    const wrap=el('label','studio-field',label), input=el(type==='textarea'?'textarea':type==='select'?'select':'input','form-control');
    if(type==='select'){for(const [v,t] of options){const o=el('option','',t);o.value=v;input.append(o)}}
