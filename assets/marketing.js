@@ -1,11 +1,15 @@
 import {channels,mediums,campaignStates,campaignLink,csvCell,instagramOffer} from './marketing-model.js';
-import {today} from './finance-model.js';
+import {cents,today} from './finance-model.js';
 (() => {
  const $=id=>document.getElementById(id),n=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
  const num=v=>v.toLocaleString('pt-BR'),date=v=>v.split('-').reverse().join('/');
  let data=null,busy=false,editing=null,newCampaignId=null;
  const draftProduct=$('offer-draft-product'),draftPrice=$('offer-draft-price'),draftStatus=$('offer-draft-status');
  let offerDraft=null;
+ const historyStatus=$('offer-history-status'),historyList=$('offer-history-list'),historySave=$('offer-history-save');
+ const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+ const checkedAt=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+ let history=[],historyRequest=0;
  const button=(text,fn)=>{const b=n('button','btn btn-outline-secondary',text);b.type='button';b.onclick=fn;return b};
  const period=$('marketing-period');$('marketing-month').value=today().slice(0,7);
  async function load(payload){
@@ -60,15 +64,67 @@ import {today} from './finance-model.js';
   $('offer-draft-result').hidden=true;
   draftStatus.textContent='';
  }
- draftProduct.onchange=draftPrice.oninput=clearOfferDraft;
+ function renderHistory(){
+  const last=history[0];
+  const amount=offerDraft?.amount;
+  const price=value=>currency.format(value/100);
+  historyList.replaceChildren(...history.map(row=>n('li','',price(row.amount)+' · '+checkedAt.format(row.checked_at))));
+  historyList.hidden=!history.length;
+  if(!last){historyStatus.textContent='Ainda não há preços registrados para este link.';return}
+  const base='Último preço registrado: '+price(last.amount)+'.';
+  if(!amount||offerDraft.saved){historyStatus.textContent=base;return}
+  const difference=last.amount-amount;
+  const comparison=difference>0?'Preço informado '+price(difference)+' abaixo do último registro.'
+   :difference<0?'Preço informado '+price(-difference)+' acima do último registro.':'Preço igual ao último registro.';
+  historyStatus.textContent=base+' '+comparison;
+ }
+ async function requestHistory(product,payload){
+  const response=await fetch('/admin/offer-history?product='+encodeURIComponent(product),payload
+   ?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'}
+   :{cache:'no-store'});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'Histórico indisponível.');
+  return result.history;
+ }
+ draftProduct.onchange=async()=>{
+  clearOfferDraft();
+  const request=++historyRequest,product=draftProduct.value;
+  history=[];
+  renderHistory();
+  historyStatus.textContent=product?'Consultando histórico…':'Selecione um produto para consultar o histórico.';
+  if(!product)return;
+  try{
+   const entries=await requestHistory(product);
+   if(request!==historyRequest)return;
+   history=entries;renderHistory();
+  }catch(e){if(request===historyRequest)historyStatus.textContent=e.message}
+ };
+ draftPrice.oninput=()=>{clearOfferDraft();if(history.length)renderHistory()};
  $('offer-draft-form').onsubmit=e=>{
   e.preventDefault();
   clearOfferDraft();
   offerDraft=instagramOffer(data?.products.find(p=>p.id===draftProduct.value),draftPrice.value,today());
   if(!offerDraft){draftStatus.textContent='Escolha um produto e informe um preço válido, como 149,90.';return}
+  offerDraft.amount=cents(draftPrice.value);
+  offerDraft.id=crypto.randomUUID();
+  historySave.disabled=false;
+  if(history.length)renderHistory();
   $('offer-draft-caption').value=offerDraft.caption;
   $('offer-draft-result').hidden=false;
   draftStatus.textContent='Rascunho pronto para revisão.';
+ };
+ historySave.onclick=async()=>{
+  const draft=offerDraft;
+  if(!draft||historySave.disabled)return;
+  historySave.disabled=true;
+  const request=++historyRequest;
+  try{
+   const entries=await requestHistory(draft.product.id,{id:draft.id,amount:draft.amount});
+   if(request===historyRequest){history=entries;draft.saved=true;renderHistory()}
+   if(offerDraft===draft)draftStatus.textContent='Preço registrado no histórico.';
+  }catch(e){
+   if(offerDraft===draft){draftStatus.textContent=e.message;historySave.disabled=false}
+  }
  };
  $('offer-draft-copy').onclick=async()=>{
   if(!offerDraft)return;

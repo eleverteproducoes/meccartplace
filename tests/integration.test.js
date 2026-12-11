@@ -18,6 +18,7 @@ import { onRequest as adminAuth } from '../functions/admin/_middleware.js';
 import { onRequestPut } from '../functions/admin/site.js';
 import { scanOffers } from '../lib/offers.js';
 import { instagramOffer } from '../assets/marketing-model.js';
+import { priceHistory, recordPrice } from '../lib/offer-history.js';
 import { oauthRedirect } from '../lib/meli-oauth.js';
 import { onRequestGet as startOAuth } from '../functions/admin/oauth/start.js';
 
@@ -109,6 +110,21 @@ test('Instagram draft uses the verified price and remains a planned campaign',as
   assert.equal(result.items[0].caption,draft.caption);
   assert.equal(result.items[0].status,'planned');
   assert.equal(result.views,0);
+ }finally{d.close()}
+});
+test('manual prices are idempotent and stay with the catalog affiliate link',async()=>{
+ const d=db();
+ const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+ const first={id:crypto.randomUUID(),amount:14990};
+ try{
+  assert.deepEqual(await priceHistory(d,product),[]);
+  assert.ok(await recordPrice(d,product,first));
+  assert.ok(await recordPrice(d,product,first));
+  assert.equal((await priceHistory(d,product)).length,1);
+  assert.equal(await recordPrice(d,product,{id:crypto.randomUUID(),amount:0}),false);
+  assert.ok(await recordPrice(d,product,{id:crypto.randomUUID(),amount:12990}));
+  assert.deepEqual((await priceHistory(d,product)).map(row=>row.amount).sort(),[12990,14990]);
+  assert.deepEqual(await priceHistory(d,{...product,link:'https://meli.la/outro'}),[]);
  }finally{d.close()}
 });
 test('job rules, backup and executive report integrate with D1 schema',async()=>{

@@ -14,10 +14,14 @@ export function onRequestGet(){return new Response(`<!doctype html><html lang="p
   <button type="submit" id="offer-draft-generate" class="btn btn-primary" disabled>Gerar rascunho</button>
  </form>
  <p id="offer-draft-status" role="status"></p>
+ <h3>Histórico de preços conferidos</h3>
+ <p id="offer-history-status" role="status">Selecione um produto para consultar o histórico.</p>
+ <ul id="offer-history-list" hidden></ul>
  <div id="offer-draft-result" hidden>
   <label for="offer-draft-caption">Legenda sugerida</label>
   <textarea id="offer-draft-caption" class="form-control" rows="6" readonly></textarea>
   <div class="actions">
+   <button type="button" id="offer-history-save" class="btn btn-outline-secondary">Registrar preço conferido</button>
    <button type="button" id="offer-draft-copy" class="btn btn-outline-secondary">Copiar legenda</button>
    <button type="button" id="offer-draft-story" class="btn btn-outline-secondary">Baixar Story PNG</button>
    <button type="button" id="offer-draft-campaign" class="btn btn-primary">Revisar campanha</button>
