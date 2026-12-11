@@ -17,6 +17,7 @@ import { onRequest as middleware,publicPath } from '../functions/_middleware.js'
 import { onRequest as adminAuth } from '../functions/admin/_middleware.js';
 import { onRequestPut } from '../functions/admin/site.js';
 import { approvedGallery, scanOffers } from '../lib/offers.js';
+import { decisionMemory, measureDecisionMemory } from '../lib/decision-memory.js';
 import { publicProductPhotos, searchPublicGallery } from '../lib/public-gallery.js';
 import { ensureTeam, runAgent, runAgentTask, runTeamRound, teamStatus } from '../lib/ai-team.js';
 import { instagramOffer } from '../assets/marketing-model.js';
@@ -299,6 +300,30 @@ test('CEO backfills decisions once without changing their outcomes',async t=>{
   assert.equal(fetchMock.mock.callCount(),2);
   assert.ok(proposals.every(p=>p.status==='approved'&&p.ceo_verdict==='attention'));
   assert.equal((await readSite(d)).revision,0);
+ }finally{d.close()}
+});
+
+test('decision memory waits for complete windows and stores the measured result once',async()=>{
+ const d=db();
+ const minute=25000000;
+ const publish=minute*60000;
+ try{
+  await ensureTeam(d);
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(initialSite)).run();
+  await d.prepare('INSERT INTO publication_audit(revision,published_at) VALUES(1,?)').bind(publish).run();
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status,detail) VALUES('photo-memory',?,'producthunter','update_image','Foto nova',?,'applied',?)")
+   .bind(publish,JSON.stringify({productId:'lattafa-asad'}),'Publicada na Versão 1 após consenso do time.').run();
+  const event=d.prepare('INSERT INTO traffic(minute,event,total) VALUES(?,?,?)');
+  for(const row of [[minute-1,'view',40],[minute-1,'lattafa-asad',8],[minute,'view',99],[minute+1,'view',50],[minute+1,'lattafa-asad',15],[minute+1,'lattafa-yara',22]])await event.bind(...row).run();
+  await measureDecisionMemory(d,(minute+1440)*60000);
+  assert.equal((await decisionMemory(d,['photo-memory'])).get('photo-memory').status,null);
+  await measureDecisionMemory(d,(minute+1441)*60000);
+  const ready=(await decisionMemory(d,['photo-memory'])).get('photo-memory');
+  assert.equal(ready.status,'comparable');
+  assert.deepEqual([ready.before_views,ready.before_clicks,ready.after_views,ready.after_clicks],[40,8,50,15]);
+  await event.bind(minute+2,'lattafa-asad',2).run();
+  await measureDecisionMemory(d,(minute+1442)*60000);
+  assert.deepEqual((await decisionMemory(d,['photo-memory'])).get('photo-memory'),ready);
  }finally{d.close()}
 });
 

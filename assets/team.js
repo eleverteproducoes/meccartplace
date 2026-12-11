@@ -393,6 +393,26 @@
       );
       body.append(meta, el('h3', 'feed-title', prop.title));
       if (prop.detail) body.append(el('p', 'feed-detail', legacyDecision?'Os votos foram preservados como registro estratégico.':prop.detail));
+      if (prop.memory) {
+        const memory=prop.memory;
+        const rate=(clicks,views)=>views?(100*clicks/views).toLocaleString('pt-BR',{maximumFractionDigits:1}):'—';
+        const messages={
+          comparable:'Compare os períodos como um sinal observado, sem atribuir a diferença à decisão.',
+          low_traffic:'Amostra insuficiente: é preciso ter ao menos 30 visualizações da vitrine em cada período.',
+          overlap:'Houve outras publicações no período. Os resultados podem refletir mais de uma alteração.',
+          new_product:'Produto novo. A primeira janela após a publicação serve de referência.',
+        };
+        body.append(el('strong','','Memória da decisão · Versão '+memory.revision));
+        if (!memory.product_id) {
+          body.append(el('p','hint','Alteração sem produto específico.'));
+        } else if (!memory.measured_at) {
+          body.append(el('p','hint','O resultado será coletado depois de 24 horas completas. Se esse período já passou, aguarde o próximo ciclo do CEO.'));
+        } else {
+          const after='Depois: '+memory.after_clicks+' cliques em '+memory.after_views+' visualizações ('+rate(memory.after_clicks,memory.after_views)+' por 100).';
+          const before='Antes: '+memory.before_clicks+' cliques em '+memory.before_views+' visualizações ('+rate(memory.before_clicks,memory.before_views)+' por 100). ';
+          body.append(el('p','feed-detail',(memory.status==='new_product'?'':before)+after),el('p','hint',messages[memory.status]||'Resultado registrado.'));
+        }
+      }
       if (prop.ceo_summary) {
         body.append(el('strong','',prop.ceo_verdict==='attention'?'Parecer do CEO · Atenção':'Parecer do CEO · Alinhado'));
         body.append(el('p','feed-detail',prop.ceo_summary),el('p','feed-detail',prop.ceo_recommendation));
