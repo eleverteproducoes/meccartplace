@@ -584,7 +584,14 @@
       workingId = null;
       $('team-run-all').disabled = false;
       render(data);
-      $('team-message').textContent = okMsg;
+      if (Array.isArray(data.outcomes)) {
+        const counts = data.outcomes.reduce((totals,entry) => {
+          totals[entry.status]=(totals[entry.status]||0)+1;
+          return totals;
+        },{});
+        const labels={ok:'concluído(s)',warning:'com alerta',blocked:'bloqueado(s)',error:'com erro',busy:'já em execução',skipped:'fora do prazo'};
+        $('team-message').textContent=Object.entries(counts).map(([status,count])=>count+' '+(labels[status]||status)).join(' · ')||'Nenhum agente ativo.';
+      } else $('team-message').textContent = okMsg;
     } catch (e) {
       busy = false;
       workingId = null;

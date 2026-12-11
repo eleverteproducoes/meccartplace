@@ -1,2 +1,9 @@
 import { tick } from '../lib/jobs.js';
-export default {async scheduled(event,env,ctx){ctx.waitUntil(tick(env));}};
+import { tickTeam } from '../lib/ai-team.js';
+
+export default {
+ async scheduled(event, env, ctx) {
+  ctx.waitUntil(tick(env));
+  if (env.AI_TEAM_SCHEDULED === '1') ctx.waitUntil(tickTeam(env));
+ },
+};

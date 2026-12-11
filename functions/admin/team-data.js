@@ -1,4 +1,4 @@
-import { AGENT_DEFS, importProductFromLink, runAgent, runAgentTask, runCouncilFullAudit, runCouncilRoom, setAgent, teamStatus } from '../../lib/ai-team.js';
+import { importProductFromLink, runAgent, runTeamRound, runAgentTask, runCouncilFullAudit, runCouncilRoom, setAgent, teamStatus } from '../../lib/ai-team.js';
 import { readSite } from '../../lib/site.js';
 import { ensureMarketing } from '../../lib/marketing.js';
 
@@ -60,12 +60,11 @@ export async function onRequestPost({ request, env }) {
     return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
   }
   if (body.action === 'run') {
-    const ids = body.id === 'all' ? AGENT_DEFS.map((a) => a.id) : [body.id];
-    for (const id of ids) {
-      await runAgent(env, id, 'manual');
-    }
+    const outcomes = body.id === 'all'
+      ? await runTeamRound(env)
+      : [{id:body.id,...await runAgent(env,body.id,'manual')}];
     const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
-    return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
+    return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, outcomes });
   }
   if (body.action === 'agent_task') {
     try {

@@ -17,6 +17,7 @@ import { onRequest as middleware,publicPath } from '../functions/_middleware.js'
 import { onRequest as adminAuth } from '../functions/admin/_middleware.js';
 import { onRequestPut } from '../functions/admin/site.js';
 import { scanOffers } from '../lib/offers.js';
+import { ensureTeam, runAgent, runAgentTask, runTeamRound, teamStatus } from '../lib/ai-team.js';
 import { instagramOffer } from '../assets/marketing-model.js';
 import { priceHistory, recordPrice } from '../lib/offer-history.js';
 import { oauthRedirect } from '../lib/meli-oauth.js';
@@ -155,6 +156,57 @@ test('job rules, backup and executive report integrate with D1 schema',async()=>
 test('all administrative page renderers and referenced assets',async()=>{
  const pages=['index','editor','ofertas','automacoes','financeiro','marketing','seguranca','inteligencia'];
  for(const name of pages){const {onRequestGet}=await import('../functions/admin/'+name+'.js');const html=await (await onRequestGet()).text();assert.ok(html.includes('class="sidebar navbar"'),name);assert.ok(html.includes('admin-theme.js'),name);for(const m of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g))assert.doesNotThrow(()=>readFileSync('.'+m[1]),name+': '+m[1]);}
+});
+
+test('team starts independent roles together and prevents duplicate execution',async t=>{
+ const d=db();
+ const env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ const calls=[];
+ const both=Promise.withResolvers();
+ const release=Promise.withResolvers();
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const instruction=JSON.parse(options.body).systemInstruction.parts[0].text;
+  calls.push(instruction);
+  if(calls.length===2)both.resolve();
+  await release.promise;
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({title:'Concluído',summary:'Curadoria',detail:'Parcerias'})}]}}]});
+ });
+ let round;
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id NOT IN ('researcher','partnerhunter')").run();
+  round=runTeamRound(env);
+  await Promise.race([both.promise,new Promise((_,reject)=>setTimeout(()=>reject(Error('As duas funções não começaram em paralelo')),1500).unref())]);
+  assert.equal((await runAgent(env,'researcher')).status,'busy');
+  assert.equal(calls.filter(text=>text.includes('Pesquisadora')).length,1);
+  assert.equal(calls.filter(text=>text.includes('Caçador de Parcerias')).length,1);
+  release.resolve();
+  const results=await round;
+  assert.deepEqual(results.map(r=>[r.id,r.status]).sort(),[['partnerhunter','ok'],['researcher','ok']]);
+  assert.equal((await teamStatus(d)).logs.length,2);
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+ }finally{
+  release.resolve();
+  await round?.catch(()=>{});
+  d.close();
+ }
+});
+
+test('photo council keeps all five votes and applies the approved revision once',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ t.mock.method(globalThis,'fetch',async()=>Response.json({candidates:[{content:{parts:[{text:'{"approve":true,"reason":"validada"}'}]}}]}));
+ try{
+  await ensureTeam(d);
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json) VALUES(?,1,'siteeditor','update_image',?,?)")
+   .bind('fixture-photo','Atualizar visual',JSON.stringify({target:'banner',imageUrl:initialSite.fields.featuredImage})).run();
+  await Promise.all([runAgentTask(env,'siteeditor','convene_council'),runAgentTask(env,'siteeditor','convene_council')]);
+  const stored=(await teamStatus(d)).proposals[0];
+  assert.equal(stored.status,'applied');
+  assert.equal(Object.values(stored.votes).filter(vote=>vote.approve).length,5);
+  const site=await readSite(d);
+  assert.equal(site.revision,1);
+  assert.equal(site.fields.banner,initialSite.fields.featuredImage);
+ }finally{d.close()}
 });
 
 test('offers use official sale prices and preserve the selected affiliate link',async t=>{
