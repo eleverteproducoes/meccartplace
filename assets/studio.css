@@ -12,3 +12,8 @@
 .studio-banner-demo>img{display:block;width:100%;height:130px;object-fit:cover;border-radius:8px;margin:0}
 .brand-mobile .studio-banner-demo[data-banner="split"]:has(>img){grid-template-columns:minmax(0,1fr)}
 @media(max-width:640px){.studio-banner-demo[data-banner="split"]:has(>img){grid-template-columns:minmax(0,1fr)}}
+#message[data-state=error],#brand-publish-status[data-state=error]{color:var(--error);font-weight:600}
+#message[data-state=draft],#brand-publish-status[data-state=draft]{color:var(--accent);font-weight:600}
+#message[data-state=published],#brand-publish-status[data-state=published]{color:var(--chart-clicks);font-weight:600}
+.studio-product-row.is-incomplete{grid-template-columns:20px 58px minmax(0,1fr) auto auto auto;background:color-mix(in srgb,var(--error) 6%,transparent);padding-inline:8px;border-radius:8px}
+.product-state.incomplete{background:color-mix(in srgb,var(--error) 14%,transparent);color:var(--error);font-weight:600}

@@ -1,5 +1,5 @@
 import { mountImporter } from './studio-import.js';
-import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palettes, brandValues, validBrand } from './brand-model.js';
+import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palettes, brandValues, validBrand, contrast } from './brand-model.js';
 (() => {
  const $=id=>document.getElementById(id), el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
  const clone=v=>JSON.parse(JSON.stringify(v));
@@ -17,11 +17,14 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
  function ask(title,text,fn,label='Confirmar'){$('dialog-confirm').textContent=label;decision=fn;$('dialog-title').textContent=title;$('dialog-text').textContent=text;$('studio-dialog').showModal()}
  $('dialog-cancel').onclick=()=>$('studio-dialog').close();
  $('dialog-confirm').onclick=()=>{const fn=decision;$('studio-dialog').close();decision=null;fn?.()};
- const statusMessage=text=>{$('message').textContent=text;$('brand-publish-status').textContent=text};
+ const statusMessage=(text,state='idle')=>{for(const id of ['message','brand-publish-status']){const n=$(id);n.textContent=text;n.dataset.state=state}};
  function updatePublishControls(){for(const id of ['publish','brand-publish','discard'])$(id).disabled=busy||!dirty}
- function mark(){dirty=JSON.stringify(site)!==JSON.stringify(published);let saved=true;try{if(dirty)localStorage.setItem(key,JSON.stringify(site));else localStorage.removeItem(key)}catch{saved=false}
+ function mark(justPublished=false){dirty=JSON.stringify(site)!==JSON.stringify(published);let saved=true;try{if(dirty)localStorage.setItem(key,JSON.stringify(site));else localStorage.removeItem(key)}catch{saved=false}
  const current='Versão '+published.revision+' no ar '+venue+'.';
- statusMessage(dirty?current+' '+(saved?'Rascunho salvo neste navegador.':'Rascunho disponível nesta sessão.')+' Para aplicar na vitrine, clique em Publicar.':current);updatePublishControls();preview()}
+ if(justPublished){statusMessage('Publicado! '+current,'published')}
+ else if(dirty){statusMessage(current+' '+(saved?'Rascunho salvo apenas neste navegador — clique em Publicar para aplicar no site.':'Rascunho disponível nesta sessão — clique em Publicar para aplicar no site.'),'draft')}
+ else{statusMessage(current,'idle')}
+ updatePublishControls();preview()}
  function field(parent,model,k,label,type='text',max=1000,options=[]){
    const wrap=el('label','studio-field',label), input=el(type==='textarea'?'textarea':type==='select'?'select':'input','form-control');
    if(type==='select'){for(const [v,t] of options){const o=el('option','',t);o.value=v;input.append(o)}}
@@ -110,7 +113,9 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
    const focus=field(banner,site.fields,'brandBannerFocus','Foco da imagem','select',20,Object.entries(bannerPositions));
    focus.disabled=site.fields.brandBanner==='text';
    style.addEventListener('change',()=>{focus.disabled=site.fields.brandBanner==='text'});
-   banner.append(action('Trocar imagem do banner',()=>window.StudioMedia.open(url=>{site.fields.banner=url;draw();})));
+   const bannerRow=el('div','brand-image-row'),bannerImg=el('img','brand-image');bannerImg.alt='Imagem atual do banner';if(validImage(site.fields.banner))bannerImg.src=site.fields.banner;
+   const bannerActions=el('div','brand-image-actions');bannerActions.append(el('strong','','Imagem atual do banner'),action('Trocar imagem do banner',()=>window.StudioMedia.open(url=>{site.fields.banner=url;draw();})));
+   bannerRow.append(bannerImg,bannerActions);banner.append(bannerRow);
    drawBrandPreview();
  }
  function drawBrandPreview(){
@@ -122,9 +127,10 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
    target.append(bannerPreview('brand-demo-hero',f));
    const grid=el('div','preview-grid');for(const p of site.products.filter(x=>x.visible).slice(0,2)){const card=el('div','preview-product');card.style.borderRadius=({square:'3px',soft:'16px',rounded:'28px'})[f.brandCards];if(validImage(p.image)){const img=el('img');img.src=p.image;img.alt='';card.append(img)}card.append(el('strong','',p.name));grid.append(card)}target.append(grid);
    const foot=el('div','brand-demo-header','MECCARTPLACE');foot.style.backgroundColor=f.brandFooter==='matching'?f.ink:'#111113';foot.style.color='#fff';target.append(foot);
+   const contrastError=contrastMessage(site.fields);
    for(const id of ['brand-contrast','brand-text-contrast']){
     const status=$(id);if(!status)continue;
-    const ok=validBrand(site.fields);status.textContent=ok?'Contraste válido. A cor do texto dos botões é ajustada automaticamente.':'Ajuste as cores de fundo e de texto até obter contraste suficiente.';status.classList.toggle('brand-error',!ok);
+    status.textContent=contrastError||'Contraste válido. A cor do texto dos botões é ajustada automaticamente.';status.classList.toggle('brand-error',Boolean(contrastError));
    }
  }
  $('brand-desktop').onclick=()=>{$('brand-preview').classList.remove('brand-mobile');$('brand-desktop').setAttribute('aria-pressed','true');$('brand-mobile').setAttribute('aria-pressed','false')};
@@ -132,12 +138,27 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
  $('brand-reset').onclick=()=>ask('Restaurar identidade visual?','As configurações visuais voltarão ao padrão original no rascunho. Produtos e textos serão preservados.',()=>{Object.assign(site.fields,brandDefaults,appearanceDefaults,{theme:'signature'});draw();mark()});
 
  function matching(){const q=normalize($('product-search').value),filter=$('product-filter').value;return site.products.filter(p=>normalize(p.name+' '+p.category).includes(q)&&(filter==='all'||p.visible===(filter==='visible')))}
+ function contrastMessage(f){
+  const [,ink,paper]=f.brandColors==='custom'?[f.brandAccent,f.brandInk,f.brandPaper]:(palettes[f.theme]||palettes.signature);
+  if(contrast(ink,'#FFFFFF')<4.5)return 'O fundo principal (escuro) precisa ser mais escuro para dar contraste ao texto branco.';
+  if(contrast(paper,'#171719')<4.5)return 'O fundo da página (claro) precisa ser mais claro para dar contraste ao texto escuro.';
+  if(f.brandTextMode==='custom'){
+   if(contrast(f.brandDarkText,ink)<4.5)return 'O texto em fundo escuro está com baixo contraste em relação ao fundo principal.';
+   if(contrast(f.brandLightText,paper)<4.5||contrast(f.brandLightText,'#FFFFFF')<4.5)return 'O texto em fundo claro precisa ser mais escuro para garantir boa leitura.';
+  }
+  return validBrand(f)?'':'Ajuste as cores e imagens da identidade visual.';
+ }
+ function productError(p){
+  if(!p.name.trim()||!p.category.trim()||!p.description.trim()||!validImage(p.image)||!/^https:\/\/(meli\.la\/[A-Za-z0-9]+|(?:www\.|produto\.)?mercadolivre\.com\.br\/[^\s]+)$/.test(p.link))
+   return 'Confira nome, categoria, descrição, imagem e link de '+(p.name.trim()||'novo produto')+'.';
+  return '';
+ }
  function list(){const target=$('items');target.replaceChildren();const rows=matching();$('catalog-count').textContent=rows.length+' de '+site.products.length+' produtos';
-  for(const p of rows){const row=el('div','studio-product-row');const check=el('input');check.type='checkbox';check.checked=selected.has(p.id);check.setAttribute('aria-label','Selecionar '+p.name);check.onchange=()=>{if(check.checked)selected.add(p.id);else selected.delete(p.id);bulkState()};
+  for(const p of rows){const incomplete=Boolean(productError(p));const row=el('div','studio-product-row'+(incomplete?' is-incomplete':''));const check=el('input');check.type='checkbox';check.checked=selected.has(p.id);check.setAttribute('aria-label','Selecionar '+p.name);check.onchange=()=>{if(check.checked)selected.add(p.id);else selected.delete(p.id);bulkState()};
    const img=el('img','product-thumbnail');img.alt='';if(validImage(p.image))img.src=p.image;
    const label=el('div','product-label');label.append(el('strong','',p.name||'Novo produto'),el('small','',p.category||'Sem categoria'));
    const badge=el('span',p.visible?'product-state visible':'product-state',p.visible?'Visível':'Oculto');
-   row.append(check,img,label,badge,action('Editar',()=>open(p.id)));target.append(row);
+   row.append(check,img,label);if(incomplete)row.append(el('span','product-state incomplete','Incompleto'));row.append(badge,action('Editar',()=>open(p.id)));target.append(row);
   }if(!rows.length)target.append(el('p','hint','Nenhum produto encontrado.'));bulkState();
  }
  function bulkState(){for(const id of ['bulk-show','bulk-hide'])$(id).disabled=!selected.size;$('select-visible').textContent=selected.size?'Selecionados: '+selected.size+' · limpar':'Selecionar resultados'}
@@ -162,10 +183,10 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
  }
  function tab(){const ids=['catalogo','importar','conteudo','aparencia','marca','seo','midias','versoes'];const id=ids.includes(location.hash.slice(1))?location.hash.slice(1):'catalogo';for(const k of ids)$(k).hidden=k!==id;for(const a of document.querySelectorAll('.studio-tabs a'))a.toggleAttribute('aria-current',a.hash==='#'+id);if(id==='versoes'&&site)versions();if(id==='midias')window.StudioMedia.refresh();if(id==='importar'&&site)importer.refresh()}
  async function versions(){try{const data=await api('/admin/site?revision=list');const s=$('versions');s.replaceChildren();for(const n of data.revisions){const o=el('option','',n===0?'Versão inicial':'Versão '+n+(n===data.current?' · publicada':''));o.value=n;s.append(o)}$('version-status').textContent=''}catch(e){$('version-status').textContent=e.message}}
- function validate(){const f=site.fields;if(!validBrand(f)){location.hash='marca';return 'Confira o contraste dos fundos e das letras na identidade visual.'}for(const [k,v] of Object.entries(f)){if(k!=='sections'&&!String(v).trim())return 'Preencha todos os textos obrigatórios da vitrine.'}
- if(!validImage(f.banner)||!validImage(f.featuredImage))return 'Confira as imagens da página inicial.';
- if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(f.email))return 'Confira o e-mail de contato.';
- for(const p of site.products){if(!p.name.trim()||!p.category.trim()||!p.description.trim()||!validImage(p.image)||!/^https:\/\/(meli\.la\/[A-Za-z0-9]+|(?:www\.|produto\.)?mercadolivre\.com\.br\/[^\s]+)$/.test(p.link))return 'Confira nome, categoria, descrição, imagem e link de '+(p.name||'novo produto')+'.'}return ''}
+ function validate(){const f=site.fields;if(!validBrand(f))return {tab:'marca',message:contrastMessage(f)};for(const [k,v] of Object.entries(f)){if(k!=='sections'&&!String(v).trim())return {tab:['seoTitle','seoDescription','email'].includes(k)?'seo':'conteudo',message:'Preencha todos os textos obrigatórios da vitrine.'}}
+ if(!validImage(f.banner)||!validImage(f.featuredImage))return {tab:'conteudo',message:'Confira as imagens da página inicial.'};
+ if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(f.email))return {tab:'seo',message:'Confira o e-mail de contato.'};
+ for(const p of site.products){const err=productError(p);if(err)return {tab:'catalogo',productId:p.id,message:err}}return null}
  $('add').onclick=()=>{if(site.products.length>=100){$('message').textContent='Limite atual: 100 produtos.';return}const p={id:newId(),name:'',category:'',description:'',image:'',link:'',visible:false};site.products.unshift(p);$('product-search').value='';$('product-filter').value='all';mark();list();open(p.id)};
  function filterProducts(){
   selected.clear();
@@ -181,20 +202,25 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
   event.preventDefault();
   if(!dirty||busy)return;
   const error=validate();
-  if(error){statusMessage(error);return}
+  if(error){
+   if(location.hash.slice(1)!==error.tab)location.hash=error.tab;else tab();
+   if(error.productId)open(error.productId);
+   statusMessage(error.message,'error');
+   return;
+  }
   const nextRevision=site.revision+1;
   ask('Publicar '+venue+'?','A versão '+nextRevision+' substituirá a versão '+published.revision+' na vitrine '+hostname+'.',async()=>{
    busy=true;
    $('workspace').inert=true;
    updatePublishControls();
-   statusMessage('Publicando '+venue+'…');
+   statusMessage('Publicando '+venue+'…','idle');
    try{
     const saved=await api('/admin/site',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(site)});
     if(saved.revision!==nextRevision)throw Error('A publicação não foi confirmada pelo servidor. O rascunho foi preservado.');
     site.revision=saved.revision;published=clone(site);
-    mark();
+    mark(true);
     $('published-site-link').href='/?v='+saved.revision;
-   }catch(e){statusMessage(e.message)}
+   }catch(e){statusMessage(e.message,'error')}
    finally{busy=false;$('workspace').inert=false;updatePublishControls()}
   },'Publicar '+venue);
  };
