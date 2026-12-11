@@ -361,24 +361,31 @@
       box.append(el('p', 'hint', 'Nenhuma proposta de produto ou imagem em votação no momento.'));
       return;
     }
-    const propLabels = { voting: 'Em votação', approved: 'Aprovada', applied: 'Publicada por consenso', rejected: 'Recusada' };
+    const propLabels = { voting: 'Em votação', approved: 'Aprovada', applied: 'Publicada por consenso', rejected: 'Recusada', unchanged: 'Imagem já em uso' };
     const propStatus = { voting: 'warning', approved: 'ok', applied: 'ok', rejected: 'error' };
     for (const prop of proposals) {
       const item = el('article', 'feed-item');
       item.style.setProperty('--agent-color', '#14b8a6');
       const body = el('div');
       const meta = el('div', 'feed-meta');
-      const badge = el('span', 'feed-status', propLabels[prop.status] || prop.status);
-      badge.dataset.status = propStatus[prop.status] || 'ok';
-      const ruleBadge = el('span', 'council-badge', prop.kind === 'update_image' ? 'Conselho Unânime (5/5)' : 'Consenso (3 votos)');
+      const variants = {
+        update_image:['Edição de foto','Conselho Unânime (5/5)'],
+        create_product:['Novo produto','Maioria (3/5)'],
+        council_decision:['Decisão estratégica','Registro do Conselho'],
+      };
+      const [kind,rule]=variants[prop.kind]||['Proposta','Conselho'];
+      const legacyDecision=prop.kind==='council_decision'&&prop.status==='rejected'&&prop.detail==='Proposta aprovada no consenso, mas bloqueada na validação final de mídia/link.';
+      const badge = el('span', 'feed-status', legacyDecision?'Decisão registrada':propLabels[prop.status] || prop.status);
+      badge.dataset.status = legacyDecision?'ok':propStatus[prop.status] || 'ok';
+      const ruleBadge = el('span', 'council-badge', rule);
       meta.append(
-        el('strong', '', prop.kind === 'create_product' ? 'Novo produto' : 'Edição de foto em tempo real'),
+        el('strong', '', kind),
         ruleBadge,
         badge,
         el('span', '', new Date(prop.created_at).toLocaleString('pt-BR'))
       );
       body.append(meta, el('h3', 'feed-title', prop.title));
-      if (prop.detail) body.append(el('p', 'feed-detail', prop.detail));
+      if (prop.detail) body.append(el('p', 'feed-detail', legacyDecision?'Os votos foram preservados como registro estratégico.':prop.detail));
       const votes = Object.entries(prop.votes || {});
       if (votes.length) {
         const vlist = el('div', 'proposal-votes');

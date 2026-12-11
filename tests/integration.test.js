@@ -209,6 +209,21 @@ test('photo council keeps all five votes and applies the approved revision once'
  }finally{d.close()}
 });
 
+test('council skips an unchanged image and keeps strategic decisions out of publication',async()=>{
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  await ensureTeam(d);
+  const insert=d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'siteeditor',?,? ,?,'approved')");
+  await insert.bind('same-photo','update_image','Foto repetida',JSON.stringify({target:'banner',imageUrl:initialSite.fields.banner})).run();
+  await insert.bind('strategy','council_decision','Plano de parcerias','{}').run();
+  await runAgentTask(env,'siteeditor','convene_council');
+  assert.equal((await readSite(d)).revision,0);
+  const {proposals}=await teamStatus(d);
+  assert.equal(proposals.find(p=>p.id==='same-photo').status,'unchanged');
+  assert.equal(proposals.find(p=>p.id==='strategy').status,'approved');
+ }finally{d.close()}
+});
+
 test('offers use official sale prices and preserve the selected affiliate link',async t=>{
  const d=db();
  const env={
