@@ -44,7 +44,6 @@ export async function onRequestGet({ env, request }) {
     .on('meta[property="og:title"]', attribute('content', fields.seoTitle))
     .on('meta[property="og:description"]', attribute('content', fields.seoDescription))
     .on('.hero-actions .primary-btn', text(fields.heroButton + ' ↗'))
-    .on('nav.categories', visibility('categories'))
     .on('#destaques', visibility('featured'))
     .on('#como-funciona', visibility('how'))
     .on('#sobre', visibility('about'))
@@ -63,6 +62,6 @@ export async function onRequestGet({ env, request }) {
     .on('a[href^="mailto:"]', attribute('href', 'mailto:' + fields.email))
     .on('#novidades', html(cards || '<p>Novos produtos em breve.</p>'))
     .on('#catalog-category', html('<option value="">Todas as categorias</option>' + options))
-    .on('nav.categories', html(links))
+    .on('nav.categories', { element(element) { if (!sections.has('categories')) element.remove(); else element.setInnerContent(links, { html: true }); } })
     .transform(response);
 }
