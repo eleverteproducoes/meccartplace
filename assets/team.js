@@ -80,7 +80,7 @@
     producthunter: { task: 'download_missing_photos', btn: 'Baixar fotos pendentes', links: [['Importar 1 clique', '/admin/recomendacoes']] },
     priceintel: { task: 'audit_all_links', btn: 'Auditar todos os links', links: [['Monitor de Ofertas', '/admin/ofertas']] },
     siteeditor: { task: 'convene_council', btn: 'Convocar Conselho agora', links: [['Editor do Site', '/admin/editor#conteudo']] },
-    copywriter: { task: 'distribute_latest', btn: 'Distribuir oferta agora', links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
+    copywriter: { task: 'distribute_latest', btn: 'Distribuir oferta agora', extra: { task: 'reply_comments', btn: 'Responder comentários IG' }, links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
     publisher: { task: 'optimize_seo', btn: 'Otimizar SEO agora', links: [['SEO da Vitrine', '/admin/editor#seo']] },
     analyst: { task: 'daily_digest', btn: 'Gerar resumo diário', links: [['Financeiro', '/admin/financeiro'], ['Recomendações', '/admin/recomendacoes']] },
     partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },
@@ -238,6 +238,13 @@
       taskBtn.disabled = busy;
       taskBtn.onclick = () => send({ action: 'agent_task', id: agent.id, task: rt.task }, `${p.nick} executou: ${rt.btn}.`);
       roleBar.append(taskBtn);
+      if (rt.extra) {
+        const extraBtn = el('button', 'btn btn-outline-primary', rt.extra.btn);
+        extraBtn.type = 'button';
+        extraBtn.disabled = busy;
+        extraBtn.onclick = () => send({ action: 'agent_task', id: agent.id, task: rt.extra.task }, `${p.nick} executou: ${rt.extra.btn}.`);
+        roleBar.append(extraBtn);
+      }
       for (const [label, href] of rt.links) {
         const a = el('a', 'btn btn-outline-secondary', label);
         a.href = href;

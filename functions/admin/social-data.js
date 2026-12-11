@@ -25,7 +25,7 @@ export async function onRequestGet({ request, env }) {
     authUrl.searchParams.set('client_id', env.META_APP_ID);
     authUrl.searchParams.set('redirect_uri', callbackUrl);
     authUrl.searchParams.set('state', state);
-    authUrl.searchParams.set('scope', 'pages_show_list,instagram_basic,instagram_content_publish');
+    authUrl.searchParams.set('scope', 'pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish,instagram_manage_comments');
     return new Response(null, {
       status: 302,
       headers: {
