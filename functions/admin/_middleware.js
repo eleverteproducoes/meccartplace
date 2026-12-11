@@ -1,6 +1,7 @@
 import { readSite } from '../../lib/site.js';
 import { initialSite } from '../../lib/defaults.js';
 import { brandValues, loginDefaults } from '../../assets/brand-model.js';
+import { listSocial } from '../../lib/social-oauth.js';
 
 const encoder = new TextEncoder();
 const COOKIE_NAME = 'mc_admin_session';
@@ -98,7 +99,17 @@ async function loadLoginFields(env) {
   }
 }
 
-function loginPage({ next = '/admin', error = '', fields = initialSite.fields } = {}) {
+async function loadLoginSocial(env) {
+  try {
+    if (!env?.TRAFFIC_DB) return [];
+    const rows = await listSocial(env.TRAFFIC_DB);
+    return rows.filter((r) => r.url && /^https:\/\/[^\s]+$/i.test(r.url));
+  } catch {
+    return [];
+  }
+}
+
+function loginPage({ next = '/admin', error = '', fields = initialSite.fields, social = [] } = {}) {
   const f = { ...loginDefaults, ...fields };
   const brand = brandValues(f);
   const style = f.adminLoginStyle || 'dark';
@@ -171,6 +182,9 @@ function loginPage({ next = '/admin', error = '', fields = initialSite.fields } 
   button:focus-visible,a:focus-visible{outline:2px solid ${palette.btnBg};outline-offset:3px}
   .back{display:block;margin-top:20px;text-align:center;font-size:13px;color:${palette.muted};text-decoration:none}
   .back:hover{color:${palette.btnBg}}
+  .social-links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid ${palette.border}}
+  .social-link{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;border:1px solid ${palette.border};font-size:12px;font-weight:600;color:${palette.muted};text-decoration:none;transition:border-color .15s,color .15s}
+  .social-link:hover{border-color:${palette.btnBg};color:${palette.text}}
 </style></head><body>
 <main class="login-card">
   <div class="login-logo-wrap"><img class="login-logo" src="${escapeHtml(logoSrc)}" alt="MECCARTPLACE"></div>
@@ -183,6 +197,7 @@ function loginPage({ next = '/admin', error = '', fields = initialSite.fields } 
     <input id="password" name="password" type="password" autocomplete="current-password" required autofocus placeholder="••••••••">
     <button type="submit">Entrar no painel</button>
   </form>
+  ${social.length ? `<nav class="social-links" aria-label="Redes e mídias">${social.map((r) => `<a class="social-link" href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.name)}${r.handle ? ` · ${escapeHtml(r.handle)}` : ''}</a>`).join('')}</nav>` : ''}
   <a class="back" href="/">← Voltar para a vitrine</a>
 </main></body></html>`;
 }
@@ -228,10 +243,10 @@ export async function onRequest({ request, env, next }) {
       headers.set('Location', new URL(redirectTo, url.origin).href);
       return new Response(null, { status: 303, headers });
     }
-    const fields = await loadLoginFields(env);
+    const [fields, social] = await Promise.all([loadLoginFields(env), loadLoginSocial(env)]);
     headers.set('Content-Type', 'text/html; charset=utf-8');
     securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    return new Response(loginPage({ next: redirectTo, error: 'Senha incorreta. Tente novamente.', fields }), { status: 401, headers });
+    return new Response(loginPage({ next: redirectTo, error: 'Senha incorreta. Tente novamente.', fields, social }), { status: 401, headers });
   }
 
   if (!(await authorized(request, env.ADMIN_PASSWORD))) {
@@ -239,10 +254,10 @@ export async function onRequest({ request, env, next }) {
     if (wantsJson) {
       return Response.json({ error: 'Acesso restrito.' }, { status: 401, headers });
     }
-    const fields = await loadLoginFields(env);
+    const [fields, social] = await Promise.all([loadLoginFields(env), loadLoginSocial(env)]);
     headers.set('Content-Type', 'text/html; charset=utf-8');
     securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    return new Response(loginPage({ next: safeNext(path + url.search), fields }), { status: 401, headers });
+    return new Response(loginPage({ next: safeNext(path + url.search), fields, social }), { status: 401, headers });
   }
 
   const response = await next();

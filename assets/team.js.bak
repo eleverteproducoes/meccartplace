@@ -1,0 +1,391 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, txt) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt !== undefined) n.textContent = txt;
+    return n;
+  };
+
+  const personas = {
+    researcher: {
+      nick: 'Lívia',
+      color: '#6366f1',
+      svg: '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="24" r="11" fill="currentColor" opacity=".2"/><circle cx="32" cy="24" r="9.5" stroke="currentColor" stroke-width="2.4"/><path d="M16 52c1.5-8.5 7.5-13 16-13s14.5 4.5 16 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="46" cy="43" r="6" fill="var(--surface)" stroke="currentColor" stroke-width="2.2"/><path d="M50.5 47.5L55 52" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M27 23h3M34 23h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    },
+    copywriter: {
+      nick: 'Maya',
+      color: '#ec4899',
+      svg: '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="24" r="11" fill="currentColor" opacity=".2"/><circle cx="32" cy="24" r="9.5" stroke="currentColor" stroke-width="2.4"/><path d="M16 52c1.5-8.5 7.5-13 16-13s14.5 4.5 16 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M46 14l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2 2-4.5z" fill="currentColor"/><path d="M28 27c2 1.5 6 1.5 8 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    },
+    publisher: {
+      nick: 'Helena',
+      color: '#10b981',
+      svg: '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="24" r="11" fill="currentColor" opacity=".2"/><circle cx="32" cy="24" r="9.5" stroke="currentColor" stroke-width="2.4"/><path d="M16 52c1.5-8.5 7.5-13 16-13s14.5 4.5 16 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M44 45l4 4 8-9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    },
+    analyst: {
+      nick: 'Rafaela',
+      color: '#f59e0b',
+      svg: '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="24" r="11" fill="currentColor" opacity=".2"/><circle cx="32" cy="24" r="9.5" stroke="currentColor" stroke-width="2.4"/><path d="M16 52c1.5-8.5 7.5-13 16-13s14.5 4.5 16 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M42 49V43M47 49V39M52 49v-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
+    },
+  };
+
+  const pieColors = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#38bdf8', '#a855f7'];
+
+  function avatarNode(cls, agentId) {
+    const box = el('div', cls);
+    const p = personas[agentId] || personas.researcher;
+    box.style.setProperty('--agent-color', p.color);
+    const parsed = new DOMParser().parseFromString(p.svg, 'image/svg+xml');
+    box.append(document.importNode(parsed.documentElement, true));
+    return box;
+  }
+
+  const intervals = [
+    [60, 'A cada 1 hora'],
+    [360, 'A cada 6 horas'],
+    [720, 'A cada 12 horas'],
+    [1440, 'Uma vez por dia'],
+  ];
+
+  const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Aguardando chave', error: 'Erro' };
+  const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista' };
+  let busy = false;
+  let workingId = null;
+  let activeFilter = 'all';
+  let selectedAgent = 'researcher';
+  let latestData = null;
+
+  async function api(opts = {}) {
+    const r = await fetch('/admin/team-data', { ...opts, cache: 'no-store' });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error(data.error || 'Erro ao comunicar com o Time de IA.');
+    return data;
+  }
+
+  function logSlices(logs, id) {
+    const myLogs = logs.filter((l) => l.agent_id === id);
+    const ok = myLogs.filter((l) => l.status === 'ok').length;
+    const warn = myLogs.filter((l) => l.status === 'warning').length;
+    const err = myLogs.filter((l) => l.status === 'error' || l.status === 'blocked').length;
+    return [
+      { label: 'Concluídas', value: ok },
+      { label: 'Atenção', value: warn },
+      { label: 'Erros/Bloqueios', value: err },
+    ].filter((s) => s.value > 0);
+  }
+
+  function chartForAgent(data, agentId) {
+    const ins = data.insights || {};
+    if (agentId === 'researcher' && ins.categories?.length) {
+      return { title: 'Produtos visíveis por categoria', unit: 'itens', slices: ins.categories };
+    }
+    if (agentId === 'copywriter' && ins.campaigns?.length) {
+      return { title: 'Campanhas de marketing por status', unit: 'camp.', slices: ins.campaigns };
+    }
+    if (agentId === 'analyst' && (ins.views || ins.clicks)) {
+      return {
+        title: 'Engajamento nos últimos 7 dias',
+        unit: 'eventos',
+        slices: [
+          { label: 'Visualizações', value: ins.views },
+          { label: 'Cliques em ofertas', value: ins.clicks },
+        ].filter((s) => s.value > 0),
+      };
+    }
+    const fallback = logSlices(data.logs || [], agentId);
+    return {
+      title: agentId === 'publisher' ? `Entregas e versões (${ins.versions || 0} publicadas)` : 'Histórico de execuções',
+      unit: 'ações',
+      slices: fallback.length ? fallback : [{ label: 'Sem registros', value: 1, empty: true }],
+    };
+  }
+
+  function buildPieChart(chart) {
+    const box = el('div', 'pie-box');
+    box.append(el('h3', '', chart.title));
+    const wrap = el('div', 'pie-wrap');
+    const center = el('div', 'pie-center');
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.classList.add('pie-svg');
+
+    const total = chart.slices.reduce((sum, s) => sum + s.value, 0) || 1;
+    const radius = 34;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+
+    const legend = el('ul', 'pie-legend');
+    chart.slices.forEach((slice, i) => {
+      const color = slice.empty ? 'var(--line)' : pieColors[i % pieColors.length];
+      const frac = slice.value / total;
+      const len = frac * circumference;
+
+      const circle = document.createElementNS(ns, 'circle');
+      circle.setAttribute('cx', '50');
+      circle.setAttribute('cy', '50');
+      circle.setAttribute('r', String(radius));
+      circle.setAttribute('stroke', color);
+      circle.setAttribute('stroke-dasharray', `${len} ${circumference}`);
+      circle.setAttribute('stroke-dashoffset', String(-offset));
+      circle.classList.add('pie-slice');
+      const title = document.createElementNS(ns, 'title');
+      title.textContent = `${slice.label}: ${slice.empty ? 0 : slice.value} (${Math.round(frac * 100)}%)`;
+      circle.append(title);
+      svg.append(circle);
+
+      offset += len;
+
+      const li = el('li');
+      const sw = el('span', 'pie-swatch');
+      sw.style.background = color;
+      const pct = slice.empty ? '0%' : `${Math.round(frac * 100)}%`;
+      li.append(sw, el('span', '', slice.label), el('strong', '', slice.empty ? '0' : `${slice.value} (${pct})`));
+      legend.append(li);
+    });
+
+    const centerText = el('div', 'pie-center-label');
+    const realTotal = chart.slices.every((s) => s.empty) ? 0 : total;
+    centerText.append(el('strong', '', String(realTotal)), el('small', '', chart.unit));
+    center.append(svg, centerText);
+    wrap.append(center, legend);
+    box.append(wrap);
+    return box;
+  }
+
+  function renderInspector(data) {
+    const box = $('agent-inspector');
+    const agent = data.agents.find((a) => a.id === selectedAgent);
+    if (!agent) {
+      box.hidden = true;
+      return;
+    }
+    const p = personas[agent.id] || personas.researcher;
+    box.hidden = false;
+    box.style.setProperty('--agent-color', p.color);
+    box.replaceChildren();
+
+    const head = el('div', 'inspector-head');
+    const profile = el('div', 'inspector-profile');
+    const titleBox = el('div');
+    const lastTime = agent.last_run ? new Date(agent.last_run).toLocaleString('pt-BR') : 'Ainda não executou';
+    titleBox.append(
+      el('h2', '', `${p.nick} · ${agent.name}`),
+      el('p', '', `${agent.role} · Última execução: ${lastTime}`)
+    );
+    profile.append(avatarNode('agent-avatar', agent.id), titleBox);
+
+    const actions = el('div', 'actions');
+    const runBtn = el('button', 'btn btn-primary', `Executar ${p.nick} agora`);
+    runBtn.type = 'button';
+    runBtn.disabled = busy;
+    runBtn.onclick = () => send({ action: 'run', id: agent.id }, `${p.nick} concluiu a tarefa.`);
+    const closeBtn = el('button', 'btn btn-outline-secondary', 'Fechar');
+    closeBtn.type = 'button';
+    closeBtn.onclick = () => {
+      selectedAgent = null;
+      render(data);
+    };
+    actions.append(runBtn, closeBtn);
+    head.append(profile, actions);
+
+    const grid = el('div', 'inspector-grid');
+    const pie = buildPieChart(chartForAgent(data, agent.id));
+
+    const logsBox = el('div', 'inspector-logs');
+    logsBox.append(el('h3', '', `Últimas entregas de ${p.nick}`));
+    const myLogs = (data.logs || []).filter((l) => l.agent_id === agent.id).slice(0, 4);
+    if (!myLogs.length) {
+      logsBox.append(el('p', 'hint', `${p.nick} ainda não registrou entregas.`));
+    } else {
+      for (const log of myLogs) {
+        const item = el('article', 'feed-item');
+        item.style.setProperty('--agent-color', p.color);
+        const body = el('div');
+        const meta = el('div', 'feed-meta');
+        const badge = el('span', 'feed-status', statusLabel[log.status] || log.status);
+        badge.dataset.status = log.status;
+        meta.append(badge, el('span', '', new Date(log.created_at).toLocaleString('pt-BR')));
+        body.append(meta, el('h3', 'feed-title', log.title));
+        if (log.detail) body.append(el('p', 'feed-detail', log.detail));
+        item.append(avatarNode('feed-avatar', log.agent_id), body);
+        logsBox.append(item);
+      }
+    }
+
+    grid.append(pie, logsBox);
+    box.append(head, grid);
+  }
+
+  function renderLogs(logs) {
+    const feed = $('team-logs');
+    feed.replaceChildren();
+    const filtered = activeFilter === 'all' ? logs : logs.filter((l) => l.agent_id === activeFilter);
+    if (!filtered.length) {
+      feed.append(el('p', 'hint', 'Nenhuma atividade registrada para este filtro ainda.'));
+      return;
+    }
+    for (const log of filtered) {
+      const p = personas[log.agent_id] || personas.researcher;
+      const item = el('article', 'feed-item');
+      item.style.setProperty('--agent-color', p.color);
+      const body = el('div');
+      const meta = el('div', 'feed-meta');
+      const badge = el('span', 'feed-status', statusLabel[log.status] || log.status);
+      badge.dataset.status = log.status;
+      meta.append(
+        el('strong', '', names[log.agent_id] || log.agent_id),
+        badge,
+        el('span', '', new Date(log.created_at).toLocaleString('pt-BR'))
+      );
+      body.append(meta, el('h3', 'feed-title', log.title));
+      if (log.detail) body.append(el('p', 'feed-detail', log.detail));
+      item.append(avatarNode('feed-avatar', log.agent_id), body);
+      feed.append(item);
+    }
+  }
+
+  function renderFilters(logs) {
+    const bar = $('team-filters');
+    bar.replaceChildren();
+    const choices = [['all', 'Todas'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela']];
+    for (const [id, label] of choices) {
+      const b = el('button', 'team-filter', label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(activeFilter === id));
+      b.onclick = () => {
+        activeFilter = id;
+        renderFilters(logs);
+        renderLogs(logs);
+      };
+      bar.append(b);
+    }
+  }
+
+  function render(data) {
+    latestData = data;
+    const pill = $('team-provider-pill');
+    const statusText = $('team-provider-status');
+    if (data.configured) {
+      pill.dataset.state = 'ok';
+      statusText.textContent = 'Gemini conectado · modo automático';
+    } else {
+      pill.dataset.state = 'error';
+      statusText.textContent = 'Chave GEMINI_API_KEY pendente';
+    }
+    const enabledCount = data.agents.filter((a) => a.enabled).length;
+    $('team-active-count').textContent = `${enabledCount}/${data.agents.length} ativas`;
+
+    const cards = $('team-cards');
+    cards.replaceChildren();
+    for (const agent of data.agents) {
+      const p = personas[agent.id] || personas.researcher;
+      const isSelected = selectedAgent === agent.id;
+      const isWorking = busy && (workingId === 'all' || workingId === agent.id);
+      const card = el('section', 'agent-card' + (isSelected ? ' is-selected' : '') + (isWorking ? ' is-working' : ''));
+      card.style.setProperty('--agent-color', p.color);
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-pressed', String(isSelected));
+      card.onclick = (e) => {
+        if (e.target.closest('button, select')) return;
+        selectedAgent = agent.id;
+        render(data);
+        $('agent-inspector').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+      card.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectedAgent = agent.id;
+          render(data);
+        }
+      };
+
+      const head = el('div', 'agent-head');
+      const titleBox = el('div', 'agent-title');
+      const h2 = el('h2', '', p.nick);
+      h2.append(el('span', 'agent-persona', `· ${agent.name}`));
+      titleBox.append(h2, el('span', 'agent-role', agent.role));
+      const badge = el('span', agent.enabled ? 'agent-badge active' : 'agent-badge', agent.enabled ? 'Automático' : 'Pausado');
+      head.append(avatarNode('agent-avatar', agent.id), titleBox, badge);
+
+      const desc = el('p', 'agent-desc', agent.description);
+      const last = el('div', 'agent-last');
+      last.append(el('strong', '', 'Última entrega'), document.createTextNode(agent.last_summary || 'Aguardando primeira execução.'));
+
+      const controls = el('div', 'agent-actions');
+      const select = el('select', 'form-select');
+      select.setAttribute('aria-label', `Frequência de ${p.nick}`);
+      for (const [val, label] of intervals) {
+        const opt = el('option', '', label);
+        opt.value = String(val);
+        select.append(opt);
+      }
+      select.value = String(agent.interval_minutes);
+
+      const toggleBtn = el('button', 'btn btn-outline-secondary', agent.enabled ? 'Pausar' : 'Ativar');
+      toggleBtn.type = 'button';
+      toggleBtn.disabled = busy;
+      toggleBtn.onclick = () => send({ action: 'toggle', id: agent.id, enabled: !agent.enabled, interval: Number(select.value) }, `${p.nick} atualizada.`);
+
+      select.onchange = () => send({ action: 'toggle', id: agent.id, enabled: Boolean(agent.enabled), interval: Number(select.value) }, `Frequência de ${p.nick} atualizada.`);
+
+      const runBtn = el('button', 'btn btn-primary', 'Executar');
+      runBtn.type = 'button';
+      runBtn.disabled = busy;
+      runBtn.onclick = () => send({ action: 'run', id: agent.id }, `${p.nick} concluiu a tarefa.`);
+
+      controls.append(select, toggleBtn, runBtn);
+      card.append(head, desc, last, controls);
+      cards.append(card);
+    }
+
+    renderInspector(data);
+    renderFilters(data.logs);
+    renderLogs(data.logs);
+  }
+
+  async function load() {
+    $('team-message').textContent = 'Atualizando equipe…';
+    try {
+      const data = await api();
+      render(data);
+      $('team-message').textContent = '';
+    } catch (e) {
+      $('team-message').textContent = e.message;
+    }
+  }
+
+  async function send(payload, okMsg) {
+    if (busy) return;
+    busy = true;
+    workingId = payload.action === 'run' ? payload.id : null;
+    $('team-run-all').disabled = true;
+    if (latestData) render(latestData);
+    $('team-message').textContent = 'Time trabalhando… aguarde alguns segundos.';
+    try {
+      const data = await api({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      busy = false;
+      workingId = null;
+      $('team-run-all').disabled = false;
+      render(data);
+      $('team-message').textContent = okMsg;
+    } catch (e) {
+      busy = false;
+      workingId = null;
+      $('team-run-all').disabled = false;
+      if (latestData) render(latestData);
+      $('team-message').textContent = e.message;
+    }
+  }
+
+  $('team-refresh').onclick = load;
+  $('team-run-all').onclick = () => send({ action: 'run', id: 'all' }, 'Todas as 4 especialistas finalizaram a rodada.');
+  load();
+})();

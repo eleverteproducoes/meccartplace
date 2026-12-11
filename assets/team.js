@@ -37,6 +37,10 @@
       nick: 'Sofia',
       color: '#14b8a6',
     },
+    partnerhunter: {
+      nick: 'Gabriel',
+      color: '#f97316',
+    },
     priceintel: {
       nick: 'Lucas',
       color: '#8b5cf6',
@@ -70,7 +74,7 @@
   ];
 
   const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Aguardando chave', error: 'Erro' };
-  const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site' };
+  const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site', partnerhunter: 'Gabriel · Caçador de Parcerias' };
   let busy = false;
   let workingId = null;
   let activeFilter = 'all';
@@ -98,7 +102,7 @@
 
   function chartForAgent(data, agentId) {
     const ins = data.insights || {};
-    if ((agentId === 'researcher' || agentId === 'producthunter') && ins.categories?.length) {
+    if ((agentId === 'researcher' || agentId === 'producthunter' || agentId === 'partnerhunter') && ins.categories?.length) {
       return { title: 'Produtos visíveis por categoria', unit: 'itens', slices: ins.categories };
     }
     if (agentId === 'siteeditor' && ins.visibility?.length) {
