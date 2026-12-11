@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { timingSafeEqual } from 'node:crypto';
 import { readFileSync,readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { initialSite } from '../lib/defaults.js';
@@ -461,4 +462,27 @@ test('offer health reports matching official checks, history and expired prices'
   assert.deepEqual((await (await publicOffers(context)).json()).offers,{});
   assert.equal((await (await health(context)).json()).offers[0].reason,'Verificação expirada.');
  } finally { database.close(); }
+});
+
+test('admin login sends same-origin policy and rejects a foreign login origin', async t=>{
+ if(!crypto.subtle.timingSafeEqual){
+  Object.defineProperty(crypto.subtle,'timingSafeEqual',{configurable:true,value:(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b))});
+  t.after(()=>{delete crypto.subtle.timingSafeEqual;});
+ }
+ const origin='https://preview.example.test';
+ const env={ADMIN_PASSWORD:'local-test-password'.repeat(3)};
+ const next=()=>{throw Error('must not serve')};
+ const form=await adminAuth({request:new Request(origin+'/admin/ofertas'),env,next});
+ assert.equal(form.headers.get('Referrer-Policy'),'same-origin');
+ const post=(from,password)=>adminAuth({request:new Request(origin+'/admin/login',{
+  method:'POST',headers:{Origin:from},body:new URLSearchParams({password,next:'/admin/ofertas'}),
+ }),env,next});
+ assert.equal((await post('null',env.ADMIN_PASSWORD)).status,403);
+ assert.equal((await post('https://external.example.test',env.ADMIN_PASSWORD)).status,403);
+ const invalid=await post(origin,'wrong');
+ assert.equal(invalid.status,401);
+ assert.equal(invalid.headers.get('Referrer-Policy'),'same-origin');
+ const signedIn=await post(origin,env.ADMIN_PASSWORD);
+ assert.equal(signedIn.status,303);
+ assert.equal(signedIn.headers.get('Location'),origin+'/admin/ofertas');
 });

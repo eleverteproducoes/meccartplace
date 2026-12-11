@@ -246,6 +246,7 @@ export async function onRequest({ request, env, next }) {
     const [fields, social] = await Promise.all([loadLoginFields(env), loadLoginSocial(env)]);
     headers.set('Content-Type', 'text/html; charset=utf-8');
     securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    headers.set('Referrer-Policy', 'same-origin');
     return new Response(loginPage({ next: redirectTo, error: 'Senha incorreta. Tente novamente.', fields, social }), { status: 401, headers });
   }
 
@@ -257,6 +258,7 @@ export async function onRequest({ request, env, next }) {
     const [fields, social] = await Promise.all([loadLoginFields(env), loadLoginSocial(env)]);
     headers.set('Content-Type', 'text/html; charset=utf-8');
     securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    headers.set('Referrer-Policy', 'same-origin');
     return new Response(loginPage({ next: safeNext(path + url.search), fields, social }), { status: 401, headers });
   }
 
