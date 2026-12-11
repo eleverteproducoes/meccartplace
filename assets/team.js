@@ -264,8 +264,10 @@
       const meta = el('div', 'feed-meta');
       const badge = el('span', 'feed-status', propLabels[prop.status] || prop.status);
       badge.dataset.status = propStatus[prop.status] || 'ok';
+      const ruleBadge = el('span', 'council-badge', prop.kind === 'update_image' ? 'Conselho Unânime (5/5)' : 'Consenso (3 votos)');
       meta.append(
-        el('strong', '', prop.kind === 'create_product' ? 'Novo produto' : 'Troca de imagem'),
+        el('strong', '', prop.kind === 'create_product' ? 'Novo produto' : 'Edição de foto em tempo real'),
+        ruleBadge,
         badge,
         el('span', '', new Date(prop.created_at).toLocaleString('pt-BR'))
       );
@@ -281,6 +283,32 @@
         body.append(vlist);
       }
       item.append(avatarNode('feed-avatar', prop.author_id || 'siteeditor'), body);
+      box.append(item);
+    }
+  }
+
+  function renderConversations(messages) {
+    const box = $('team-conversations');
+    if (!box) return;
+    box.replaceChildren();
+    if (!messages.length) {
+      box.append(el('p', 'hint', 'Nenhuma conversa registrada entre os agentes ainda. Clique em "Executar time agora" para iniciar o diálogo.'));
+      return;
+    }
+    for (const msg of messages) {
+      const p = personas[msg.from_agent] || personas.researcher;
+      const toNick = msg.to_agent === 'council' ? 'Conselho Unânime' : (personas[msg.to_agent]?.nick || msg.to_agent);
+      const item = el('article', 'feed-item');
+      item.style.setProperty('--agent-color', p.color);
+      const body = el('div');
+      const meta = el('div', 'feed-meta');
+      meta.append(
+        el('strong', '', `${p.nick} → ${toNick}`),
+        el('span', 'council-badge', msg.topic),
+        el('span', '', new Date(msg.created_at).toLocaleString('pt-BR'))
+      );
+      body.append(meta, el('p', 'feed-detail', msg.message));
+      item.append(avatarNode('feed-avatar', msg.from_agent), body);
       box.append(item);
     }
   }
@@ -316,7 +344,7 @@
   function renderFilters(logs) {
     const bar = $('team-filters');
     bar.replaceChildren();
-    const choices = [['all', 'Todos'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela'], ['producthunter', 'Caio'], ['priceintel', 'Lucas'], ['siteeditor', 'Sofia']];
+    const choices = [['all', 'Todos'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela'], ['producthunter', 'Caio'], ['priceintel', 'Lucas'], ['siteeditor', 'Sofia'], ['partnerhunter', 'Gabriel']];
     for (const [id, label] of choices) {
       const b = el('button', 'team-filter', label);
       b.type = 'button';
@@ -410,6 +438,7 @@
 
     renderInspector(data);
     renderProposals(data.proposals || []);
+    renderConversations(data.messages || []);
     renderFilters(data.logs);
     renderLogs(data.logs);
   }
