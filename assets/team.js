@@ -63,6 +63,7 @@
   }
 
   const intervals = [
+    [1, 'Ao vivo (1 min)'],
     [5, 'A cada 5 min'],
     [15, 'A cada 15 min'],
     [30, 'A cada 30 min'],
@@ -508,5 +509,10 @@
 
   $('team-refresh').onclick = load;
   $('team-run-all').onclick = () => send({ action: 'run', id: 'all' }, 'Todos os especialistas finalizaram a rodada.');
+  setInterval(() => {
+    if (busy || document.hidden || !latestData) return;
+    const hasLive = (latestData.agents || []).some((a) => a.enabled && Number(a.interval_minutes) === 1);
+    if (hasLive) api().then((d) => render(d)).catch(() => {});
+  }, 15000);
   load();
 })();
