@@ -8,6 +8,7 @@
   };
 
   const personas = {
+    ceo: {nick:'CEO',color:'#8a671f'},
     researcher: {
       nick: 'Lívia',
       color: '#6366f1',
@@ -54,6 +55,10 @@
     const box = el('div', cls);
     const p = personas[agentId] || personas.researcher;
     box.style.setProperty('--agent-color', p.color);
+    if(agentId==='ceo'){
+      box.append(el('strong','','CEO'));
+      return box;
+    }
     const img = el('img', 'agent-photo');
     img.src = `/assets/team/${agentId}.webp`;
     img.alt = p.nick;
@@ -77,7 +82,8 @@
   const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Aguardando chave', error: 'Erro' };
   const roleTools = {
     researcher: { task: 'request_photos', btn: 'Pedir fotos ao Caio', links: [['Abrir Catálogo', '/admin/editor#catalogo']] },
-    producthunter: { task: 'download_missing_photos', btn: 'Baixar fotos pendentes', links: [['Importar 1 clique', '/admin/recomendacoes']] },
+    producthunter: { task: 'research_gallery', btn: 'Pesquisar fotos adicionais', extra: {task:'download_missing_photos',btn:'Baixar fotos principais pendentes'}, links: [['Importar 1 clique', '/admin/recomendacoes']] },
+    ceo: {task:'review_council',btn:'Analisar decisões do Conselho',links:[]},
     priceintel: { task: 'audit_all_links', btn: 'Auditar todos os links', links: [['Monitor de Ofertas', '/admin/ofertas']] },
     siteeditor: { task: 'convene_council', btn: 'Convocar Conselho agora', links: [['Editor do Site', '/admin/editor#conteudo']] },
     copywriter: { task: 'distribute_latest', btn: 'Distribuir oferta agora', extra: { task: 'reply_comments', btn: 'Responder comentários IG' }, links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
@@ -85,7 +91,7 @@
     analyst: { task: 'supervise_team', btn: 'Supervisionar prazos (SLA)', extra: { task: 'daily_digest', btn: 'Gerar resumo diário' }, links: [['Financeiro', '/admin/financeiro'], ['Sala do Conselho', '/admin/sala']] },
     partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },
   };
-  const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site', partnerhunter: 'Gabriel · Caçador de Parcerias' };
+  const names = { ceo:'CEO · Revisão executiva', researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site', partnerhunter: 'Gabriel · Caçador de Parcerias' };
   let busy = false;
   let workingId = null;
   let activeFilter = 'all';
@@ -370,6 +376,7 @@
       const meta = el('div', 'feed-meta');
       const variants = {
         update_image:['Edição de foto','Conselho Unânime (5/5)'],
+        add_gallery_images:['Fotos adicionais do produto','Conselho Unânime (5/5)'],
         create_product:['Novo produto','Maioria (3/5)'],
         council_decision:['Decisão estratégica','Registro do Conselho'],
       };
@@ -386,6 +393,12 @@
       );
       body.append(meta, el('h3', 'feed-title', prop.title));
       if (prop.detail) body.append(el('p', 'feed-detail', legacyDecision?'Os votos foram preservados como registro estratégico.':prop.detail));
+      if (prop.ceo_summary) {
+        body.append(el('strong','',prop.ceo_verdict==='attention'?'Parecer do CEO · Atenção':'Parecer do CEO · Alinhado'));
+        body.append(el('p','feed-detail',prop.ceo_summary),el('p','feed-detail',prop.ceo_recommendation));
+      } else if (['applied','rejected','unchanged'].includes(prop.status)||(prop.kind==='council_decision'&&prop.status==='approved')) {
+        body.append(el('p','hint','Aguardando parecer do CEO.'));
+      }
       const votes = Object.entries(prop.votes || {});
       if (votes.length) {
         const vlist = el('div', 'proposal-votes');
@@ -457,7 +470,7 @@
   function renderFilters(logs) {
     const bar = $('team-filters');
     bar.replaceChildren();
-    const choices = [['all', 'Todos'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela'], ['producthunter', 'Caio'], ['priceintel', 'Lucas'], ['siteeditor', 'Sofia'], ['partnerhunter', 'Gabriel']];
+    const choices = [['all', 'Todos'], ['ceo','CEO'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela'], ['producthunter', 'Caio'], ['priceintel', 'Lucas'], ['siteeditor', 'Sofia'], ['partnerhunter', 'Gabriel']];
     for (const [id, label] of choices) {
       const b = el('button', 'team-filter', label);
       b.type = 'button';

@@ -16,7 +16,7 @@ import { collect } from '../lib/intelligence.js';
 import { onRequest as middleware,publicPath } from '../functions/_middleware.js';
 import { onRequest as adminAuth } from '../functions/admin/_middleware.js';
 import { onRequestPut } from '../functions/admin/site.js';
-import { scanOffers } from '../lib/offers.js';
+import { approvedGallery, scanOffers } from '../lib/offers.js';
 import { ensureTeam, runAgent, runAgentTask, runTeamRound, teamStatus } from '../lib/ai-team.js';
 import { instagramOffer } from '../assets/marketing-model.js';
 import { priceHistory, recordPrice } from '../lib/offer-history.js';
@@ -221,6 +221,60 @@ test('council skips an unchanged image and keeps strategic decisions out of publ
   const {proposals}=await teamStatus(d);
   assert.equal(proposals.find(p=>p.id==='same-photo').status,'unchanged');
   assert.equal(proposals.find(p=>p.id==='strategy').status,'approved');
+ }finally{d.close()}
+});
+
+test('gallery uses the same linked listing and preserves the primary photo',async t=>{
+ const d=db(),product=initialSite.products.find(p=>p.id==='lattafa-asad');
+ const picture='https://http2.mlstatic.com/D_Fixture.webp',mediaId='a'.repeat(64);
+ const env={TRAFFIC_DB:d,MELI_ACCESS_TOKEN:'fixture',MELI_AFFILIATE_OFFERS:JSON.stringify({
+  [product.id]:{catalogId:'MLB100',offers:[{itemId:'MLB101',link:product.link}]},
+ })};
+ let catalog='MLB100';
+ const fetchMock=t.mock.method(globalThis,'fetch',async url=>{
+  assert.equal(url,'https://api.mercadolibre.com/items/MLB101');
+  return Response.json({id:'MLB101',catalog_product_id:catalog,status:'active',pictures:[
+   {secure_url:picture},{secure_url:picture},{secure_url:'https://example.test/unverified.jpg'},
+  ]});
+ });
+ try{
+  assert.equal(await approvedGallery(env,{...product,link:'https://meli.la/other'}),null);
+  assert.equal(fetchMock.mock.callCount(),0);
+  assert.deepEqual(await approvedGallery(env,product),[picture]);
+  catalog='MLB999';
+  assert.equal(await approvedGallery(env,product),null);
+  await ensureTeam(d);
+  await d.prepare('CREATE TABLE IF NOT EXISTS media_library (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL, bytes BLOB NOT NULL)').run();
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind(mediaId,'Foto',1,1,new Uint8Array([0])).run();
+  const photo='/media/'+mediaId+'.webp';
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'producthunter','add_gallery_images',?,?,'approved')")
+   .bind('gallery-fixture','Foto adicional',JSON.stringify({productId:product.id,sourceLink:product.link,imageUrls:[photo,photo]})).run();
+  await runAgentTask(env,'siteeditor','convene_council');
+  const saved=(await readSite(d)).products.find(p=>p.id===product.id);
+  assert.equal(saved.image,product.image);
+  assert.deepEqual(saved.images,[photo]);
+ }finally{d.close()}
+});
+
+test('CEO backfills decisions once without changing their outcomes',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ const ids=['historic','future'];
+ let call=0;
+ const fetchMock=t.mock.method(globalThis,'fetch',async()=>Response.json({candidates:[{content:{parts:[{
+  text:JSON.stringify({reviews:[{id:ids[call++],verdict:'attention',summary:'Conferir os votos.',recommendation:'Revisar os dados do anúncio.'}]}),
+ }]}}]}));
+ try{
+  await ensureTeam(d);
+  const decision=d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'analyst','council_decision','Estratégia','{}','approved')");
+  await decision.bind(ids[0]).run();
+  assert.equal((await runAgent(env,'ceo')).status,'ok');
+  assert.equal((await runAgent(env,'ceo')).title,'Pareceres do CEO em dia');
+  await decision.bind(ids[1]).run();
+  assert.equal((await runAgent(env,'ceo')).status,'ok');
+  const {proposals}=await teamStatus(d);
+  assert.equal(fetchMock.mock.callCount(),2);
+  assert.ok(proposals.every(p=>p.status==='approved'&&p.ceo_verdict==='attention'));
+  assert.equal((await readSite(d)).revision,0);
  }finally{d.close()}
 });
 
