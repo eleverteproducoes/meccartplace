@@ -1,3 +1,7 @@
+import { readSite } from '../../lib/site.js';
+import { initialSite } from '../../lib/defaults.js';
+import { brandValues, loginDefaults } from '../../assets/brand-model.js';
+
 const encoder = new TextEncoder();
 const COOKIE_NAME = 'mc_admin_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
@@ -85,33 +89,93 @@ async function authorized(request, secret) {
   return crypto.subtle.timingSafeEqual(actual, expected);
 }
 
-function loginPage({ next = '/admin', error = '' } = {}) {
+async function loadLoginFields(env) {
+  try {
+    const site = await readSite(env?.TRAFFIC_DB);
+    return site?.fields || initialSite.fields;
+  } catch {
+    return initialSite.fields;
+  }
+}
+
+function loginPage({ next = '/admin', error = '', fields = initialSite.fields } = {}) {
+  const f = { ...loginDefaults, ...fields };
+  const brand = brandValues(f);
+  const style = f.adminLoginStyle || 'dark';
+  const radius = ({ square: '6px', soft: '18px', rounded: '28px' })[f.adminLoginRadius] || '18px';
+  const logoSrc = f.adminLoginLogo === 'site' ? brand.brandLogo : '/assets/logo.svg';
+  const title = (f.adminLoginTitle || loginDefaults.adminLoginTitle).trim();
+  const subtitle = (f.adminLoginSubtitle || loginDefaults.adminLoginSubtitle).trim();
+
+  const palette = style === 'light'
+    ? {
+        scheme: 'light',
+        bg: '#f3f6fb',
+        card: '#ffffff',
+        border: '#dce3ed',
+        text: '#202b3e',
+        muted: '#52647b',
+        inputBg: '#ffffff',
+        inputBorder: '#cbd5e1',
+        btnBg: '#385bc9',
+        btnText: '#ffffff',
+        logoWrap: logoSrc === '/assets/logo.svg' ? '#171719' : 'transparent',
+      }
+    : style === 'brand'
+      ? {
+          scheme: 'dark',
+          bg: brand.ink,
+          card: '#171719',
+          border: 'rgba(255,255,255,.14)',
+          text: '#ffffff',
+          muted: '#cbd5e1',
+          inputBg: '#101115',
+          inputBorder: 'rgba(255,255,255,.22)',
+          btnBg: brand.accent,
+          btnText: brand.buttonText,
+          logoWrap: 'transparent',
+        }
+      : {
+          scheme: 'dark',
+          bg: 'radial-gradient(circle at top,#22242c 0%,#121318 60%,#0c0d11 100%)',
+          card: '#171719',
+          border: '#2b2d36',
+          text: '#ffffff',
+          muted: '#a1a7b3',
+          inputBg: '#101115',
+          inputBorder: '#323540',
+          btnBg: '#D6B66B',
+          btnText: '#171719',
+          logoWrap: 'transparent',
+        };
+
   return `<!doctype html><html lang="pt-BR"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entrar no painel | MECCARTPLACE</title>
-<link rel="icon" href="/assets/favicon.svg">
+<link rel="icon" href="${escapeHtml(brand.brandFavicon)}">
 <style>
   *,*::before,*::after{box-sizing:border-box}
-  :root{color-scheme:dark}
-  body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at top,#22242c 0%,#121318 60%,#0c0d11 100%);color:#f3f4f6;font-family:'DM Sans',system-ui,-apple-system,sans-serif}
-  .login-card{width:100%;max-width:410px;background:#171719;border:1px solid #2b2d36;border-radius:18px;padding:36px 32px 30px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
-  .login-logo{display:block;width:min(240px,100%);height:auto;margin:0 auto 22px}
-  h1{margin:0 0 6px;font-size:20px;font-weight:700;text-align:center;color:#ffffff}
-  .subtitle{margin:0 0 24px;font-size:13.5px;color:#a1a7b3;text-align:center;line-height:1.45}
-  .error{margin:0 0 18px;padding:11px 14px;border-radius:10px;background:rgba(220,38,38,.14);border:1px solid rgba(248,113,113,.38);color:#fecaca;font-size:13.5px;text-align:center}
-  label{display:block;margin:0 0 8px;font-size:13px;font-weight:600;color:#d1d5db}
-  input[type=password]{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #323540;background:#101115;color:#ffffff;font-size:15px;outline:none;transition:border-color .15s,box-shadow .15s}
-  input[type=password]:focus{border-color:#D6B66B;box-shadow:0 0 0 3px rgba(214,182,107,.2)}
-  button{margin-top:18px;width:100%;padding:12px 16px;border:0;border-radius:10px;background:#D6B66B;color:#171719;font-size:15px;font-weight:700;cursor:pointer;transition:filter .15s}
+  :root{color-scheme:${palette.scheme}}
+  body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:${palette.bg};color:${palette.text};font-family:'DM Sans',system-ui,-apple-system,sans-serif}
+  .login-card{width:100%;max-width:410px;background:${palette.card};border:1px solid ${palette.border};border-radius:${radius};padding:36px 32px 30px;box-shadow:0 24px 60px rgba(0,0,0,.28)}
+  .login-logo-wrap{display:grid;place-items:center;margin:0 auto 22px;padding:${palette.logoWrap === 'transparent' ? '0' : '14px 18px'};border-radius:12px;background:${palette.logoWrap}}
+  .login-logo{display:block;width:min(240px,100%);max-height:76px;object-fit:contain;margin:0 auto}
+  h1{margin:0 0 6px;font-size:20px;font-weight:700;text-align:center;color:${palette.text}}
+  .subtitle{margin:0 0 24px;font-size:13.5px;color:${palette.muted};text-align:center;line-height:1.45}
+  .error{margin:0 0 18px;padding:11px 14px;border-radius:10px;background:rgba(220,38,38,.14);border:1px solid rgba(248,113,113,.38);color:${style === 'light' ? '#991b1b' : '#fecaca'};font-size:13.5px;text-align:center}
+  label{display:block;margin:0 0 8px;font-size:13px;font-weight:600;color:${palette.muted}}
+  input[type=password]{width:100%;padding:12px 14px;border-radius:10px;border:1px solid ${palette.inputBorder};background:${palette.inputBg};color:${palette.text};font-size:15px;outline:none;transition:border-color .15s,box-shadow .15s}
+  input[type=password]:focus{border-color:${palette.btnBg};box-shadow:0 0 0 3px color-mix(in srgb,${palette.btnBg} 25%,transparent)}
+  button{margin-top:18px;width:100%;padding:12px 16px;border:0;border-radius:10px;background:${palette.btnBg};color:${palette.btnText};font-size:15px;font-weight:700;cursor:pointer;transition:filter .15s}
   button:hover{filter:brightness(1.06)}
-  button:focus-visible,a:focus-visible{outline:2px solid #D6B66B;outline-offset:3px}
-  .back{display:block;margin-top:20px;text-align:center;font-size:13px;color:#9ca3af;text-decoration:none}
-  .back:hover{color:#D6B66B}
+  button:focus-visible,a:focus-visible{outline:2px solid ${palette.btnBg};outline-offset:3px}
+  .back{display:block;margin-top:20px;text-align:center;font-size:13px;color:${palette.muted};text-decoration:none}
+  .back:hover{color:${palette.btnBg}}
 </style></head><body>
 <main class="login-card">
-  <img class="login-logo" src="/assets/logo.svg" alt="MECCARTPLACE">
-  <h1>Painel administrativo</h1>
-  <p class="subtitle">Digite sua senha para gerenciar a vitrine, ofertas e finanças.</p>
+  <div class="login-logo-wrap"><img class="login-logo" src="${escapeHtml(logoSrc)}" alt="MECCARTPLACE"></div>
+  <h1>${escapeHtml(title)}</h1>
+  <p class="subtitle">${escapeHtml(subtitle)}</p>
   ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
   <form method="POST" action="/admin/login">
     <input type="hidden" name="next" value="${escapeHtml(next)}">
@@ -164,9 +228,10 @@ export async function onRequest({ request, env, next }) {
       headers.set('Location', new URL(redirectTo, url.origin).href);
       return new Response(null, { status: 303, headers });
     }
+    const fields = await loadLoginFields(env);
     headers.set('Content-Type', 'text/html; charset=utf-8');
     securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    return new Response(loginPage({ next: redirectTo, error: 'Senha incorreta. Tente novamente.' }), { status: 401, headers });
+    return new Response(loginPage({ next: redirectTo, error: 'Senha incorreta. Tente novamente.', fields }), { status: 401, headers });
   }
 
   if (!(await authorized(request, env.ADMIN_PASSWORD))) {
@@ -174,9 +239,10 @@ export async function onRequest({ request, env, next }) {
     if (wantsJson) {
       return Response.json({ error: 'Acesso restrito.' }, { status: 401, headers });
     }
+    const fields = await loadLoginFields(env);
     headers.set('Content-Type', 'text/html; charset=utf-8');
     securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    return new Response(loginPage({ next: safeNext(path + url.search) }), { status: 401, headers });
+    return new Response(loginPage({ next: safeNext(path + url.search), fields }), { status: 401, headers });
   }
 
   const response = await next();

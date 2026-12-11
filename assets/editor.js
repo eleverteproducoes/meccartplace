@@ -1,5 +1,5 @@
 import { mountImporter } from './studio-import.js';
-import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palettes, brandValues, validBrand, contrast } from './brand-model.js';
+import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerPositions, palettes, brandValues, validBrand, contrast } from './brand-model.js';
 (() => {
  const $=id=>document.getElementById(id), el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
  const clone=v=>JSON.parse(JSON.stringify(v));
@@ -116,6 +116,12 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
    const bannerRow=el('div','brand-image-row'),bannerImg=el('img','brand-image');bannerImg.alt='Imagem atual do banner';if(validImage(site.fields.banner))bannerImg.src=site.fields.banner;
    const bannerActions=el('div','brand-image-actions');bannerActions.append(el('strong','','Imagem atual do banner'),action('Trocar imagem do banner',()=>window.StudioMedia.open(url=>{site.fields.banner=url;draw();})));
    bannerRow.append(bannerImg,bannerActions);banner.append(bannerRow);
+   const login=section('Tela de login do admin');
+   field(login,site.fields,'adminLoginStyle','Visual da tela de login','select',20,[['dark','Escuro elegante'],['light','Claro minimalista'],['brand','Usar cores da vitrine']]);
+   field(login,site.fields,'adminLoginLogo','Logotipo no login','select',20,[['default','Logo original (MECCARTPLACE)'],['site','Mesmo logotipo da vitrine']]);
+   field(login,site.fields,'adminLoginRadius','Formato da caixa','select',20,[['square','Quadrado'],['soft','Suave'],['rounded','Arredondado']]);
+   field(login,site.fields,'adminLoginTitle','Título da tela de login','text',80);
+   field(login,site.fields,'adminLoginSubtitle','Subtítulo da tela de login','text',160);
    drawBrandPreview();
  }
  function drawBrandPreview(){
@@ -135,7 +141,7 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
  }
  $('brand-desktop').onclick=()=>{$('brand-preview').classList.remove('brand-mobile');$('brand-desktop').setAttribute('aria-pressed','true');$('brand-mobile').setAttribute('aria-pressed','false')};
  $('brand-mobile').onclick=()=>{$('brand-preview').classList.add('brand-mobile');$('brand-desktop').setAttribute('aria-pressed','false');$('brand-mobile').setAttribute('aria-pressed','true')};
- $('brand-reset').onclick=()=>ask('Restaurar identidade visual?','As configurações visuais voltarão ao padrão original no rascunho. Produtos e textos serão preservados.',()=>{Object.assign(site.fields,brandDefaults,appearanceDefaults,{theme:'signature'});draw();mark()});
+ $('brand-reset').onclick=()=>ask('Restaurar identidade visual?','As configurações visuais voltarão ao padrão original no rascunho. Produtos e textos serão preservados.',()=>{Object.assign(site.fields,brandDefaults,appearanceDefaults,loginDefaults,{theme:'signature'});draw();mark()});
 
  function matching(){const q=normalize($('product-search').value),filter=$('product-filter').value;return site.products.filter(p=>normalize(p.name+' '+p.category).includes(q)&&(filter==='all'||p.visible===(filter==='visible')))}
  function contrastMessage(f){
@@ -183,7 +189,7 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
  }
  function tab(){const ids=['catalogo','importar','conteudo','aparencia','marca','seo','midias','versoes'];const id=ids.includes(location.hash.slice(1))?location.hash.slice(1):'catalogo';for(const k of ids)$(k).hidden=k!==id;for(const a of document.querySelectorAll('.studio-tabs a'))a.toggleAttribute('aria-current',a.hash==='#'+id);if(id==='versoes'&&site)versions();if(id==='midias')window.StudioMedia.refresh();if(id==='importar'&&site)importer.refresh()}
  async function versions(){try{const data=await api('/admin/site?revision=list');const s=$('versions');s.replaceChildren();for(const n of data.revisions){const o=el('option','',n===0?'Versão inicial':'Versão '+n+(n===data.current?' · publicada':''));o.value=n;s.append(o)}$('version-status').textContent=''}catch(e){$('version-status').textContent=e.message}}
- function validate(){const f=site.fields;if(!validBrand(f))return {tab:'marca',message:contrastMessage(f)};for(const [k,v] of Object.entries(f)){if(k!=='sections'&&!String(v).trim())return {tab:['seoTitle','seoDescription','email'].includes(k)?'seo':'conteudo',message:'Preencha todos os textos obrigatórios da vitrine.'}}
+ function validate(){const f=site.fields;if(!validBrand(f))return {tab:'marca',message:contrastMessage(f)};for(const [k,v] of Object.entries(f)){if(k!=='sections'&&!String(v).trim())return {tab:['seoTitle','seoDescription','email'].includes(k)?'seo':k.startsWith('adminLogin')?'marca':'conteudo',message:'Preencha todos os textos obrigatórios da vitrine.'}}
  if(!validImage(f.banner)||!validImage(f.featuredImage))return {tab:'conteudo',message:'Confira as imagens da página inicial.'};
  if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(f.email))return {tab:'seo',message:'Confira o e-mail de contato.'};
  for(const p of site.products){const err=productError(p);if(err)return {tab:'catalogo',productId:p.id,message:err}}return null}

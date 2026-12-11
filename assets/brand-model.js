@@ -1,6 +1,8 @@
 // Shared by the editor and the public renderer; only fixed CSS and validated values.
 export const brandDefaults=Object.freeze({brandLogo:'/assets/logo.svg',brandFavicon:'/assets/favicon.svg',brandColors:'preset',brandAccent:'#D6B66B',brandInk:'#171719',brandPaper:'#F7F6F3',brandFont:'modern',brandButton:'soft',brandCards:'soft',brandHeader:'normal',brandFooter:'dark',brandLogoSize:'medium'});
 export const appearanceDefaults=Object.freeze({brandTextMode:'default',brandLightText:'#171719',brandDarkText:'#FFFFFF',brandBanner:'split',brandBannerFocus:'center'});
+export const loginDefaults=Object.freeze({adminLoginStyle:'dark',adminLoginLogo:'default',adminLoginRadius:'soft',adminLoginTitle:'Painel administrativo',adminLoginSubtitle:'Digite sua senha para gerenciar a vitrine, ofertas e finanças.'});
+export const loginChoices={adminLoginStyle:['dark','light','brand'],adminLoginLogo:['default','site'],adminLoginRadius:['square','soft','rounded']};
 export const palettes={signature:['#D6B66B','#171719','#F7F6F3'],minimal:['#B8CCE8','#213047','#F5F7FA'],midnight:['#96BBAF','#111827','#EDF4F1']};
 export const choices={brandColors:['preset','custom'],brandFont:['modern','classic','system'],brandButton:['square','soft','pill'],brandCards:['square','soft','rounded'],brandHeader:['normal','sticky'],brandFooter:['dark','matching'],brandLogoSize:['small','medium','large']};
 export const bannerStyles={split:'Imagem ao lado',wide:'Imagem abaixo do texto',text:'Somente texto'};
@@ -12,6 +14,7 @@ export function contrast(a,b){const l=[luminance(a),luminance(b)].sort((x,y)=>y-
 export function validBrand(f){
  if(!Object.entries(choices).every(([k,v])=>v.includes(f[k]))||!['brandAccent','brandInk','brandPaper','brandLightText','brandDarkText'].every(k=>hex(f[k]))
    ||!['default','custom'].includes(f.brandTextMode)||!Object.hasOwn(bannerStyles,f.brandBanner)||!Object.hasOwn(bannerPositions,f.brandBannerFocus)
+   ||!Object.entries(loginChoices).every(([k,v])=>!Object.hasOwn(f,k)||v.includes(f[k]))
    ||!(f.brandLogo===brandDefaults.brandLogo||media(f.brandLogo))||!(f.brandFavicon===brandDefaults.brandFavicon||media(f.brandFavicon)))return false;
  const [,ink,paper]=effectivePalette(f);
  return contrast(ink,'#FFFFFF')>=4.5&&contrast(paper,'#171719')>=4.5
