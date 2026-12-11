@@ -15,7 +15,6 @@ export async function onRequestGet({ env, request }) {
   headers.delete('Last-Modified');
   headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests");
   const response = new Response(page.body, { headers });
-  if (!site.revision) return response;
 
   const fields = site.fields;
   const products = site.products.filter(product => product.visible);
@@ -36,7 +35,22 @@ export async function onRequestGet({ env, request }) {
   const html = content => ({ element(element) { element.setInnerContent(content, { html: true }); } });
   const text = content => ({ element(element) { element.setInnerContent(content); } });
   const attribute = (name, value) => ({ element(element) { element.setAttribute(name, value); } });
+  const sections = new Set(fields.sections.split(','));
+  const visibility = name => ({ element(element) { if (!sections.has(name)) element.remove(); } });
   return new HTMLRewriter()
+    .on('body', { element(element) { element.setAttribute('data-store-theme', fields.theme); element.setAttribute('data-store-layout', fields.layout); } })
+    .on('title', text(fields.seoTitle))
+    .on('meta[name="description"]', attribute('content', fields.seoDescription))
+    .on('meta[property="og:title"]', attribute('content', fields.seoTitle))
+    .on('meta[property="og:description"]', attribute('content', fields.seoDescription))
+    .on('.hero-actions .primary-btn', text(fields.heroButton + ' ↗'))
+    .on('nav.categories', visibility('categories'))
+    .on('#destaques', visibility('featured'))
+    .on('#como-funciona', visibility('how'))
+    .on('#sobre', visibility('about'))
+    .on('a[href="#destaques"]', visibility('featured'))
+    .on('a[href="#como-funciona"]', visibility('how'))
+    .on('a[href="#sobre"]', visibility('about'))
     .on('.hero h1', html(escape(fields.headline) + ' <span>' + escape(fields.accent) + '</span>'))
     .on('.hero-copy', text(fields.intro))
     .on('.hero-photo img', attribute('src', fields.banner))
