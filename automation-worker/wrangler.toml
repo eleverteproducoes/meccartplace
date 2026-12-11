@@ -1,6 +1,7 @@
 name = "meccartplace-automation"
 main = "index.js"
 compatibility_date = "2026-12-10"
+keep_vars = true
 
 [triggers]
 crons = ["*/15 * * * *"]
