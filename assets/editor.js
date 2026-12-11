@@ -14,12 +14,14 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
  const normalize=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
  const api=async(path,opts={})=>{const r=await fetch(path,{...opts,cache:'no-store'});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Não foi possível concluir. Tente novamente.');return data};
  function action(label,fn,cls='btn btn-outline-secondary'){const b=el('button',cls,label);b.type='button';b.addEventListener('click',fn);return b}
- function ask(title,text,fn){decision=fn;$('dialog-title').textContent=title;$('dialog-text').textContent=text;$('studio-dialog').showModal()}
+ function ask(title,text,fn,label='Confirmar'){$('dialog-confirm').textContent=label;decision=fn;$('dialog-title').textContent=title;$('dialog-text').textContent=text;$('studio-dialog').showModal()}
  $('dialog-cancel').onclick=()=>$('studio-dialog').close();
  $('dialog-confirm').onclick=()=>{const fn=decision;$('studio-dialog').close();decision=null;fn?.()};
+ const statusMessage=text=>{$('message').textContent=text;$('brand-publish-status').textContent=text};
+ function updatePublishControls(){for(const id of ['publish','brand-publish','discard'])$(id).disabled=busy||!dirty}
  function mark(){dirty=JSON.stringify(site)!==JSON.stringify(published);let saved=true;try{if(dirty)localStorage.setItem(key,JSON.stringify(site));else localStorage.removeItem(key)}catch{saved=false}
  const current='Versão '+published.revision+' no ar '+venue+'.';
- $('message').textContent=dirty?current+' '+(saved?'Rascunho salvo neste navegador. Clique em Publicar alterações para colocá-lo no ar.':'Rascunho disponível nesta sessão. Clique em Publicar alterações para colocá-lo no ar.'):current;$('publish').disabled=busy||!dirty;$('discard').disabled=busy||!dirty;preview()}
+ statusMessage(dirty?current+' '+(saved?'Rascunho salvo neste navegador.':'Rascunho disponível nesta sessão.')+' Para aplicar na vitrine, clique em Publicar.':current);updatePublishControls();preview()}
  function field(parent,model,k,label,type='text',max=1000,options=[]){
    const wrap=el('label','studio-field',label), input=el(type==='textarea'?'textarea':type==='select'?'select':'input','form-control');
    if(type==='select'){for(const [v,t] of options){const o=el('option','',t);o.value=v;input.append(o)}}
@@ -175,7 +177,27 @@ import { brandDefaults, appearanceDefaults, bannerStyles, bannerPositions, palet
  for(const [id,v] of [['bulk-show',true],['bulk-hide',false]])$(id).onclick=()=>{for(const p of site.products)if(selected.has(p.id))p.visible=v;selected.clear();mark();list();if(editing)open(editing)};
  $('discard').onclick=()=>ask('Descartar rascunho?','A versão publicada continuará intacta.',()=>{site=clone(published);draw()});
  $('restore').onclick=()=>ask('Carregar versão?','O rascunho atual será substituído; nada será publicado automaticamente.',async()=>{try{const v=await api('/admin/site?revision='+encodeURIComponent($('versions').value));site={...v,revision:published.revision};draw();$('version-status').textContent='Versão carregada como rascunho.'}catch(e){$('version-status').textContent=e.message}});
- $('editor').onsubmit=event=>{event.preventDefault();if(!dirty||busy)return;const error=validate();if(error){$('message').textContent=error;return}ask('Publicar alterações?','As mudanças serão aplicadas à vitrine deste ambiente.',async()=>{busy=true;$('workspace').inert=true;$('publish').disabled=true;$('discard').disabled=true;$('message').textContent='Publicando…';try{const saved=await api('/admin/site',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(site)});site.revision=saved.revision;published=clone(site);mark()}catch(e){$('message').textContent=e.message}finally{busy=false;$('workspace').inert=false;$('publish').disabled=!dirty;$('discard').disabled=!dirty}})};
+ $('editor').onsubmit=event=>{
+  event.preventDefault();
+  if(!dirty||busy)return;
+  const error=validate();
+  if(error){statusMessage(error);return}
+  const nextRevision=site.revision+1;
+  ask('Publicar '+venue+'?','A versão '+nextRevision+' substituirá a versão '+published.revision+' na vitrine '+hostname+'.',async()=>{
+   busy=true;
+   $('workspace').inert=true;
+   updatePublishControls();
+   statusMessage('Publicando '+venue+'…');
+   try{
+    const saved=await api('/admin/site',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(site)});
+    if(saved.revision!==nextRevision)throw Error('A publicação não foi confirmada pelo servidor. O rascunho foi preservado.');
+    site.revision=saved.revision;published=clone(site);
+    mark();
+    $('published-site-link').href='/?v='+saved.revision;
+   }catch(e){statusMessage(e.message)}
+   finally{busy=false;$('workspace').inert=false;updatePublishControls()}
+  },'Publicar '+venue);
+ };
  const importer=mountImporter({getProducts:()=>site?.products??[],addProducts:products=>{if(!site||busy)return false;if(site.products.length+products.length>100)return false;site.products.push(...products.map(p=>({...p,id:newId()})));mark();list();return true},pickImage:cb=>window.StudioMedia.open(cb)});
  let restoredBackup=null, backupGeneration=0;
  $('backup-file').onchange=async event=>{
