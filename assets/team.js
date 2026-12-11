@@ -77,6 +77,7 @@
     [360, 'A cada 6 horas'],
     [720, 'A cada 12 horas'],
     [1440, 'Uma vez por dia'],
+    [10080, 'Uma vez por semana'],
   ];
 
   const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Aguardando chave', error: 'Erro' };
@@ -86,8 +87,8 @@
     ceo: {task:'review_council',btn:'Analisar decisões do Conselho',links:[]},
     priceintel: { task: 'audit_all_links', btn: 'Auditar todos os links', links: [['Monitor de Ofertas', '/admin/ofertas']] },
     siteeditor: { task: 'convene_council', btn: 'Convocar Conselho agora', links: [['Editor do Site', '/admin/editor#conteudo']] },
-    copywriter: { task: 'distribute_latest', btn: 'Distribuir oferta agora', extra: { task: 'reply_comments', btn: 'Responder comentários IG' }, links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
-    publisher: { task: 'optimize_seo', btn: 'Otimizar SEO agora', links: [['SEO da Vitrine', '/admin/editor#seo']] },
+    copywriter: { task: 'distribute_latest', btn: 'Preparar oferta conferida', extra: { task: 'reply_comments', btn: 'Responder comentários IG' }, links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
+    publisher: { task: 'optimize_seo', btn: 'Conferir SEO da revisão', links: [['SEO da Vitrine', '/admin/editor#seo']] },
     analyst: { task: 'supervise_team', btn: 'Supervisionar prazos (SLA)', extra: { task: 'daily_digest', btn: 'Gerar resumo diário' }, links: [['Financeiro', '/admin/financeiro'], ['Sala do Conselho', '/admin/sala']] },
     partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },
   };
@@ -212,10 +213,12 @@
     const timed = mine.filter((l) => Number(l.duration_ms) > 0);
     const avgMs = timed.length ? timed.reduce((sum, l) => sum + Number(l.duration_ms), 0) / timed.length : 0;
     const now = Date.now();
-    const limitMs = Math.max(1, Number(agent.interval_minutes || 60)) * 60000 * 1.5;
+    const minimum={researcher:360,analyst:1440,partnerhunter:10080}[agent.id]||1;
+    const limitMs = Math.max(minimum, Number(agent.interval_minutes || 60)) * 60000 * 1.5;
     let sla = 'Em dia';
     if (!agent.enabled) sla = 'Pausado';
     else if (agent.status === 'error' || agent.status === 'blocked') sla = 'Alerta';
+    else if (agent.trigger==='event') sla='Por evento';
     else if (!agent.last_run || now - agent.last_run > limitMs) sla = 'Atrasado';
     return { mine, rate, avgMs, sla };
   }
@@ -548,7 +551,7 @@
       const h2 = el('h2', '', p.nick);
       h2.append(el('span', 'agent-persona', `· ${agent.name}`));
       titleBox.append(h2, el('span', 'agent-role', agent.role));
-      const badge = el('span', agent.enabled ? 'agent-badge active' : 'agent-badge', agent.enabled ? 'Automático' : 'Pausado');
+      const badge = el('span', agent.enabled ? 'agent-badge active' : 'agent-badge', agent.enabled ? (agent.trigger==='event'?'Por evento':'Agendado') : 'Pausado');
       head.append(avatarNode('agent-avatar', agent.id), titleBox, badge);
 
       const desc = el('p', 'agent-desc', agent.description);
@@ -558,12 +561,13 @@
       const controls = el('div', 'agent-actions');
       const select = el('select', 'form-select');
       select.setAttribute('aria-label', `Frequência de ${p.nick}`);
-      for (const [val, label] of intervals) {
+      const minimum={researcher:360,analyst:1440,partnerhunter:10080}[agent.id]||1;
+      for (const [val, label] of intervals.filter(([value])=>value>=minimum)) {
         const opt = el('option', '', label);
         opt.value = String(val);
         select.append(opt);
       }
-      select.value = String(agent.interval_minutes);
+      select.value = String(Math.max(agent.interval_minutes,minimum));
 
       const toggleBtn = el('button', 'btn btn-outline-secondary', agent.enabled ? 'Pausar' : 'Ativar');
       toggleBtn.type = 'button';
@@ -577,7 +581,8 @@
       runBtn.disabled = busy;
       runBtn.onclick = () => send({ action: 'run', id: agent.id }, `${p.nick} concluiu a tarefa.`);
 
-      controls.append(select, toggleBtn, runBtn);
+      if(agent.trigger!=='event')controls.append(select);
+      controls.append(toggleBtn, runBtn);
       const m = agentMetrics(agent, data.logs);
       const kpis = el('div', 'agent-kpis');
       const k1 = el('div', 'agent-kpi'); k1.append(el('small', '', 'Desempenho'), el('strong', '', `${m.rate}% OK`));
@@ -629,9 +634,9 @@
           totals[entry.status]=(totals[entry.status]||0)+1;
           return totals;
         },{});
-        const labels={ok:'concluído(s)',warning:'com alerta',blocked:'bloqueado(s)',error:'com erro',busy:'já em execução',skipped:'fora do prazo'};
+        const labels={ok:'concluído(s)',warning:'com alerta',blocked:'bloqueado(s)',error:'com erro',busy:'já em execução',skipped:'sem tarefa pendente ou fora do horário'};
         $('team-message').textContent=Object.entries(counts).map(([status,count])=>count+' '+(labels[status]||status)).join(' · ')||'Nenhum agente ativo.';
-      } else $('team-message').textContent = okMsg;
+      } else $('team-message').textContent = data.taskResult?.title || okMsg;
     } catch (e) {
       busy = false;
       workingId = null;

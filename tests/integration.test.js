@@ -194,6 +194,39 @@ test('team starts independent roles together and prevents duplicate execution',a
  }
 });
 
+test('event agents wait for work and a verified price produces only one draft',async()=>{
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id NOT IN ('copywriter','siteeditor','publisher','ceo')").run();
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+  const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+  await recordPrice(d,{...product,link:'https://meli.la/other'},{id:crypto.randomUUID(),amount:14990});
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:12990});
+  assert.deepEqual((await runTeamRound(env,'scheduled')).map(result=>[result.id,result.status]),[['copywriter','ok']]);
+  const saved=(await marketingData(d,30)).items;
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].status,'planned');
+  assert.match(saved[0].caption,/129,90/);
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+ }finally{d.close()}
+});
+
+test('Helena audits each new revision without publishing another one',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ const request=t.mock.method(globalThis,'fetch',async()=>Response.json({candidates:[{content:{parts:[{text:'{"reason":"Sugestão de SEO","seoTitle":"Título alternativo"}'}]}}]}));
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id<>'publisher'").run();
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(initialSite)).run();
+  assert.equal((await runTeamRound(env,'scheduled'))[0].status,'ok');
+  assert.equal((await readSite(d)).revision,1);
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+  assert.equal(request.mock.callCount(),1);
+ }finally{d.close()}
+});
+
 test('photo council keeps all five votes and applies the approved revision once',async t=>{
  const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
  t.mock.method(globalThis,'fetch',async()=>Response.json({candidates:[{content:{parts:[{text:'{"approve":true,"reason":"validada"}'}]}}]}));
@@ -293,7 +326,7 @@ test('CEO backfills decisions once without changing their outcomes',async t=>{
   const decision=d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'analyst','council_decision','Estratégia','{}','approved')");
   await decision.bind(ids[0]).run();
   assert.equal((await runAgent(env,'ceo')).status,'ok');
-  assert.equal((await runAgent(env,'ceo')).title,'Pareceres do CEO em dia');
+  assert.equal((await runAgent(env,'ceo')).status,'skipped');
   await decision.bind(ids[1]).run();
   assert.equal((await runAgent(env,'ceo')).status,'ok');
   const {proposals}=await teamStatus(d);
