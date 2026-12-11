@@ -1,6 +1,6 @@
 (() => {
  const $=id=>document.getElementById(id),n=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
- const defs={offers:{name:'Ofertas verificadas',desc:'Compara anúncios afiliados previamente aprovados. Exige integração Mercado Livre.',intervals:[15,30,45]},catalog:{name:'Diagnóstico do catálogo',desc:'Valida produtos, formatos de links e referências de imagens. Não testa disponibilidade externa.',intervals:[60,360,720,1440]},backup:{name:'Backup de conteúdo',desc:'Cria cópia recuperável da versão publicada. Mantém as últimas 7 no D1.',intervals:[1440,2880,10080]}};
+ const defs={offers:{name:'Ofertas verificadas',desc:'Compara anúncios afiliados previamente aprovados. Exige integração Mercado Livre.',intervals:[15,30,45]},catalog:{name:'Diagnóstico do catálogo',desc:'Valida produtos, formatos de links e referências de imagens. Não testa disponibilidade externa.',intervals:[60,360,720,1440]},backup:{name:'Backup de conteúdo',desc:'Cria cópia recuperável da versão publicada. Mantém as últimas 7 no D1.',intervals:[1440,2880,10080]},report:{name:'Relatório executivo',desc:'Registra prioridades e indicadores em um relatório interno. Mantém 14 cópias.',intervals:[1440,10080]}};
  const status={pending:'Aguardando',running:'Executando',ok:'Concluída',error:'Falha',warning:'Atenção',blocked:'Bloqueada'};
  const fmt=v=>v?new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Sem registro';
  const intervalText=v=>v<60?v+' minutos':v<1440?v/60+' horas':v/1440+' dias';
