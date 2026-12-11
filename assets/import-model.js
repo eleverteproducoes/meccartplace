@@ -22,7 +22,7 @@ export function parseCSV(text){
  if(state==='quoted')throw Error('CSV inválido: aspas não fechadas.');
  if(row.length||value||state==='closed')line();
  if(!rows.length)throw Error('Arquivo vazio.');
- const columns=rows.shift().map(v=>aliases[norm(v).replace(/ /g,'_')]||'');
+ const columns=rows.shift().map(v=>{const k=norm(v).replace(/ /g,'_');return Object.hasOwn(aliases,k)?aliases[k]:''});
  const known=columns.filter(Boolean);if(new Set(known).size!==known.length)throw Error('Existem colunas repetidas no cabeçalho.');
  if(!columns.includes('name')||!columns.includes('link'))throw Error('O CSV precisa ter as colunas nome e link. Baixe o modelo.');
  return rows.map((r,i)=>{
