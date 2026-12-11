@@ -1,3 +1,4 @@
+import { mediaExists } from '../../lib/media.js';
 import { initialSite } from '../../lib/defaults.js';
 import { readSite, validSite, hydrateSite } from '../../lib/site.js';
 
@@ -29,6 +30,7 @@ export async function onRequestPut({ request, env }) {
   }
   const db = env.TRAFFIC_DB;
   if (!db) return Response.json({ error: 'Banco indisponível.' }, { status: 503 });
+  if (!(await mediaExists(db,site))) return Response.json({error:'Uma imagem selecionada não existe na biblioteca.'},{status:400});
   if (site.revision === 0) await readSite(db);
   const content = JSON.stringify({ fields: site.fields, products: site.products });
   const result = await db.prepare(
