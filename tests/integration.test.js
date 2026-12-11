@@ -16,6 +16,7 @@ import { collect } from '../lib/intelligence.js';
 import { onRequest as middleware,publicPath } from '../functions/_middleware.js';
 import { onRequest as adminAuth } from '../functions/admin/_middleware.js';
 import { onRequestPut } from '../functions/admin/site.js';
+import { scanOffers } from '../lib/offers.js';
 
 function db(){
  const sqlite=new DatabaseSync(':memory:');
@@ -98,4 +99,48 @@ test('job rules, backup and executive report integrate with D1 schema',async()=>
 test('all administrative page renderers and referenced assets',async()=>{
  const pages=['index','editor','ofertas','automacoes','financeiro','marketing','seguranca','inteligencia'];
  for(const name of pages){const {onRequestGet}=await import('../functions/admin/'+name+'.js');const html=await (await onRequestGet()).text();assert.ok(html.includes('class="sidebar navbar"'),name);assert.ok(html.includes('admin-theme.js'),name);for(const m of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g))assert.doesNotThrow(()=>readFileSync('.'+m[1]),name+': '+m[1]);}
+});
+
+test('offers use official sale prices and preserve the selected affiliate link',async t=>{
+ const d=db();
+ const env={
+  TRAFFIC_DB:d,
+  MELI_ACCESS_TOKEN:'fixture-token',
+  MELI_AFFILIATE_OFFERS:JSON.stringify({
+   'lattafa-asad':{catalogId:'MLB100',offers:[
+    {itemId:'MLB101',link:'https://meli.la/fixture1'},
+    {itemId:'MLB102',link:'https://meli.la/fixture2'},
+    {itemId:'MLB103',link:'https://meli.la/fixture3'},
+   ]},
+  }),
+ };
+ const active={catalog_product_id:'MLB100',status:'active',condition:'new',available_quantity:1,seller_id:77};
+ const responses={
+  '/items/MLB101':{...active,id:'MLB101',price:1},
+  '/items/MLB102':{...active,id:'MLB102',price:900},
+  '/items/MLB103':{...active,id:'MLB103',available_quantity:0},
+  '/users/77':{seller_reputation:{level_id:'3_yellow'}},
+  '/items/MLB101/sale_price?context=channel_marketplace':{amount:100,currency_id:'BRL'},
+  '/items/MLB102/sale_price?context=channel_marketplace':{amount:90,currency_id:'BRL'},
+ };
+ let status=200;
+ const request=t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const parsed=new URL(url), path=parsed.pathname+parsed.search;
+  assert.equal(parsed.origin,'https://api.mercadolibre.com');
+  assert.equal(options.headers.Authorization,'Bearer fixture-token');
+  assert.ok(Object.hasOwn(responses,path),path);
+  if(status!==200)return new Response(null,{status});
+  return Response.json(responses[path]);
+ });
+ try{
+  assert.deepEqual(await scanOffers(env),{'lattafa-asad':{price:90,link:'https://meli.la/fixture2'}});
+  assert.equal(request.mock.calls.filter(call=>call.arguments[0].endsWith('/users/77')).length,1);
+  status=404;
+  assert.deepEqual(await scanOffers(env),{});
+  for(const code of [401,403,429,503]){
+   status=code;
+   await assert.rejects(scanOffers(env),{message:'MELI_API_HTTP_'+code});
+  }
+  await assert.rejects(scanOffers({...env,MELI_AFFILIATE_OFFERS:'[]'}),{message:'Configuração de ofertas inválida'});
+ }finally{d.close()}
 });
