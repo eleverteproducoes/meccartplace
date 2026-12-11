@@ -166,3 +166,6 @@ main{animation:adminFadeIn .22s ease-out}
 .sidebar::-webkit-scrollbar{width:6px}
 .sidebar::-webkit-scrollbar-thumb{background:var(--line);border-radius:999px}
 @media(prefers-reduced-motion:reduce){main{animation:none}.btn:active:not(:disabled){transform:none}}
+
+.sidebar-toggle { align-self: flex-start }
+.sidebar [hidden] { display: none !important }

@@ -6,13 +6,13 @@ export function onRequestGet() {
  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
  <link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/studio.css">
  <script src="/assets/admin-theme.js"></script><script src="/assets/studio-media.js" defer></script><script src="/assets/editor.js" type="module"></script>
- </head><body>${sidebar('/admin/editor#catalogo')}<main>
+ </head><body>${sidebar('/admin/editor')}<main>
  <header class="page-header"><div><h1>Studio</h1><p id="studio-environment">Gerencie a vitrine sem editar código.</p></div><a class="btn btn-outline-secondary" id="published-site-link" href="/" target="_blank" rel="noopener">Ver vitrine publicada ↗</a></header>
  <form id="editor" novalidate>
  <div class="publish"><p id="message" role="status">Carregando…</p><button class="btn btn-outline-secondary" id="discard" type="button" disabled>Descartar rascunho</button><button class="btn btn-primary primary" id="publish" type="submit" disabled>Publicar alterações</button></div>
  <div id="workspace" hidden>
  <nav class="studio-tabs" aria-label="Áreas do Studio"><a href="#catalogo">Produtos</a><a href="#importar">Importar</a><a href="#conteudo">Página inicial</a><a href="#aparencia">Aparência</a><a href="#marca">Identidade visual</a><a href="#painel">Visual do painel</a><a href="#seo">SEO e contato</a><a href="#midias">Mídias</a><a href="#versoes">Versões</a></nav>
- <section class="card panel studio-page" id="catalogo"><div class="panel-header"><div><h2>Produtos</h2><p>Organize a seleção que aparece na vitrine.</p></div><div class="actions"><a class="btn btn-outline-secondary" href="#importar">Importar produtos</a><button class="btn btn-primary" type="button" id="add">+ Novo produto</button></div></div>
+ <section class="card panel studio-page" id="catalogo"><div class="panel-header"><div><h2>Produtos</h2><p>Organize a seleção que aparece na vitrine.</p></div><div class="actions"><button class="btn btn-primary" type="button" id="add">+ Novo produto</button></div></div>
  <div class="catalog-tools"><input id="product-search" class="form-control" type="search" placeholder="Buscar produto ou categoria" aria-label="Buscar produto ou categoria"><select id="product-filter" class="form-select" aria-label="Visibilidade"><option value="all">Todos os status</option><option value="visible">Visíveis</option><option value="hidden">Ocultos</option></select><p id="catalog-count" role="status"></p></div>
  <div class="studio-bulk"><button type="button" id="select-visible" class="btn btn-outline-secondary">Selecionar resultados</button><button type="button" id="bulk-show" class="btn btn-outline-secondary" disabled>Exibir selecionados</button><button type="button" id="bulk-hide" class="btn btn-outline-secondary" disabled>Ocultar selecionados</button></div>
  <div class="studio-products" id="items"></div><div class="studio-product-form" id="product-detail" hidden></div></section>

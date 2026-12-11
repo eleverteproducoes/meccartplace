@@ -13,14 +13,34 @@
   document.addEventListener('DOMContentLoaded',()=>{
     const control=document.getElementById('control-theme');
     if(control){control.value=preference;control.addEventListener('change',()=>{preference=control.value;try{localStorage.setItem(key,preference)}catch{}apply()})}
-    function highlight(){
-      const links=[...document.querySelectorAll('.sidebar nav a')];
-      const path=location.pathname.replace(/\/$/,'')||'/admin';
-      const exact=path+location.hash;
-      const studioAliases={ '#importar':'#catalogo','#aparencia':'#conteudo','#seo':'#conteudo','#versoes':'#conteudo'};const mapped=path==='/admin/editor'&&studioAliases[location.hash]?path+studioAliases[location.hash]:exact;const target=links.find(a=>a.getAttribute('href')===mapped)||links.find(a=>a.getAttribute('href').split('#')[0]===path);
-      for(const a of links){if(a===target)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
+    const path=location.pathname.replace(/\/$/,'')||'/admin';
+    const navigation=document.getElementById('admin-navigation');
+    for(const link of navigation?.querySelectorAll('a') ?? []){
+      if(link.pathname===path)link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
     }
-    highlight();window.addEventListener('hashchange',highlight);
+
+    const toggle=document.querySelector('.sidebar-toggle');
+    if(navigation&&toggle){
+      const mobile=matchMedia('(max-width: 760px)');
+      function setExpanded(expanded){
+        toggle.setAttribute('aria-expanded',String(expanded));
+        navigation.hidden=!expanded;
+      }
+      function adapt(){
+        toggle.hidden=!mobile.matches;
+        setExpanded(!mobile.matches);
+      }
+      toggle.addEventListener('click',()=>setExpanded(navigation.hidden));
+      navigation.addEventListener('keydown',event=>{
+        if(event.key==='Escape'&&mobile.matches){
+          setExpanded(false);
+          toggle.focus();
+        }
+      });
+      mobile.addEventListener('change',adapt);
+      adapt();
+    }
   });
   media.addEventListener('change',()=>{if(preference==='system')apply()});
 })();
