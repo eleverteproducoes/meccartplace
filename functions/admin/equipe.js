@@ -28,6 +28,12 @@ export function onRequestGet() {
 <p id="team-message" role="status"></p>
 <div id="team-cards" class="team-grid"></div>
 <section id="agent-inspector" class="agent-inspector" hidden aria-live="polite"></section>
+<section class="card panel" id="team-proposals-panel">
+  <div class="panel-header">
+    <div><h2>Consenso entre os agentes (Produtos e Imagens)</h2><p class="hint">Propostas da Sofia (Editora do Site) votadas pelas especialistas antes de publicar automaticamente.</p></div>
+  </div>
+  <div id="team-proposals" class="team-feed"></div>
+</section>
 <section class="card panel">
   <div class="panel-header">
     <div><h2>Diário de trabalho do time</h2><p class="hint">Entregas recentes de pesquisa, campanhas, publicações automáticas e análises.</p></div>

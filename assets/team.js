@@ -243,6 +243,44 @@
     box.append(head, grid);
   }
 
+  function renderProposals(proposals) {
+    const box = $('team-proposals');
+    if (!box) return;
+    box.replaceChildren();
+    if (!proposals.length) {
+      box.append(el('p', 'hint', 'Nenhuma proposta de produto ou imagem em votação no momento.'));
+      return;
+    }
+    const propLabels = { voting: 'Em votação', approved: 'Aprovada', applied: 'Publicada por consenso', rejected: 'Recusada' };
+    const propStatus = { voting: 'warning', approved: 'ok', applied: 'ok', rejected: 'error' };
+    for (const prop of proposals) {
+      const item = el('article', 'feed-item');
+      item.style.setProperty('--agent-color', '#14b8a6');
+      const body = el('div');
+      const meta = el('div', 'feed-meta');
+      const badge = el('span', 'feed-status', propLabels[prop.status] || prop.status);
+      badge.dataset.status = propStatus[prop.status] || 'ok';
+      meta.append(
+        el('strong', '', prop.kind === 'create_product' ? 'Novo produto' : 'Troca de imagem'),
+        badge,
+        el('span', '', new Date(prop.created_at).toLocaleString('pt-BR'))
+      );
+      body.append(meta, el('h3', 'feed-title', prop.title));
+      if (prop.detail) body.append(el('p', 'feed-detail', prop.detail));
+      const votes = Object.entries(prop.votes || {});
+      if (votes.length) {
+        const vlist = el('div', 'proposal-votes');
+        for (const [vid, v] of votes) {
+          const chip = el('span', 'vote-chip ' + (v.approve ? 'yes' : 'no'), `${v.approve ? '✓' : '✕'} ${personas[vid]?.nick || vid}: ${v.reason}`);
+          vlist.append(chip);
+        }
+        body.append(vlist);
+      }
+      item.append(avatarNode('feed-avatar', prop.author_id || 'siteeditor'), body);
+      box.append(item);
+    }
+  }
+
   function renderLogs(logs) {
     const feed = $('team-logs');
     feed.replaceChildren();
@@ -367,6 +405,7 @@
     }
 
     renderInspector(data);
+    renderProposals(data.proposals || []);
     renderFilters(data.logs);
     renderLogs(data.logs);
   }
