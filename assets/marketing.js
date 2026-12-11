@@ -3,7 +3,7 @@ import {today} from './finance-model.js';
 (() => {
  const $=id=>document.getElementById(id),n=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
  const num=v=>v.toLocaleString('pt-BR'),date=v=>v.split('-').reverse().join('/');
- let data=null,busy=false,editing=null;
+ let data=null,busy=false,editing=null,newCampaignId=null;
  const button=(text,fn)=>{const b=n('button','btn btn-outline-secondary',text);b.type='button';b.onclick=fn;return b};
  const period=$('marketing-period');$('marketing-month').value=today().slice(0,7);
  async function load(payload){
@@ -35,14 +35,14 @@ import {today} from './finance-model.js';
  function calendar(){if(!data)return;const root=$('marketing-calendar'),m=$('marketing-month').value;root.replaceChildren();for(const c of data.items.filter(c=>c.date.startsWith(m+'-')).sort((a,b)=>a.date.localeCompare(b.date))){const row=n('div','marketing-calendar-row');row.append(n('span','marketing-tag',date(c.date)),n('strong','',c.name),n('small','',campaignStates[c.status]),button('Editar',()=>open(c)));root.append(row)}if(!root.children.length)root.append(n('p','hint','Nenhuma publicação planejada para este mês.'))}
  function field(label,type,value,options=[]){const wrap=n('label','',label),input=n(type==='select'?'select':type==='textarea'?'textarea':'input','form-control');if(type==='select'){for(const [v,t] of options){const o=n('option','',t);o.value=v;input.append(o)}}else if(type!=='textarea')input.type=type;input.value=value;wrap.append(input);$('marketing-fields').append(wrap);return input}
  let inputs;
- function open(c=null){if(busy||!data)return;editing=c;$('marketing-title').textContent=c?'Editar campanha':'Nova campanha';$('marketing-fields').replaceChildren();$('marketing-error').textContent='';
+ function open(c=null){if(busy||!data)return;editing=c;newCampaignId=c?.id||'c-'+crypto.randomUUID().replaceAll('-','').slice(0,24);$('marketing-title').textContent=c?'Editar campanha':'Nova campanha';$('marketing-fields').replaceChildren();$('marketing-error').textContent='';
  const targetOptions=[['catalog','Catálogo completo'],...data.products.map(p=>[p.id,p.name])];if(c&& !targetOptions.some(x=>x[0]===c.target))targetOptions.push([c.target,'Produto não disponível']);
  inputs={name:field('Nome da campanha','text',c?.name||''),channel:field('Canal','select',c?.channel||'instagram',Object.entries(channels)),medium:field('Tipo de divulgação','select',c?.medium||'social',Object.entries(mediums)),target:field('Destino','select',c?.target||'catalog',targetOptions),status:field('Situação','select',c?.status||'planned',Object.entries(campaignStates)),date:field('Data planejada','date',c?.date||today()),caption:field('Legenda da divulgação (opcional)','textarea',c?.caption||'')};
  inputs.name.required=inputs.date.required=true;inputs.name.maxLength=100;inputs.caption.maxLength=1500;
  if(c){for(const k of ['channel','medium','target'])inputs[k].disabled=true;$('marketing-fields').append(n('p','hint','Canal, tipo e destino ficam fixos para preservar a atribuição dos links. Crie outra campanha para alterá-los.'))}
  $('marketing-dialog').showModal();
  }
- $('marketing-form').onsubmit=async e=>{e.preventDefault();if(busy)return;const campaign={id:editing?.id||'c-'+crypto.randomUUID().replaceAll('-','').slice(0,24)};for(const [k,v] of Object.entries(inputs))campaign[k]=v.value;if(await load({campaign,version:editing?.version||0}))$('marketing-dialog').close()};
+ $('marketing-form').onsubmit=async e=>{e.preventDefault();if(busy)return;const campaign={id:newCampaignId};for(const [k,v] of Object.entries(inputs))campaign[k]=v.value;if(await load({campaign,version:editing?.version||0}))$('marketing-dialog').close()};
  $('marketing-cancel').onclick=()=>{if(!busy)$('marketing-dialog').close()};$('marketing-dialog').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  $('marketing-new').onclick=()=>open();$('marketing-refresh').onclick=()=>load();period.onchange=()=>load();$('marketing-search').oninput=$('marketing-filter').onchange=campaigns;$('marketing-month').onchange=calendar;
  $('marketing-export').onclick=()=>{if(!data)return;const rows=[['Campanha','Canal','Situação','Visualizações','Cliques','Período (dias)'],...data.items.map(c=>[c.name,channels[c.channel],campaignStates[c.status],c.views,c.clicks,data.days])];const url=URL.createObjectURL(new Blob(['\uFEFF',rows.map(r=>r.map(csvCell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=n('a');a.href=url;a.download='meccartplace-marketing.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
