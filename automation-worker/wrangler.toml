@@ -1,10 +1,11 @@
 name = "meccartplace-automation"
 main = "index.js"
 compatibility_date = "2026-12-10"
+
 [triggers]
 crons = ["*/15 * * * *"]
-# Configure the same D1 database as Pages before deployment:
-# [[d1_databases]]
-# binding = "TRAFFIC_DB"
-# database_name = "YOUR_DATABASE_NAME"
-# database_id = "YOUR_DATABASE_ID"
+
+[[d1_databases]]
+binding = "TRAFFIC_DB"
+database_name = "meccartplace-traffic"
+database_id = "c9d90dd4-8bcb-4a92-b1e6-c168991863c7"
