@@ -17,3 +17,5 @@
 #message[data-state=published],#brand-publish-status[data-state=published]{color:var(--chart-clicks);font-weight:600}
 .studio-product-row.is-incomplete{grid-template-columns:20px 58px minmax(0,1fr) auto auto auto;background:color-mix(in srgb,var(--error) 6%,transparent);padding-inline:8px;border-radius:8px}
 .product-state.incomplete{background:color-mix(in srgb,var(--error) 14%,transparent);color:var(--error);font-weight:600}
+#marca .studio-split>div:last-child{position:sticky;top:86px;align-self:start}
+@media(max-width:900px){#marca .studio-split>div:last-child{position:static}}
