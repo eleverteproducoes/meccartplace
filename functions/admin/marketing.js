@@ -3,6 +3,28 @@ export function onRequestGet(){return new Response(`<!doctype html><html lang="p
 <header class="page-header"><div><h1>Marketing</h1><p>Crie campanhas, divulgue seus links e acompanhe resultados.</p></div><button type="button" id="marketing-new" class="btn btn-primary" disabled>+ Nova campanha</button></header>
 <div class="quick-actions"><select id="marketing-period" class="form-select" aria-label="Período"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select><button type="button" id="marketing-refresh" class="btn btn-outline-secondary">Atualizar</button><button type="button" id="marketing-export" class="btn btn-outline-secondary" disabled>Exportar relatório</button></div>
 <p id="marketing-message" role="status">Carregando…</p><div id="marketing-metrics" class="metrics"></div>
+<section class="card panel">
+ <h2>Oferta para Instagram</h2>
+ <p class="hint">Confira o preço e a disponibilidade no Mercado Livre antes de gerar a legenda e o Story.</p>
+ <form id="offer-draft-form">
+  <div class="offer-draft-fields">
+   <label>Produto<select id="offer-draft-product" class="form-select" required disabled><option value="">Selecione um produto</option></select></label>
+   <label>Preço conferido (R$)<input id="offer-draft-price" class="form-control" inputmode="decimal" placeholder="149,90" maxlength="10" required></label>
+  </div>
+  <button type="submit" id="offer-draft-generate" class="btn btn-primary" disabled>Gerar rascunho</button>
+ </form>
+ <p id="offer-draft-status" role="status"></p>
+ <div id="offer-draft-result" hidden>
+  <label for="offer-draft-caption">Legenda sugerida</label>
+  <textarea id="offer-draft-caption" class="form-control" rows="6" readonly></textarea>
+  <div class="actions">
+   <button type="button" id="offer-draft-copy" class="btn btn-outline-secondary">Copiar legenda</button>
+   <button type="button" id="offer-draft-story" class="btn btn-outline-secondary">Baixar Story PNG</button>
+   <button type="button" id="offer-draft-campaign" class="btn btn-primary">Revisar campanha</button>
+  </div>
+  <p class="hint">Salve como planejada e ative a campanha antes de divulgar o link. No Story, adicione o link da campanha pelo adesivo de link.</p>
+ </div>
+</section>
 <section class="card panel"><h2>Campanhas</h2><p class="hint">Crie um link por canal. Apenas campanhas ativas registram métricas. Os links levam à vitrine, não substituem links de afiliados.</p><div class="catalog-tools"><input id="marketing-search" class="form-control" type="search" placeholder="Buscar campanha"><select id="marketing-filter" class="form-select" aria-label="Situação"><option value="all">Todas</option><option value="planned">Planejadas</option><option value="active">Ativas</option><option value="paused">Pausadas</option><option value="finished">Encerradas</option></select></div><div id="marketing-campaigns"></div></section>
 <div class="marketing-grid"><section class="card panel"><h2>Desempenho por canal</h2><div id="marketing-channels"></div></section><section class="card panel"><h2>Produtos mais clicados nas campanhas</h2><div id="marketing-ranking"></div></section></div>
 <section class="card panel"><div class="panel-header"><h2>Calendário editorial</h2><input type="month" id="marketing-month" class="form-control" aria-label="Mês do calendário"></div><div id="marketing-calendar"></div><p class="hint">A data organiza o planejamento. Não publica nem ativa campanhas automaticamente.</p></section>

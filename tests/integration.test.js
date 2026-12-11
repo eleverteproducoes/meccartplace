@@ -17,6 +17,7 @@ import { onRequest as middleware,publicPath } from '../functions/_middleware.js'
 import { onRequest as adminAuth } from '../functions/admin/_middleware.js';
 import { onRequestPut } from '../functions/admin/site.js';
 import { scanOffers } from '../lib/offers.js';
+import { instagramOffer } from '../assets/marketing-model.js';
 import { oauthRedirect } from '../lib/meli-oauth.js';
 import { onRequestGet as startOAuth } from '../functions/admin/oauth/start.js';
 
@@ -87,6 +88,27 @@ test('campaign attribution only for active campaigns',async()=>{
  assert.ok(await saveCampaign(d,c,0));await recordCampaign(d,c.id,'view');await recordCampaign(d,c.id,'lattafa-asad');
  assert.ok(await saveCampaign(d,{...c,status:'paused'},1));await recordCampaign(d,c.id,'view');
  const s=await marketingData(d,7);assert.equal(s.views,1);assert.equal(s.clicks,1);
+ }finally{d.close()}
+});
+test('Instagram draft uses the verified price and remains a planned campaign',async()=>{
+ const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+ const draft=instagramOffer(product,'149,90','2026-12-11');
+ assert.match(draft.caption,/Lattafa Asad/);
+ assert.match(draft.caption,/11\/12\/2026.*149,90/);
+ assert.match(draft.caption,/link de afiliado/);
+ assert.equal(instagramOffer(product,'0','2026-12-11'),null);
+ assert.equal(instagramOffer(product,'149,90','2026-02-30'),null);
+ assert.equal(instagramOffer({id:'invalid',name:'Teste'},'149,90','2026-12-11'),null);
+ const d=db();
+ try{
+  await ensureMarketing(d);
+  const campaign={id:'c-'+'c'.repeat(24),name:product.name,channel:'instagram',medium:'social',status:'planned',date:'2026-12-11',target:product.id,caption:draft.caption};
+  assert.ok(await saveCampaign(d,campaign,0));
+  await recordCampaign(d,campaign.id,'view');
+  const result=await marketingData(d,7);
+  assert.equal(result.items[0].caption,draft.caption);
+  assert.equal(result.items[0].status,'planned');
+  assert.equal(result.views,0);
  }finally{d.close()}
 });
 test('job rules, backup and executive report integrate with D1 schema',async()=>{
