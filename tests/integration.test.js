@@ -17,6 +17,8 @@ import { onRequest as middleware,publicPath } from '../functions/_middleware.js'
 import { onRequest as adminAuth } from '../functions/admin/_middleware.js';
 import { onRequestPut } from '../functions/admin/site.js';
 import { scanOffers } from '../lib/offers.js';
+import { oauthRedirect } from '../lib/meli-oauth.js';
+import { onRequestGet as startOAuth } from '../functions/admin/oauth/start.js';
 
 function db(){
  const sqlite=new DatabaseSync(':memory:');
@@ -142,5 +144,28 @@ test('offers use official sale prices and preserve the selected affiliate link',
    await assert.rejects(scanOffers(env),{message:'MELI_API_HTTP_'+code});
   }
   await assert.rejects(scanOffers({...env,MELI_AFFILIATE_OFFERS:'[]'}),{message:'Configuração de ofertas inválida'});
+ }finally{d.close()}
+});
+
+test('OAuth Preview requires an explicit origin and uses the same canonical callback',async()=>{
+ const preview='https://feature-control-theme.meccartplace.pages.dev';
+ const production='https://meccartplace.pages.dev';
+ const request=new Request(preview+'/admin/oauth/start');
+ const env={MELI_OAUTH_ORIGIN:preview};
+ assert.equal(oauthRedirect(request,{}),null);
+ assert.equal(oauthRedirect(new Request(production),{}),production+'/admin/oauth/callback');
+ assert.equal(oauthRedirect(new Request(production),env),null);
+ assert.equal(oauthRedirect(new Request('https://abcdef12.meccartplace.pages.dev'),env),null);
+ assert.equal(oauthRedirect(new Request(preview+'/admin/oauth/callback'),env),preview+'/admin/oauth/callback');
+ assert.equal((await startOAuth({request,env:{}})).status,400);
+ const d=db();
+ try{
+  const result=await startOAuth({request,env:{...env,TRAFFIC_DB:d,MELI_CLIENT_ID:'123',MELI_CLIENT_SECRET:'fixture',MELI_TOKEN_KEY:'A'.repeat(43)}});
+  assert.equal(result.status,302);
+  const location=new URL(result.headers.get('Location'));
+  assert.equal(location.origin,'https://auth.mercadolivre.com.br');
+  assert.equal(location.searchParams.get('redirect_uri'),preview+'/admin/oauth/callback');
+  assert.equal(location.searchParams.get('code_challenge_method'),'S256');
+  assert.match(result.headers.get('Set-Cookie'),/HttpOnly; SameSite=Lax/);
  }finally{d.close()}
 });

@@ -1,6 +1,7 @@
-import { ORIGIN, REDIRECT, configured, initOAuth, random, b64 } from '../../../lib/meli-oauth.js';
+import { oauthRedirect, configured, initOAuth, random, b64 } from '../../../lib/meli-oauth.js';
 export async function onRequestGet({request,env}) {
-  if(new URL(request.url).origin!==ORIGIN) return new Response('Use o domínio oficial.',{status:400});
+  const redirect = oauthRedirect(request, env);
+  if(!redirect) return new Response('OAuth não habilitado neste endereço.',{status:400});
   const site=request.headers.get('Sec-Fetch-Site');
   if(site && !['same-origin','none'].includes(site))return new Response('Abra a conexão pelo painel.',{status:403});
   if(!configured(env))return new Response('Configure as credenciais OAuth e a chave de criptografia no Pages.',{status:503});
@@ -13,7 +14,7 @@ export async function onRequestGet({request,env}) {
       env.TRAFFIC_DB.prepare('INSERT INTO meli_oauth_pending(state,verifier,expires) VALUES(?,?,?)').bind(state,verifier,Date.now()+600000)
     ]);
     const url=new URL('https://auth.mercadolivre.com.br/authorization');
-    url.search=new URLSearchParams({response_type:'code',client_id:env.MELI_CLIENT_ID,redirect_uri:REDIRECT,state,code_challenge:challenge,code_challenge_method:'S256'});
+    url.search=new URLSearchParams({response_type:'code',client_id:env.MELI_CLIENT_ID,redirect_uri:redirect,state,code_challenge:challenge,code_challenge_method:'S256'});
     return new Response(null,{status:302,headers:{Location:url.href,'Set-Cookie':'__Host-meli_oauth='+state+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600','Cache-Control':'no-store'}});
   } catch { return new Response('Não foi possível iniciar a autorização.',{status:503}); }
 }
