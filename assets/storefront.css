@@ -193,3 +193,11 @@ body[data-store-theme=midnight] .primary-btn:hover,body[data-store-theme=midnigh
 body[data-store-layout=compact] .section,body[data-store-layout=compact] .featured-inner{padding-top:38px;padding-bottom:38px}
 body[data-store-layout=compact] .hero-inner{padding-top:40px;padding-bottom:45px}
 body[data-store-layout=compact] .product-grid{gap:12px}
+.hero-photo img{object-position:center var(--banner-focus,center)}
+[data-store-banner="wide"] .hero-inner,[data-store-banner="text"] .hero-inner{grid-template-columns:minmax(0,1fr);text-align:center}
+[data-store-banner="wide"] .hero-copy,[data-store-banner="text"] .hero-copy{margin-inline:auto}
+[data-store-banner="wide"] .hero-actions,[data-store-banner="text"] .hero-actions{justify-content:center}
+[data-store-banner="wide"] .hero-photo{inset:0}
+[data-store-banner="wide"] .hero-visual{min-height:clamp(240px,36vw,460px)}
+[data-store-banner="wide"] .hero-stamp{right:18px}
+[data-store-banner="text"] .hero-inner{max-width:960px}

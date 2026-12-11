@@ -1,6 +1,7 @@
 import { applyBrand, brandNonce, brandHeaders } from '../lib/brand-render.js';
 import { reorderMain } from '../lib/page-layout.js';
 import { readSite } from '../lib/site.js';
+import { brandValues } from '../assets/brand-model.js';
 
 function escape(value) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -15,6 +16,7 @@ export async function onRequestGet({ env, request }) {
   const response = new Response(reorderMain(await page.text(), site.fields.sectionOrder), { headers });
 
   const fields = site.fields;
+  const bannerStyle = brandValues(fields).brandBanner;
   const banner = new URL(fields.banner, request.url);
   const responsiveHero = {
     element(element) {
@@ -26,7 +28,7 @@ export async function onRequestGet({ env, request }) {
         return candidate.href + ' ' + width + 'w';
       });
       element.setAttribute('srcset', candidates.join(', '));
-      element.setAttribute('sizes', '(max-width: 760px) 85vw, (max-width: 1320px) 43vw, 560px');
+      element.setAttribute('sizes', bannerStyle === 'wide' ? '(max-width: 1320px) 90vw, 1188px' : '(max-width: 760px) 85vw, (max-width: 1320px) 43vw, 560px');
     },
   };
   const products = site.products.filter(product => product.visible);
@@ -64,6 +66,7 @@ export async function onRequestGet({ env, request }) {
     .on('a[href="#sobre"]', visibility('about'))
     .on('.hero h1', html(escape(fields.headline) + ' <span>' + escape(fields.accent) + '</span>'))
     .on('.hero-copy', text(fields.intro))
+    .on('.hero-visual', { element(element) { if (bannerStyle === 'text') element.remove(); } })
     .on('.hero-photo img', responsiveHero)
     .on('#categorias h2', text(fields.catalogTitle))
     .on('.featured-text h2', text(fields.featuredTitle))

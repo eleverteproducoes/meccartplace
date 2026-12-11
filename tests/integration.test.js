@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync,readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { initialSite } from '../lib/defaults.js';
-import { validSite,readSite } from '../lib/site.js';
+import { validSite,readSite,hydrateSite } from '../lib/site.js';
 import { reorderMain } from '../lib/page-layout.js';
-import { validBrand,brandCSS } from '../assets/brand-model.js';
+import { validBrand,brandCSS,appearanceDefaults } from '../assets/brand-model.js';
 import { parseCSV,assessImport } from '../assets/import-model.js';
 import { backupOf,parseBackup,ensureAudit } from '../lib/security.js';
 import { createEntry,transitionEntry,ensureFinance,financeData } from '../lib/finance.js';
@@ -42,6 +42,22 @@ test('default catalog, brand and real template reorder',()=>{
  assert.notEqual(reordered,html);
  assert.ok(reordered.indexOf('id="sobre"')<reordered.indexOf('id="categorias"'));
  assert.equal(reorderMain(html,'bad'),html);
+});
+test('banner and text controls preserve legacy drafts and validate contrast',()=>{
+ const oldFields={...initialSite.fields};
+ for(const key of Object.keys(appearanceDefaults))delete oldFields[key];
+ const site=hydrateSite(3,{fields:oldFields,products:initialSite.products});
+ assert.equal(site.fields.brandBanner,'split');
+ assert.ok(validSite(site));
+ const fields={...site.fields,brandTextMode:'custom',brandLightText:'#243144',brandDarkText:'#E7DFC7',brandBanner:'wide',brandBannerFocus:'bottom'};
+ assert.ok(validSite({...site,fields}));
+ assert.match(brandCSS(fields),/--banner-focus:bottom/);
+ assert.match(brandCSS(fields),/color:#243144/);
+ assert.match(brandCSS(fields),/color:#E7DFC7/);
+ assert.equal(validBrand({...fields,brandLightText:'#FFFFFF'}),false);
+ assert.equal(validBrand({...fields,brandDarkText:'#171719'}),false);
+ assert.equal(validBrand({...fields,brandBanner:'unknown'}),false);
+ assert.equal(validBrand({...fields,brandBannerFocus:'invalid'}),false);
 });
 test('CSV imports quoted fields and blocks duplicates',()=>{
  const rows=parseCSV('nome;categoria;descricao;imagem;link;visivel\nPerfume;;"Descrição; teste";https://images.unsplash.com/a;https://meli.la/abc;sim');
