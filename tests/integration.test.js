@@ -17,6 +17,7 @@ import { onRequest as middleware,publicPath } from '../functions/_middleware.js'
 import { onRequest as adminAuth } from '../functions/admin/_middleware.js';
 import { onRequestPut } from '../functions/admin/site.js';
 import { approvedGallery, scanOffers } from '../lib/offers.js';
+import { publicProductPhotos, searchPublicGallery } from '../lib/public-gallery.js';
 import { ensureTeam, runAgent, runAgentTask, runTeamRound, teamStatus } from '../lib/ai-team.js';
 import { instagramOffer } from '../assets/marketing-model.js';
 import { priceHistory, recordPrice } from '../lib/offer-history.js';
@@ -254,6 +255,29 @@ test('gallery uses the same linked listing and preserves the primary photo',asyn
   assert.equal(saved.image,product.image);
   assert.deepEqual(saved.images,[photo]);
  }finally{d.close()}
+});
+
+test('public gallery follows the featured product and uses only its structured photos',async t=>{
+ const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+ const photo='https://http2.mlstatic.com/D_Fixture.webp';
+ const listing='https://produto.mercadolivre.com.br/MLB-123456789';
+ const profile='https://www.mercadolivre.com.br/social/fixture';
+ const html=entry=>'<script type="application/ld+json">'+JSON.stringify(entry)+'</script>';
+ const asad={'@type':'Product',name:'Perfume Lattafa Asad Eau de Parfum 100 ml',image:[photo,photo,'https://elsewhere.test/photo.png']};
+ assert.deepEqual(publicProductPhotos(html(asad),product),[photo]);
+ assert.deepEqual(publicProductPhotos(html({...asad,name:'Kit Lattafa Asad Eau de Parfum 100 ml'}),product),[]);
+ assert.deepEqual(publicProductPhotos(html({...asad,name:'Lattafa Yara Eau de Parfum 100 ml'}),product),[]);
+ const request=t.mock.method(globalThis,'fetch',async(url,options)=>{
+  assert.equal(options.redirect,'manual');
+  if(url===product.link)return Response.redirect(profile);
+  if(url===profile)return new Response('<a href="'+listing+'">Ir para produto</a>',{headers:{'Content-Type':'text/html'}});
+  assert.equal(url,listing);return new Response(html(asad),{headers:{'Content-Type':'text/html'}});
+ });
+ assert.deepEqual(await searchPublicGallery(product),[photo]);
+ assert.equal(request.mock.callCount(),3);
+ request.mock.mockImplementation(async()=>Response.redirect('https://elsewhere.test/listing'));
+ assert.deepEqual(await searchPublicGallery(product),[]);
+ assert.equal(request.mock.callCount(),4);
 });
 
 test('CEO backfills decisions once without changing their outcomes',async t=>{
