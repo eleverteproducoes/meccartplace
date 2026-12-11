@@ -22,3 +22,11 @@
 - Verificar falhas, renovação OAuth, limites de API e custo operacional.
 - Próximos módulos: catálogo normalizado e parceiros; histórico de preços e auditoria; CMS/DAM (R2); analytics com consentimento conforme aplicável; autenticação individual/MFA e controle de acesso; testes e monitoramento.
 - A plataforma continua como afiliada: cliques não equivalem a vendas/comissões; usar relatórios autorizados dos parceiros.
+
+## OAuth Mercado Livre (nova integração)
+- Em produção, configure MELI_CLIENT_ID e MELI_CLIENT_SECRET (secret) tanto no Pages quanto no Worker.
+- Gere localmente uma chave aleatória de 32 bytes em base64url sem padding (43 caracteres) e configure o MESMO secret MELI_TOKEN_KEY nos dois ambientes. Não publique a chave; a troca da chave exige reautorização. Não use segredo gerado a partir do nome da empresa.
+- Após revisão e publicação em produção, abra https://meccartplace.pages.dev/admin/infraestrutura e escolha Conectar Mercado Livre. O redirect registrado deve ser https://meccartplace.pages.dev/admin/oauth/callback. Use a conta autorizada para testes. As tabelas OAuth são inicializadas na primeira conexão.
+- Tokens ficam cifrados no D1; renovação ocorre sob o lock da automação quando a validade estiver próxima do fim. Remova MELI_ACCESS_TOKEN estático, caso exista, para usar o fluxo novo.
+- MELI_AFFILIATE_OFFERS continua necessário nos dois ambientes para comparar ofertas previamente aprovadas. Valide permissões e anúncios efetivos antes de uso comercial.
+- Testes pendentes: autorização real, PKCE, persistência, renovação, expiração e cron no ambiente Cloudflare. Não considerar o fluxo validado apenas com o código publicado.
