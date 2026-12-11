@@ -82,7 +82,7 @@
     siteeditor: { task: 'convene_council', btn: 'Convocar Conselho agora', links: [['Editor do Site', '/admin/editor#conteudo']] },
     copywriter: { task: 'distribute_latest', btn: 'Distribuir oferta agora', extra: { task: 'reply_comments', btn: 'Responder comentários IG' }, links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
     publisher: { task: 'optimize_seo', btn: 'Otimizar SEO agora', links: [['SEO da Vitrine', '/admin/editor#seo']] },
-    analyst: { task: 'daily_digest', btn: 'Gerar resumo diário', links: [['Financeiro', '/admin/financeiro'], ['Recomendações', '/admin/recomendacoes']] },
+    analyst: { task: 'supervise_team', btn: 'Supervisionar prazos (SLA)', extra: { task: 'daily_digest', btn: 'Gerar resumo diário' }, links: [['Financeiro', '/admin/financeiro'], ['Sala do Conselho', '/admin/sala']] },
     partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },
   };
   const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site', partnerhunter: 'Gabriel · Caçador de Parcerias' };
