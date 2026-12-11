@@ -11,6 +11,19 @@ export async function onRequestGet({ env, request }) {
   const page = await env.ASSETS.fetch(new URL("/", request.url).href);
   if (!page.ok) return page;
   const site = await readSite(env.TRAFFIC_DB);
+  const topIds = new Set();
+  try {
+    if (env.TRAFFIC_DB) {
+      const since = Math.floor(Date.now() / 60000) - 10079;
+      const topRows = await env.TRAFFIC_DB
+        .prepare("SELECT event, SUM(total) AS total FROM traffic WHERE event != 'view' AND minute >= ? GROUP BY event ORDER BY total DESC LIMIT 2")
+        .bind(since)
+        .all();
+      for (const r of topRows.results) {
+        if (Number(r.total) > 0) topIds.add(r.event);
+      }
+    }
+  } catch {}
   const nonce=brandNonce();
   const headers=brandHeaders(new Headers(page.headers),nonce);
   const response = new Response(reorderMain(await page.text(), site.fields.sectionOrder), { headers });
@@ -37,7 +50,7 @@ export async function onRequestGet({ env, request }) {
     if (!categories.has(product.category)) categories.set(product.category, product);
   }
   const cards = products.map(item => `<article class="product-card" id="${item.id}" data-product="${item.id}" data-category="${escape(item.category)}">
-    <div class="product-image"><img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}</div>
+    <div class="product-image">${topIds.has(item.id) ? '<span class="product-badge">Mais clicado</span>' : ''}<img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}</div>
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p>

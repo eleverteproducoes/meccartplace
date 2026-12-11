@@ -201,3 +201,5 @@ body[data-store-layout=compact] .product-grid{gap:12px}
 [data-store-banner="wide"] .hero-visual{min-height:clamp(240px,36vw,460px)}
 [data-store-banner="wide"] .hero-stamp{right:18px}
 [data-store-banner="text"] .hero-inner{max-width:960px}
+
+.product-badge{position:absolute;top:8px;left:8px;background:var(--accent,#d6b66b);color:var(--button-text,#171719);border-radius:999px;padding:4px 9px;font-size:10.5px;font-weight:700;letter-spacing:.02em;z-index:2;box-shadow:0 4px 12px rgba(0,0,0,.12)}

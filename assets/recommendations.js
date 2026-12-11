@@ -100,7 +100,7 @@
       const box = el('div', 'agent-last');
       box.append(
         el('strong', '', lastLog ? lastLog.title : 'Aguardando recomendação'),
-        document.createTextNode(lastLog?.detail || 'Clique em "Executar time agora" em Time de IA para gerar a primeira recomendação.')
+        document.createTextNode(lastLog?.detail || 'Clique em "Executar ecossistema agora" em Ecossistema de IA para gerar a primeira recomendação.')
       );
 
       const actions = el('div', 'agent-actions');
@@ -110,6 +110,42 @@
 
       card.append(head, box, actions);
       cards.append(card);
+    }
+
+    const digest = (data.messages || []).find((m) => m.topic === 'Resumo Diário');
+    const wa = $('rec-whatsapp');
+    if (wa) {
+      const msgText = digest?.message || `Resumo MECCARTPLACE: ${ins.views || 0} visualizações e ${ins.clicks || 0} cliques nos últimos 7 dias.`;
+      wa.href = `https://wa.me/?text=${encodeURIComponent(msgText)}`;
+    }
+  }
+
+  async function importLink(e) {
+    e.preventDefault();
+    const url = $('quick-import-url')?.value?.trim();
+    const category = $('quick-import-cat')?.value?.trim() || '';
+    if (!url) return;
+    const btn = $('quick-import-btn');
+    btn.disabled = true;
+    $('rec-status').textContent = 'Buscando produto, baixando foto WebP e consultando o Conselho…';
+    try {
+      const res = await fetch('/admin/team-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'import_link', url, category }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Error(data.error || 'Falha ao importar link.');
+      $('quick-import-url').value = '';
+      $('quick-import-cat').value = '';
+      render(data);
+      $('rec-status').textContent = data.importResult?.applied
+        ? 'Produto importado, aprovado pelo Conselho e publicado na vitrine!'
+        : `Importação registrada: ${data.importResult?.detail || 'aguardando consenso.'}`;
+    } catch (err) {
+      $('rec-status').textContent = err.message;
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -125,6 +161,7 @@
     }
   }
 
+  if ($('quick-import-form')) $('quick-import-form').onsubmit = importLink;
   $('rec-refresh').onclick = load;
   load();
 })();

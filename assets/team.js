@@ -84,7 +84,7 @@
   async function api(opts = {}) {
     const r = await fetch('/admin/team-data', { ...opts, cache: 'no-store' });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw Error(data.error || 'Erro ao comunicar com o Time de IA.');
+    if (!r.ok) throw Error(data.error || 'Erro ao comunicar com o Ecossistema de IA.');
     return data;
   }
 
@@ -297,7 +297,7 @@
     }
     for (const msg of messages) {
       const p = personas[msg.from_agent] || personas.researcher;
-      const toNick = msg.to_agent === 'council' ? 'Conselho Unânime' : (personas[msg.to_agent]?.nick || msg.to_agent);
+      const toNick = msg.to_agent === 'council' ? 'Conselho Unânime' : msg.to_agent === 'owner' ? 'Resumo Diário' : (personas[msg.to_agent]?.nick || msg.to_agent);
       const item = el('article', 'feed-item');
       item.style.setProperty('--agent-color', p.color);
       const body = el('div');
@@ -444,7 +444,7 @@
   }
 
   async function load() {
-    $('team-message').textContent = 'Atualizando equipe…';
+    $('team-message').textContent = 'Atualizando ecossistema…';
     try {
       const data = await api();
       render(data);
@@ -460,7 +460,7 @@
     workingId = payload.action === 'run' ? payload.id : null;
     $('team-run-all').disabled = true;
     if (latestData) render(latestData);
-    $('team-message').textContent = 'Time trabalhando… aguarde alguns segundos.';
+    $('team-message').textContent = 'Ecossistema trabalhando… aguarde alguns segundos.';
     try {
       const data = await api({
         method: 'POST',
