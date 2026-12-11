@@ -1,14 +1,19 @@
 import { initialSite } from '../../lib/defaults.js';
-import { readSite, validSite } from '../../lib/site.js';
+import { readSite, validSite, hydrateSite } from '../../lib/site.js';
 
 export async function onRequestGet({ request, env }) {
   if (!env.TRAFFIC_DB) return Response.json({ error: 'Banco indisponível.' }, { status: 503 });
   const revision = new URL(request.url).searchParams.get('revision');
+  if (revision === 'list') {
+    const current = await readSite(env.TRAFFIC_DB);
+    const rows = await env.TRAFFIC_DB.prepare('SELECT revision FROM site_versions ORDER BY revision DESC LIMIT 30').all();
+    return Response.json({ current: current.revision, revisions: [...rows.results.map(row => row.revision), 0] });
+  }
   if (revision === null) return Response.json(await readSite(env.TRAFFIC_DB));
   if (revision === '0') return Response.json({ revision: 0, ...initialSite });
   const row = await env.TRAFFIC_DB.prepare('SELECT revision, content FROM site_versions WHERE revision = ?').bind(revision).first();
   if (!row) return Response.json({ error: 'Versão indisponível.' }, { status: 404 });
-  return Response.json({ revision: row.revision, ...JSON.parse(row.content) });
+  return Response.json(hydrateSite(row.revision, JSON.parse(row.content)));
 }
 
 export async function onRequestPut({ request, env }) {
