@@ -21,7 +21,7 @@ export function onRequestGet() {
 <section class="team-hero" aria-label="Status do Time de IA">
   <div class="team-hero-status">
     <span class="team-pill" id="team-provider-pill" data-state="idle"><span class="team-dot"></span><span id="team-provider-status">Verificando conexão…</span></span>
-    <span class="team-pill" id="team-active-count">0/4 ativas</span>
+    <span class="team-pill" id="team-active-count">0/6 ativas</span>
   </div>
   <p class="hint" style="margin:0">Execução automática a cada 15 min via Worker · clique em uma IA abaixo para inspecionar.</p>
 </section>

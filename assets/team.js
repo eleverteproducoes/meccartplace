@@ -28,6 +28,16 @@
       color: '#f59e0b',
       svg: '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="24" r="11" fill="currentColor" opacity=".2"/><circle cx="32" cy="24" r="9.5" stroke="currentColor" stroke-width="2.4"/><path d="M16 52c1.5-8.5 7.5-13 16-13s14.5 4.5 16 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M42 49V43M47 49V39M52 49v-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
     },
+    producthunter: {
+      nick: 'Caio',
+      color: '#0ea5e9',
+      svg: '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="24" r="11" fill="currentColor" opacity=".2"/><circle cx="32" cy="24" r="9.5" stroke="currentColor" stroke-width="2.4"/><path d="M16 52c1.5-8.5 7.5-13 16-13s14.5 4.5 16 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="48" cy="44" r="7" fill="var(--surface)" stroke="currentColor" stroke-width="2.2"/><circle cx="48" cy="44" r="2.5" fill="currentColor"/></svg>',
+    },
+    priceintel: {
+      nick: 'Lucas',
+      color: '#8b5cf6',
+      svg: '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="24" r="11" fill="currentColor" opacity=".2"/><circle cx="32" cy="24" r="9.5" stroke="currentColor" stroke-width="2.4"/><path d="M16 52c1.5-8.5 7.5-13 16-13s14.5 4.5 16 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M43 42l5-5 7 7-5 5-7-7z" fill="var(--surface)" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>',
+    },
   };
 
   const pieColors = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#38bdf8', '#a855f7'];
@@ -43,13 +53,14 @@
 
   const intervals = [
     [60, 'A cada 1 hora'],
+    [180, 'A cada 3 horas'],
     [360, 'A cada 6 horas'],
     [720, 'A cada 12 horas'],
     [1440, 'Uma vez por dia'],
   ];
 
   const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Aguardando chave', error: 'Erro' };
-  const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista' };
+  const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence' };
   let busy = false;
   let workingId = null;
   let activeFilter = 'all';
@@ -77,13 +88,13 @@
 
   function chartForAgent(data, agentId) {
     const ins = data.insights || {};
-    if (agentId === 'researcher' && ins.categories?.length) {
+    if ((agentId === 'researcher' || agentId === 'producthunter') && ins.categories?.length) {
       return { title: 'Produtos visíveis por categoria', unit: 'itens', slices: ins.categories };
     }
     if (agentId === 'copywriter' && ins.campaigns?.length) {
       return { title: 'Campanhas de marketing por status', unit: 'camp.', slices: ins.campaigns };
     }
-    if (agentId === 'analyst' && (ins.views || ins.clicks)) {
+    if ((agentId === 'analyst' || agentId === 'priceintel') && (ins.views || ins.clicks)) {
       return {
         title: 'Engajamento nos últimos 7 dias',
         unit: 'eventos',
@@ -250,7 +261,7 @@
   function renderFilters(logs) {
     const bar = $('team-filters');
     bar.replaceChildren();
-    const choices = [['all', 'Todas'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela']];
+    const choices = [['all', 'Todos'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela'], ['producthunter', 'Caio'], ['priceintel', 'Lucas']];
     for (const [id, label] of choices) {
       const b = el('button', 'team-filter', label);
       b.type = 'button';
@@ -386,6 +397,6 @@
   }
 
   $('team-refresh').onclick = load;
-  $('team-run-all').onclick = () => send({ action: 'run', id: 'all' }, 'Todas as 4 especialistas finalizaram a rodada.');
+  $('team-run-all').onclick = () => send({ action: 'run', id: 'all' }, 'Todos os especialistas finalizaram a rodada.');
   load();
 })();
