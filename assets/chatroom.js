@@ -1,0 +1,147 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, txt) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt !== undefined) n.textContent = txt;
+    return n;
+  };
+
+  const personas = {
+    owner: { nick: 'Você (Admin)', role: 'Direção', color: '#385bc9' },
+    researcher: { nick: 'Lívia', role: 'Curadoria', color: '#6366f1' },
+    producthunter: { nick: 'Caio', role: 'Produtos e Fotos', color: '#0ea5e9' },
+    priceintel: { nick: 'Lucas', role: 'Preços e Estoque', color: '#8b5cf6' },
+    siteeditor: { nick: 'Sofia', role: 'Editora do Site', color: '#14b8a6' },
+    copywriter: { nick: 'Maya', role: 'Marketing e Redes', color: '#ec4899' },
+    publisher: { nick: 'Helena', role: 'SEO e Vitrine', color: '#10b981' },
+    analyst: { nick: 'Rafaela', role: 'Analista', color: '#f59e0b' },
+    partnerhunter: { nick: 'Gabriel', role: 'Parcerias', color: '#f97316' },
+  };
+
+  let busy = false;
+
+  function avatar(agentId) {
+    const p = personas[agentId] || personas.researcher;
+    const box = el('div', 'feed-avatar');
+    box.style.setProperty('--agent-color', p.color);
+    if (agentId === 'owner') {
+      box.textContent = 'ADM';
+      box.style.fontWeight = '700';
+      box.style.fontSize = '11px';
+      return box;
+    }
+    const img = el('img', 'agent-photo');
+    img.src = `/assets/team/${agentId}.webp`;
+    img.alt = p.nick;
+    box.append(img);
+    return box;
+  }
+
+  function render(data) {
+    const members = $('chat-members');
+    members.replaceChildren();
+    for (const a of data.agents || []) {
+      const p = personas[a.id] || personas.researcher;
+      const row = el('div', 'chat-member');
+      const info = el('div');
+      info.append(el('strong', '', p.nick), el('small', '', ` · ${a.role}`));
+      row.append(avatar(a.id), info);
+      members.append(row);
+    }
+
+    const feed = $('chat-feed');
+    feed.replaceChildren();
+    const msgs = [...(data.messages || [])].reverse();
+    if (!msgs.length) {
+      feed.append(el('p', 'hint', 'A sala está pronta. Escolha uma pauta ao lado ou digite uma pergunta abaixo para iniciar o debate.'));
+    } else {
+      for (const m of msgs) {
+        const p = personas[m.from_agent] || personas.researcher;
+        const bubble = el('article', 'chat-bubble' + (m.from_agent === 'owner' ? ' is-owner' : ''));
+        bubble.style.setProperty('--agent-color', p.color);
+        const body = el('div', 'chat-bubble-body');
+        const meta = el('div', 'feed-meta');
+        meta.append(el('strong', '', p.nick), el('span', 'council-badge', m.topic), el('span', '', new Date(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })));
+        body.append(meta, el('p', 'feed-detail', m.message));
+        bubble.append(avatar(m.from_agent), body);
+        feed.append(bubble);
+      }
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    const decBox = $('chat-decisions');
+    decBox.replaceChildren();
+    const decisions = (data.proposals || []).slice(0, 6);
+    if (!decisions.length) {
+      decBox.append(el('p', 'hint', 'Nenhuma decisão registrada ainda.'));
+      return;
+    }
+    for (const d of decisions) {
+      const item = el('article', 'feed-item');
+      item.style.setProperty('--agent-color', '#f59e0b');
+      const body = el('div');
+      const meta = el('div', 'feed-meta');
+      const st = el('span', 'feed-status', d.status === 'approved' || d.status === 'applied' ? 'Aprovada' : d.status === 'rejected' ? 'Recusada' : 'Em votação');
+      st.dataset.status = d.status === 'rejected' ? 'error' : 'ok';
+      meta.append(el('strong', '', d.kind === 'council_decision' ? 'Decisão de Debate' : d.kind === 'update_image' ? 'Conselho Unânime de Fotos' : 'Consenso'), st, el('span', '', new Date(d.created_at).toLocaleString('pt-BR')));
+      body.append(meta, el('h3', 'feed-title', d.title));
+      if (d.detail) body.append(el('p', 'feed-detail', d.detail));
+      const votes = Object.entries(d.votes || {});
+      if (votes.length) {
+        const vlist = el('div', 'proposal-votes');
+        for (const [vid, v] of votes) {
+          vlist.append(el('span', 'vote-chip ' + (v.approve ? 'yes' : 'no'), `${v.approve ? '✓' : '✕'} ${personas[vid]?.nick || vid}: ${v.reason}`));
+        }
+        body.append(vlist);
+      }
+      item.append(avatar(d.author_id || 'analyst'), body);
+      decBox.append(item);
+    }
+  }
+
+  async function load() {
+    try {
+      const r = await fetch('/admin/team-data', { cache: 'no-store' });
+      const data = await r.json();
+      if (r.ok) render(data);
+    } catch {}
+  }
+
+  async function discuss(topic) {
+    if (busy) return;
+    busy = true;
+    $('chat-send').disabled = true;
+    $('chat-status').textContent = 'Os agentes estão debatendo e votando no Conselho…';
+    try {
+      const r = await fetch('/admin/team-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'chatroom_discuss', topic }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw Error(data.error || 'Erro ao debater.');
+      $('chat-input').value = '';
+      render(data);
+      $('chat-status').textContent = data.debateResult
+        ? `Conselho decidiu: ${data.debateResult.decisionTitle} (${data.debateResult.approvals}/${data.debateResult.totalVotes} votos)`
+        : 'Debate concluído.';
+    } catch (e) {
+      $('chat-status').textContent = e.message;
+    } finally {
+      busy = false;
+      $('chat-send').disabled = false;
+    }
+  }
+
+  $('chat-form').onsubmit = (e) => {
+    e.preventDefault();
+    discuss($('chat-input').value.trim());
+  };
+  document.querySelectorAll('.chat-prompt-btn').forEach((btn) => {
+    btn.onclick = () => discuss(btn.dataset.topic || '');
+  });
+  $('chat-refresh').onclick = load;
+  setInterval(() => { if (!busy && !document.hidden) load(); }, 10000);
+  load();
+})();

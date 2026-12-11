@@ -114,3 +114,19 @@
   .role-toolbar .btn{width:100%;text-align:center}
   .pie-svg,.pie-center{width:140px;height:140px;flex:0 0 140px}
 }
+
+.chatroom-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:920px){.chatroom-layout{grid-template-columns:1fr}}
+.chat-prompts{display:grid;gap:8px}
+.chat-prompt-btn{text-align:left;font-size:13px;white-space:normal}
+.chat-members{display:grid;gap:10px}
+.chat-member{display:flex;align-items:center;gap:10px;font-size:13px}
+.chat-member .feed-avatar{width:34px;height:34px;border-radius:10px;flex:none}
+.chat-member small{color:var(--muted)}
+.chat-feed{display:grid;gap:10px;max-height:460px;overflow-y:auto;padding:4px 2px 14px}
+.chat-bubble{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;align-items:start}
+.chat-bubble .feed-avatar{width:38px;height:38px;border-radius:12px}
+.chat-bubble-body{padding:11px 14px;border-radius:14px;background:var(--hover);border:1px solid var(--line)}
+.chat-bubble.is-owner .chat-bubble-body{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.chat-composer{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.chat-composer .form-control{flex:1 1 240px}

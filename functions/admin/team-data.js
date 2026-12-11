@@ -1,4 +1,4 @@
-import { AGENT_DEFS, importProductFromLink, runAgent, runAgentTask, setAgent, teamStatus } from '../../lib/ai-team.js';
+import { AGENT_DEFS, importProductFromLink, runAgent, runAgentTask, runCouncilRoom, setAgent, teamStatus } from '../../lib/ai-team.js';
 import { readSite } from '../../lib/site.js';
 import { ensureMarketing } from '../../lib/marketing.js';
 
@@ -74,6 +74,15 @@ export async function onRequestPost({ request, env }) {
       return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, taskResult });
     } catch (err) {
       return Response.json({ error: err?.message || 'Falha ao executar função do especialista.' }, { status: 400 });
+    }
+  }
+  if (body.action === 'chatroom_discuss') {
+    try {
+      const debateResult = await runCouncilRoom(env, body.topic || '');
+      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, debateResult });
+    } catch (err) {
+      return Response.json({ error: err?.message || 'Falha ao iniciar debate no Conselho.' }, { status: 400 });
     }
   }
   if (body.action === 'import_link') {
