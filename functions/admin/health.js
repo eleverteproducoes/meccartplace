@@ -18,6 +18,7 @@ export async function onRequestGet({ env }) {
       } catch {}
     }
   }
+  let oauth = { configured: Boolean(env.MELI_CLIENT_ID && env.MELI_CLIENT_SECRET && env.MELI_TOKEN_KEY), authorized: false, expires: null }; if(db) { try { const row=await db.prepare('SELECT expires FROM meli_oauth_credentials WHERE id=1').first(); if(row){oauth.authorized=true;oauth.expires=new Date(row.expires).toISOString();} } catch {} }
   const configured = { pagesMarketplaceToken: Boolean(env.MELI_ACCESS_TOKEN), pagesAffiliateOffers: Boolean(env.MELI_AFFILIATE_OFFERS) };
-  return Response.json({ checks, automation, configured, checkedAt: new Date().toISOString() }, { headers: { 'Cache-Control': 'no-store' } });
+  return Response.json({ checks, automation, configured, oauth, checkedAt: new Date().toISOString() }, { headers: { 'Cache-Control': 'no-store' } });
 }
