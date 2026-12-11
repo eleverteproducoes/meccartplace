@@ -1,38 +1,73 @@
-const controls = document.querySelector('.catalog-controls');
-const search = document.getElementById('catalog-search');
-const category = document.getElementById('catalog-category');
-const results = document.getElementById('catalog-results');
-const catalog = document.querySelectorAll('[data-product]');
-
-function normalizeSearch(value) {
-  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-}
-
-function filterProducts() {
-  const words = normalizeSearch(search.value).split(/\s+/);
-  let visible = 0;
-  for (const card of catalog) {
-    const text = normalizeSearch(card.querySelector('.product-info').textContent);
-    const matchesCategory = !category.value || card.dataset.category === category.value;
-    card.hidden = !matchesCategory || !words.every(word => text.includes(word));
-    if (!card.hidden) visible++;
+(() => {
+  const controls = document.querySelector('.catalog-controls');
+  const search = document.getElementById('catalog-search');
+  const category = document.getElementById('catalog-category');
+  const sort = document.getElementById('catalog-sort');
+  const results = document.getElementById('catalog-results');
+  const savedButton = document.getElementById('catalog-saved');
+  const reset = document.getElementById('catalog-reset');
+  const empty = document.getElementById('catalog-empty');
+  const grid = document.getElementById('novidades');
+  if (![controls, search, category, sort, results, savedButton, reset, empty, grid].every(Boolean)) return;
+  const cards = Array.from(grid.querySelectorAll('[data-product]'));
+  const storageKey = 'meccartplace:saved:v1';
+  let saved = new Set();
+  let onlySaved = false;
+  let storageAvailable = true;
+  try {
+    const raw = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    if (Array.isArray(raw)) saved = new Set(raw.filter(id => typeof id === 'string' && id.length <= 100).slice(0, 1000));
+  } catch { storageAvailable = false; }
+  const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const collator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
+  const title = card => card.querySelector('h3')?.textContent || '';
+  function render() {
+    const words = normalize(search.value).split(/\s+/);
+    const ordered = cards.slice();
+    if (sort.value === 'az' || sort.value === 'za') ordered.sort((a, b) => (sort.value === 'az' ? 1 : -1) * collator.compare(title(a), title(b)));
+    let visible = 0;
+    for (const card of ordered) {
+      const text = normalize(card.querySelector('.product-info')?.textContent || '');
+      card.hidden = (category.value && card.dataset.category !== category.value) || (onlySaved && !saved.has(card.dataset.product)) || !words.every(word => text.includes(word));
+      if (!card.hidden) visible++;
+      const button = card.querySelector('.save-product');
+      if (button) {
+        const active = saved.has(card.dataset.product);
+        button.textContent = active ? '♥' : '♡';
+        button.setAttribute('aria-pressed', String(active));
+        button.setAttribute('aria-label', (active ? 'Remover dos salvos: ' : 'Salvar: ') + title(card));
+      }
+    }
+    const current = Array.from(grid.querySelectorAll('[data-product]'));
+    if (ordered.some((card,i) => card !== current[i])) for (const card of ordered) grid.append(card);
+    const count = cards.filter(card => saved.has(card.dataset.product)).length;
+    savedButton.textContent = 'Salvos (' + count + ')';
+    savedButton.setAttribute('aria-pressed', String(onlySaved));
+    results.textContent = (visible === 1 ? '1 produto encontrado.' : visible + ' produtos encontrados.') + (storageAvailable ? '' : ' Os salvos ficam apenas nesta sessão.');
+    empty.hidden = visible > 0;
   }
-  results.textContent = visible === 0 ? 'Nenhum produto encontrado.' :
-    visible === 1 ? '1 produto encontrado.' : visible + ' produtos encontrados.';
-}
-
-search.addEventListener('input', filterProducts);
-category.addEventListener('change', filterProducts);
-document.querySelectorAll('[data-filter]').forEach(link => {
-  link.addEventListener('click', event => {
+  for (const card of cards) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'save-product';
+    button.addEventListener('click', () => {
+      const id = card.dataset.product;
+      if (saved.has(id)) saved.delete(id); else saved.add(id);
+      try { localStorage.setItem(storageKey, JSON.stringify([...saved])); } catch { storageAvailable = false; }
+      render();
+    });
+    card.append(button);
+  }
+  search.addEventListener('input', render);
+  category.addEventListener('change', render);
+  sort.addEventListener('change', render);
+  savedButton.addEventListener('click', () => { onlySaved = !onlySaved; render(); });
+  reset.addEventListener('click', () => { search.value = ''; category.value = ''; sort.value = 'featured'; onlySaved = false; render(); search.focus(); });
+  document.querySelectorAll('[data-filter]').forEach(link => link.addEventListener('click', event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    search.value = '';
-    category.value = link.dataset.filter;
-    filterProducts();
-    search.focus();
-  });
-});
-
-filterProducts();
-controls.hidden = false;
+    search.value = ''; category.value = link.dataset.filter; onlySaved = false;
+    render(); search.focus();
+  }));
+  render(); controls.hidden = false;
+})();
