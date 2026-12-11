@@ -45,7 +45,7 @@ export function suggestCategory(text){
 export function validAffiliate(v){
  if(typeof v!=='string'||v.length>1000)return false;
  if(!/^https:\/\/(meli\.la\/[A-Za-z0-9]+|(?:www\.|produto\.)?mercadolivre\.com\.br\/[^\s]+)$/.test(v))return false;
- try{const u=new URL(v);return !u.username&&!u.password&&!u.port&&['meli.la','mercadolivre.com.br','www.mercadolivre.com.br','produto.mercadolivre.com.br'].includes(u.hostname)}catch{return false}
+ return !/[\\\x00-\x1f\x7f]/.test(v);
 }
 export function validProductImage(v){
  if(typeof v!=='string'||v.length>1000)return false;
@@ -60,7 +60,7 @@ export function productErrors(p){
 }
 export function duplicateKeys(p){
  const keys=[];if(p.name?.trim())keys.push('name:'+norm(p.name));
- if(validAffiliate(p.link)){const u=new URL(p.link);keys.push('link:'+u.hostname+u.pathname.replace(/\/$/,'')+u.search)}
+ if(validAffiliate(p.link)){const url=p.link.slice(8).split('#')[0];const q=url.indexOf('?');const base=q<0?url:url.slice(0,q);keys.push('link:'+base.replace(/\/$/,'')+(q<0?'':url.slice(q)))}
  return keys;
 }
 export function assessImport(rows,existing){
