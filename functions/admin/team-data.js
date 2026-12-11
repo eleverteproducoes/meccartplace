@@ -1,4 +1,4 @@
-import { AGENT_DEFS, importProductFromLink, runAgent, setAgent, teamStatus } from '../../lib/ai-team.js';
+import { AGENT_DEFS, importProductFromLink, runAgent, runAgentTask, setAgent, teamStatus } from '../../lib/ai-team.js';
 import { readSite } from '../../lib/site.js';
 import { ensureMarketing } from '../../lib/marketing.js';
 
@@ -66,6 +66,15 @@ export async function onRequestPost({ request, env }) {
     }
     const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
     return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
+  }
+  if (body.action === 'agent_task') {
+    try {
+      const taskResult = await runAgentTask(env, body.id, body.task);
+      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, taskResult });
+    } catch (err) {
+      return Response.json({ error: err?.message || 'Falha ao executar função do especialista.' }, { status: 400 });
+    }
   }
   if (body.action === 'import_link') {
     try {

@@ -74,6 +74,16 @@
   ];
 
   const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Aguardando chave', error: 'Erro' };
+  const roleTools = {
+    researcher: { task: 'request_photos', btn: 'Pedir fotos ao Caio', links: [['Abrir Catálogo', '/admin/editor#catalogo']] },
+    producthunter: { task: 'download_missing_photos', btn: 'Baixar fotos pendentes', links: [['Importar 1 clique', '/admin/recomendacoes']] },
+    priceintel: { task: 'audit_all_links', btn: 'Auditar todos os links', links: [['Monitor de Ofertas', '/admin/ofertas']] },
+    siteeditor: { task: 'convene_council', btn: 'Convocar Conselho agora', links: [['Editor do Site', '/admin/editor#conteudo']] },
+    copywriter: { task: 'distribute_latest', btn: 'Distribuir oferta agora', links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
+    publisher: { task: 'optimize_seo', btn: 'Otimizar SEO agora', links: [['SEO da Vitrine', '/admin/editor#seo']] },
+    analyst: { task: 'daily_digest', btn: 'Gerar resumo diário', links: [['Financeiro', '/admin/financeiro'], ['Recomendações', '/admin/recomendacoes']] },
+    partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },
+  };
   const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site', partnerhunter: 'Gabriel · Caçador de Parcerias' };
   let busy = false;
   let workingId = null;
@@ -219,6 +229,21 @@
     actions.append(runBtn, closeBtn);
     head.append(profile, actions);
 
+    const rt = roleTools[agent.id];
+    const roleBar = el('div', 'role-toolbar');
+    if (rt) {
+      const taskBtn = el('button', 'btn btn-outline-primary', rt.btn);
+      taskBtn.type = 'button';
+      taskBtn.disabled = busy;
+      taskBtn.onclick = () => send({ action: 'agent_task', id: agent.id, task: rt.task }, `${p.nick} executou: ${rt.btn}.`);
+      roleBar.append(taskBtn);
+      for (const [label, href] of rt.links) {
+        const a = el('a', 'btn btn-outline-secondary', label);
+        a.href = href;
+        roleBar.append(a);
+      }
+    }
+
     const grid = el('div', 'inspector-grid');
     const pie = buildPieChart(chartForAgent(data, agent.id));
 
@@ -244,7 +269,7 @@
     }
 
     grid.append(pie, logsBox);
-    box.append(head, grid);
+    box.append(head, roleBar, grid);
   }
 
   function renderProposals(proposals) {
