@@ -7,28 +7,32 @@ export function onRequestGet() {
 <link rel="icon" href="/assets/favicon.svg">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
-<link rel="stylesheet" href="/assets/jobs.css">
+<link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/team.js" defer></script>
 </head><body>${sidebar('/admin/equipe')}<main>
 <header class="page-header">
-  <div><h1>Time de IA</h1><p>Equipe autônoma conectada ao seu catálogo, marketing, SEO e métricas no modo 100% automático.</p></div>
+  <div><h1>Time de IA</h1><p>Quatro especialistas autônomas acompanhando, criando, publicando e analisando sua loja.</p></div>
   <div class="actions">
     <button id="team-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button>
     <button id="team-run-all" type="button" class="btn btn-primary">Executar time agora</button>
   </div>
 </header>
-<section class="card panel">
-  <h2>Conexão com provedor de IA (Gemini)</h2>
-  <p id="team-provider-status" role="status">Verificando…</p>
-  <p class="hint">Os agentes ativos rodam automaticamente pelo Cron do Worker a cada 15 minutos (respeitando o intervalo de cada agente) ou sob demanda pelo botão acima.</p>
+<section class="team-hero" aria-label="Status do Time de IA">
+  <div class="team-hero-status">
+    <span class="team-pill" id="team-provider-pill" data-state="idle"><span class="team-dot"></span><span id="team-provider-status">Verificando conexão…</span></span>
+    <span class="team-pill" id="team-active-count">0/4 ativas</span>
+  </div>
+  <p class="hint" style="margin:0">Execução automática a cada 15 min via Worker · ou sob demanda acima.</p>
 </section>
 <p id="team-message" role="status"></p>
-<div id="team-cards" class="job-grid"></div>
+<div id="team-cards" class="team-grid"></div>
 <section class="card panel">
-  <h2>Diário de trabalho do time</h2>
-  <p class="hint">Últimas 30 entregas registradas pelos agentes (pesquisas, campanhas criadas, publicações automáticas e análises).</p>
-  <div class="table-responsive"><table class="table"><thead><tr><th>Agente</th><th>Data</th><th>Status</th><th>Entrega</th></tr></thead><tbody id="team-logs"></tbody></table></div>
+  <div class="panel-header">
+    <div><h2>Diário de trabalho do time</h2><p class="hint">Entregas recentes de pesquisa, campanhas, publicações automáticas e análises.</p></div>
+  </div>
+  <div class="team-filters" id="team-filters" role="group" aria-label="Filtrar por agente"></div>
+  <div id="team-logs" class="team-feed"></div>
 </section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
