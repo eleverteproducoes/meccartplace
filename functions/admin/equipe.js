@@ -12,7 +12,7 @@ export function onRequestGet() {
 <script src="/assets/team.js" defer></script>
 </head><body>${sidebar('/admin/equipe')}<main>
 <header class="page-header">
-  <div><h1>Time de IA</h1><p>Quatro especialistas autônomas acompanhando, criando, publicando e analisando sua loja.</p></div>
+  <div><h1>Time de IA</h1><p>Clique em qualquer especialista para ver seus detalhes, entregas e gráfico em pizza em tempo real.</p></div>
   <div class="actions">
     <button id="team-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button>
     <button id="team-run-all" type="button" class="btn btn-primary">Executar time agora</button>
@@ -23,10 +23,11 @@ export function onRequestGet() {
     <span class="team-pill" id="team-provider-pill" data-state="idle"><span class="team-dot"></span><span id="team-provider-status">Verificando conexão…</span></span>
     <span class="team-pill" id="team-active-count">0/4 ativas</span>
   </div>
-  <p class="hint" style="margin:0">Execução automática a cada 15 min via Worker · ou sob demanda acima.</p>
+  <p class="hint" style="margin:0">Execução automática a cada 15 min via Worker · clique em uma IA abaixo para inspecionar.</p>
 </section>
 <p id="team-message" role="status"></p>
 <div id="team-cards" class="team-grid"></div>
+<section id="agent-inspector" class="agent-inspector" hidden aria-live="polite"></section>
 <section class="card panel">
   <div class="panel-header">
     <div><h2>Diário de trabalho do time</h2><p class="hint">Entregas recentes de pesquisa, campanhas, publicações automáticas e análises.</p></div>

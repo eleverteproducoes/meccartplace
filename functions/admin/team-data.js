@@ -1,9 +1,43 @@
 import { AGENT_DEFS, runAgent, setAgent, teamStatus } from '../../lib/ai-team.js';
+import { readSite } from '../../lib/site.js';
+import { ensureMarketing } from '../../lib/marketing.js';
+
+async function loadInsights(db) {
+  const insights = { categories: [], campaigns: [], versions: 0, views: 0, clicks: 0 };
+  try {
+    const site = await readSite(db);
+    const counts = new Map();
+    for (const p of site.products) {
+      if (!p.visible) continue;
+      counts.set(p.category, (counts.get(p.category) || 0) + 1);
+    }
+    insights.categories = [...counts.entries()].map(([label, value]) => ({ label, value }));
+    insights.versions = site.revision || 0;
+  } catch {}
+  try {
+    await ensureMarketing(db);
+    const rows = await db.prepare('SELECT status, COUNT(*) AS total FROM marketing_campaigns GROUP BY status').all();
+    const map = { active: 'Ativas', planned: 'Planejadas', paused: 'Pausadas', finished: 'Encerradas' };
+    insights.campaigns = rows.results.map((r) => ({ label: map[r.status] || r.status, value: Number(r.total) }));
+  } catch {}
+  try {
+    const minute = Math.floor(Date.now() / 60000);
+    const rows = await db
+      .prepare('SELECT event, SUM(total) AS total FROM traffic WHERE minute BETWEEN ? AND ? GROUP BY event')
+      .bind(minute - 10079, minute)
+      .all();
+    for (const r of rows.results) {
+      if (r.event === 'view') insights.views += Number(r.total || 0);
+      else insights.clicks += Number(r.total || 0);
+    }
+  } catch {}
+  return insights;
+}
 
 export async function onRequestGet({ env }) {
   if (!env.TRAFFIC_DB) return Response.json({ error: 'Banco indisponível.' }, { status: 503 });
-  const data = await teamStatus(env.TRAFFIC_DB);
-  return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data });
+  const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+  return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
 }
 
 export async function onRequestPost({ request, env }) {
@@ -19,14 +53,16 @@ export async function onRequestPost({ request, env }) {
   if (body.action === 'toggle') {
     const ok = await setAgent(env.TRAFFIC_DB, body.id, Boolean(body.enabled), Number(body.interval));
     if (!ok) return Response.json({ error: 'Configuração inválida.' }, { status: 400 });
-    return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...(await teamStatus(env.TRAFFIC_DB)) });
+    const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+    return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
   }
   if (body.action === 'run') {
     const ids = body.id === 'all' ? AGENT_DEFS.map((a) => a.id) : [body.id];
     for (const id of ids) {
       await runAgent(env, id, 'manual');
     }
-    return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...(await teamStatus(env.TRAFFIC_DB)) });
+    const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+    return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
   }
   return Response.json({ error: 'Ação desconhecida.' }, { status: 400 });
 }

@@ -30,6 +30,8 @@
     },
   };
 
+  const pieColors = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#38bdf8', '#a855f7'];
+
   function avatarNode(cls, agentId) {
     const box = el('div', cls);
     const p = personas[agentId] || personas.researcher;
@@ -49,7 +51,9 @@
   const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Aguardando chave', error: 'Erro' };
   const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista' };
   let busy = false;
+  let workingId = null;
   let activeFilter = 'all';
+  let selectedAgent = 'researcher';
   let latestData = null;
 
   async function api(opts = {}) {
@@ -57,6 +61,162 @@
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Error(data.error || 'Erro ao comunicar com o Time de IA.');
     return data;
+  }
+
+  function logSlices(logs, id) {
+    const myLogs = logs.filter((l) => l.agent_id === id);
+    const ok = myLogs.filter((l) => l.status === 'ok').length;
+    const warn = myLogs.filter((l) => l.status === 'warning').length;
+    const err = myLogs.filter((l) => l.status === 'error' || l.status === 'blocked').length;
+    return [
+      { label: 'Concluídas', value: ok },
+      { label: 'Atenção', value: warn },
+      { label: 'Erros/Bloqueios', value: err },
+    ].filter((s) => s.value > 0);
+  }
+
+  function chartForAgent(data, agentId) {
+    const ins = data.insights || {};
+    if (agentId === 'researcher' && ins.categories?.length) {
+      return { title: 'Produtos visíveis por categoria', unit: 'itens', slices: ins.categories };
+    }
+    if (agentId === 'copywriter' && ins.campaigns?.length) {
+      return { title: 'Campanhas de marketing por status', unit: 'camp.', slices: ins.campaigns };
+    }
+    if (agentId === 'analyst' && (ins.views || ins.clicks)) {
+      return {
+        title: 'Engajamento nos últimos 7 dias',
+        unit: 'eventos',
+        slices: [
+          { label: 'Visualizações', value: ins.views },
+          { label: 'Cliques em ofertas', value: ins.clicks },
+        ].filter((s) => s.value > 0),
+      };
+    }
+    const fallback = logSlices(data.logs || [], agentId);
+    return {
+      title: agentId === 'publisher' ? `Entregas e versões (${ins.versions || 0} publicadas)` : 'Histórico de execuções',
+      unit: 'ações',
+      slices: fallback.length ? fallback : [{ label: 'Sem registros', value: 1, empty: true }],
+    };
+  }
+
+  function buildPieChart(chart) {
+    const box = el('div', 'pie-box');
+    box.append(el('h3', '', chart.title));
+    const wrap = el('div', 'pie-wrap');
+    const center = el('div', 'pie-center');
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.classList.add('pie-svg');
+
+    const total = chart.slices.reduce((sum, s) => sum + s.value, 0) || 1;
+    const radius = 34;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+
+    const legend = el('ul', 'pie-legend');
+    chart.slices.forEach((slice, i) => {
+      const color = slice.empty ? 'var(--line)' : pieColors[i % pieColors.length];
+      const frac = slice.value / total;
+      const len = frac * circumference;
+
+      const circle = document.createElementNS(ns, 'circle');
+      circle.setAttribute('cx', '50');
+      circle.setAttribute('cy', '50');
+      circle.setAttribute('r', String(radius));
+      circle.setAttribute('stroke', color);
+      circle.setAttribute('stroke-dasharray', `${len} ${circumference}`);
+      circle.setAttribute('stroke-dashoffset', String(-offset));
+      circle.classList.add('pie-slice');
+      const title = document.createElementNS(ns, 'title');
+      title.textContent = `${slice.label}: ${slice.empty ? 0 : slice.value} (${Math.round(frac * 100)}%)`;
+      circle.append(title);
+      svg.append(circle);
+
+      offset += len;
+
+      const li = el('li');
+      const sw = el('span', 'pie-swatch');
+      sw.style.background = color;
+      const pct = slice.empty ? '0%' : `${Math.round(frac * 100)}%`;
+      li.append(sw, el('span', '', slice.label), el('strong', '', slice.empty ? '0' : `${slice.value} (${pct})`));
+      legend.append(li);
+    });
+
+    const centerText = el('div', 'pie-center-label');
+    const realTotal = chart.slices.every((s) => s.empty) ? 0 : total;
+    centerText.append(el('strong', '', String(realTotal)), el('small', '', chart.unit));
+    center.append(svg, centerText);
+    wrap.append(center, legend);
+    box.append(wrap);
+    return box;
+  }
+
+  function renderInspector(data) {
+    const box = $('agent-inspector');
+    const agent = data.agents.find((a) => a.id === selectedAgent);
+    if (!agent) {
+      box.hidden = true;
+      return;
+    }
+    const p = personas[agent.id] || personas.researcher;
+    box.hidden = false;
+    box.style.setProperty('--agent-color', p.color);
+    box.replaceChildren();
+
+    const head = el('div', 'inspector-head');
+    const profile = el('div', 'inspector-profile');
+    const titleBox = el('div');
+    const lastTime = agent.last_run ? new Date(agent.last_run).toLocaleString('pt-BR') : 'Ainda não executou';
+    titleBox.append(
+      el('h2', '', `${p.nick} · ${agent.name}`),
+      el('p', '', `${agent.role} · Última execução: ${lastTime}`)
+    );
+    profile.append(avatarNode('agent-avatar', agent.id), titleBox);
+
+    const actions = el('div', 'actions');
+    const runBtn = el('button', 'btn btn-primary', `Executar ${p.nick} agora`);
+    runBtn.type = 'button';
+    runBtn.disabled = busy;
+    runBtn.onclick = () => send({ action: 'run', id: agent.id }, `${p.nick} concluiu a tarefa.`);
+    const closeBtn = el('button', 'btn btn-outline-secondary', 'Fechar');
+    closeBtn.type = 'button';
+    closeBtn.onclick = () => {
+      selectedAgent = null;
+      render(data);
+    };
+    actions.append(runBtn, closeBtn);
+    head.append(profile, actions);
+
+    const grid = el('div', 'inspector-grid');
+    const pie = buildPieChart(chartForAgent(data, agent.id));
+
+    const logsBox = el('div', 'inspector-logs');
+    logsBox.append(el('h3', '', `Últimas entregas de ${p.nick}`));
+    const myLogs = (data.logs || []).filter((l) => l.agent_id === agent.id).slice(0, 4);
+    if (!myLogs.length) {
+      logsBox.append(el('p', 'hint', `${p.nick} ainda não registrou entregas.`));
+    } else {
+      for (const log of myLogs) {
+        const item = el('article', 'feed-item');
+        item.style.setProperty('--agent-color', p.color);
+        const body = el('div');
+        const meta = el('div', 'feed-meta');
+        const badge = el('span', 'feed-status', statusLabel[log.status] || log.status);
+        badge.dataset.status = log.status;
+        meta.append(badge, el('span', '', new Date(log.created_at).toLocaleString('pt-BR')));
+        body.append(meta, el('h3', 'feed-title', log.title));
+        if (log.detail) body.append(el('p', 'feed-detail', log.detail));
+        item.append(avatarNode('feed-avatar', log.agent_id), body);
+        logsBox.append(item);
+      }
+    }
+
+    grid.append(pie, logsBox);
+    box.append(head, grid);
   }
 
   function renderLogs(logs) {
@@ -122,8 +282,26 @@
     cards.replaceChildren();
     for (const agent of data.agents) {
       const p = personas[agent.id] || personas.researcher;
-      const card = el('section', 'agent-card');
+      const isSelected = selectedAgent === agent.id;
+      const isWorking = busy && (workingId === 'all' || workingId === agent.id);
+      const card = el('section', 'agent-card' + (isSelected ? ' is-selected' : '') + (isWorking ? ' is-working' : ''));
       card.style.setProperty('--agent-color', p.color);
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-pressed', String(isSelected));
+      card.onclick = (e) => {
+        if (e.target.closest('button, select')) return;
+        selectedAgent = agent.id;
+        render(data);
+        $('agent-inspector').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+      card.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectedAgent = agent.id;
+          render(data);
+        }
+      };
 
       const head = el('div', 'agent-head');
       const titleBox = el('div', 'agent-title');
@@ -154,7 +332,7 @@
 
       select.onchange = () => send({ action: 'toggle', id: agent.id, enabled: Boolean(agent.enabled), interval: Number(select.value) }, `Frequência de ${p.nick} atualizada.`);
 
-      const runBtn = el('button', 'btn btn-primary', 'Executar agora');
+      const runBtn = el('button', 'btn btn-primary', 'Executar');
       runBtn.type = 'button';
       runBtn.disabled = busy;
       runBtn.onclick = () => send({ action: 'run', id: agent.id }, `${p.nick} concluiu a tarefa.`);
@@ -164,6 +342,7 @@
       cards.append(card);
     }
 
+    renderInspector(data);
     renderFilters(data.logs);
     renderLogs(data.logs);
   }
@@ -182,6 +361,7 @@
   async function send(payload, okMsg) {
     if (busy) return;
     busy = true;
+    workingId = payload.action === 'run' ? payload.id : null;
     $('team-run-all').disabled = true;
     if (latestData) render(latestData);
     $('team-message').textContent = 'Time trabalhando… aguarde alguns segundos.';
@@ -192,11 +372,13 @@
         body: JSON.stringify(payload),
       });
       busy = false;
+      workingId = null;
       $('team-run-all').disabled = false;
       render(data);
       $('team-message').textContent = okMsg;
     } catch (e) {
       busy = false;
+      workingId = null;
       $('team-run-all').disabled = false;
       if (latestData) render(latestData);
       $('team-message').textContent = e.message;
