@@ -1,3 +1,4 @@
+import { cleanSite, ensureAudit } from '../../lib/security.js';
 import { mediaExists } from '../../lib/media.js';
 import { initialSite } from '../../lib/defaults.js';
 import { readSite, validSite, hydrateSite } from '../../lib/site.js';
@@ -32,7 +33,9 @@ export async function onRequestPut({ request, env }) {
   if (!db) return Response.json({ error: 'Banco indisponível.' }, { status: 503 });
   if (!(await mediaExists(db,site))) return Response.json({error:'Uma imagem selecionada não existe na biblioteca.'},{status:400});
   if (site.revision === 0) await readSite(db);
-  const content = JSON.stringify({ fields: site.fields, products: site.products });
+  await ensureAudit(db);
+  const {fields,products}=cleanSite(site);
+  const content = JSON.stringify({ fields, products });
   const result = await db.prepare(
     'INSERT OR IGNORE INTO site_versions (revision, content) SELECT ?, ? WHERE COALESCE((SELECT MAX(revision) FROM site_versions), 0) = ?'
   ).bind(site.revision + 1, content, site.revision).run();
