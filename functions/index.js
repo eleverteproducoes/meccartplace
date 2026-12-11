@@ -1,3 +1,4 @@
+import { applyBrand, brandNonce, brandHeaders } from '../lib/brand-render.js';
 import { reorderMain } from '../lib/page-layout.js';
 import { readSite } from '../lib/site.js';
 
@@ -9,12 +10,8 @@ export async function onRequestGet({ env, request }) {
   const page = await env.ASSETS.fetch(new URL("/", request.url).href);
   if (!page.ok) return page;
   const site = await readSite(env.TRAFFIC_DB);
-  const headers = new Headers(page.headers);
-  headers.set('Cache-Control', 'no-store');
-  headers.delete('ETag');
-  headers.delete('Content-Length');
-  headers.delete('Last-Modified');
-  headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests");
+  const nonce=brandNonce();
+  const headers=brandHeaders(new Headers(page.headers),nonce);
   const response = new Response(reorderMain(await page.text(), site.fields.sectionOrder), { headers });
 
   const fields = site.fields;
@@ -38,8 +35,7 @@ export async function onRequestGet({ env, request }) {
   const attribute = (name, value) => ({ element(element) { element.setAttribute(name, value); } });
   const sections = new Set(fields.sections.split(','));
   const visibility = name => ({ element(element) { if (!sections.has(name)) element.remove(); } });
-  return new HTMLRewriter()
-    .on('body', { element(element) { element.setAttribute('data-store-theme', fields.theme); element.setAttribute('data-store-layout', fields.layout); } })
+  return applyBrand(new HTMLRewriter(),fields,nonce)
     .on('title', text(fields.seoTitle))
     .on('meta[name="description"]', attribute('content', fields.seoDescription))
     .on('meta[property="og:title"]', attribute('content', fields.seoTitle))
