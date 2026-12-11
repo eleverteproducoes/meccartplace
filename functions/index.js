@@ -13,7 +13,7 @@ export async function onRequestGet({ env, request }) {
   headers.delete('ETag');
   headers.delete('Content-Length');
   headers.delete('Last-Modified');
-  headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests");
+  headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests");
   const response = new Response(page.body, { headers });
   if (!site.revision) return response;
 
@@ -24,7 +24,7 @@ export async function onRequestGet({ env, request }) {
     if (!categories.has(product.category)) categories.set(product.category, product);
   }
   const cards = products.map(item => `<article class="product-card" id="${item.id}" data-product="${item.id}" data-category="${escape(item.category)}">
-    <div class="product-image"><img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}"></div>
+    <div class="product-image"><img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${new URL(item.image).hostname === 'images.unsplash.com' ? '<span class="image-note">Imagem ilustrativa</span>' : ''}</div>
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
