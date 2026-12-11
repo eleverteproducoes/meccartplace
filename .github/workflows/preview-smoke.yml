@@ -1,0 +1,31 @@
+name: Validação da vitrine Preview
+on:
+  push:
+    branches: [feature/control-theme]
+  workflow_dispatch:
+permissions:
+  contents: read
+  checks: read
+concurrency:
+  group: preview-smoke
+  cancel-in-progress: true
+jobs:
+  smoke:
+    if: github.ref_name == 'feature/control-theme'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Identificar implantação exata
+        run: node tests/resolve-preview.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Instalar Chromium para testes
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Validar segurança e experiência de compra
+        run: node tests/preview-smoke.mjs

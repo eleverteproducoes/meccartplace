@@ -17,6 +17,7 @@ export async function onRequest(context){
  headers.set('X-Content-Type-Options','nosniff');headers.set('X-Frame-Options','DENY');headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');headers.set('Strict-Transport-Security','max-age=31536000');
  if(!headers.has('Referrer-Policy'))headers.set('Referrer-Policy','no-referrer');
  if(!headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+ if(url.hostname.endsWith('.meccartplace.pages.dev'))headers.set('X-Robots-Tag','noindex, nofollow');
  if(path==='/admin'||path.startsWith('/admin/')){headers.set('Cache-Control','no-store');headers.set('X-Robots-Tag','noindex, nofollow')}
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
