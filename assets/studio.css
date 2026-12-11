@@ -19,3 +19,13 @@
 .product-state.incomplete{background:color-mix(in srgb,var(--error) 14%,transparent);color:var(--error);font-weight:600}
 #marca .studio-split>div:last-child{position:sticky;top:86px;align-self:start}
 @media(max-width:900px){#marca .studio-split>div:last-child{position:static}}
+#painel .studio-split>div:last-child{position:sticky;top:86px;align-self:start}
+@media(max-width:900px){#painel .studio-split>div:last-child{position:static}}
+.login-live-preview{position:static;padding:28px 18px;display:grid;place-items:center}
+.login-preview-card{width:100%;max-width:300px;border:1px solid #2b2d36;padding:24px 20px;display:grid;gap:10px;text-align:center;box-shadow:0 16px 36px rgba(0,0,0,.28)}
+.login-preview-logo-wrap{display:grid;place-items:center;margin-bottom:4px}
+.login-preview-logo{max-width:180px;max-height:52px;object-fit:contain}
+.login-preview-title{font-size:16px}
+.login-preview-sub{font-size:12px;margin:0 0 6px;line-height:1.4}
+.login-preview-input{border:1px solid #323540;border-radius:8px;padding:8px 10px;text-align:left;font-size:12px}
+.login-preview-btn{display:block;padding:9px 12px;border-radius:8px;font-size:12px;font-weight:700}

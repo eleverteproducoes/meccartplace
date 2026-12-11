@@ -17,8 +17,8 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  function ask(title,text,fn,label='Confirmar'){$('dialog-confirm').textContent=label;decision=fn;$('dialog-title').textContent=title;$('dialog-text').textContent=text;$('studio-dialog').showModal()}
  $('dialog-cancel').onclick=()=>$('studio-dialog').close();
  $('dialog-confirm').onclick=()=>{const fn=decision;$('studio-dialog').close();decision=null;fn?.()};
- const statusMessage=(text,state='idle')=>{for(const id of ['message','brand-publish-status']){const n=$(id);n.textContent=text;n.dataset.state=state}};
- function updatePublishControls(){for(const id of ['publish','brand-publish','discard'])$(id).disabled=busy||!dirty}
+ const statusMessage=(text,state='idle')=>{for(const id of ['message','brand-publish-status','panel-publish-status']){const n=$(id);if(!n)continue;n.textContent=text;n.dataset.state=state}};
+ function updatePublishControls(){for(const id of ['publish','brand-publish','panel-publish','discard']){const n=$(id);if(n)n.disabled=busy||!dirty}}
  function mark(justPublished=false){dirty=JSON.stringify(site)!==JSON.stringify(published);let saved=true;try{if(dirty)localStorage.setItem(key,JSON.stringify(site));else localStorage.removeItem(key)}catch{saved=false}
  const current='Versão '+published.revision+' no ar '+venue+'.';
  if(justPublished){statusMessage('Publicado! '+current,'published')}
@@ -66,6 +66,7 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
    }
   }
   drawBrandPreview();
+  drawPanelPreview();
   const seo=$('seo-preview');seo.replaceChildren(el('small','',location.origin),el('h3','',site.fields.seoTitle),el('p','',site.fields.seoDescription));
  }
 
@@ -116,13 +117,46 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
    const bannerRow=el('div','brand-image-row'),bannerImg=el('img','brand-image');bannerImg.alt='Imagem atual do banner';if(validImage(site.fields.banner))bannerImg.src=site.fields.banner;
    const bannerActions=el('div','brand-image-actions');bannerActions.append(el('strong','','Imagem atual do banner'),action('Trocar imagem do banner',()=>window.StudioMedia.open(url=>{site.fields.banner=url;draw();})));
    bannerRow.append(bannerImg,bannerActions);banner.append(bannerRow);
+   drawBrandPreview();
+  }
+  function drawPanelFields(){
+   const target=$('panel-fields');if(!target)return;target.replaceChildren();
+   const section=name=>{const g=el('section','studio-group');g.append(el('h3','',name));target.append(g);return g};
+   const themeBox=section('Aparência do painel');
+   const themeWrap=el('label','studio-field','Tema do painel administrativo');
+   const themeSelect=el('select','form-control');
+   for(const [v,t] of [['light','Claro'],['dark','Escuro'],['system','Seguir sistema']]){const o=el('option','',t);o.value=v;themeSelect.append(o)}
+   const sidebarTheme=$('control-theme');
+   if(sidebarTheme){themeSelect.value=sidebarTheme.value;themeSelect.onchange=()=>{sidebarTheme.value=themeSelect.value;sidebarTheme.dispatchEvent(new Event('change'))}}
+   themeWrap.append(themeSelect);themeBox.append(themeWrap);
    const login=section('Tela de login do admin');
    field(login,site.fields,'adminLoginStyle','Visual da tela de login','select',20,[['dark','Escuro elegante'],['light','Claro minimalista'],['brand','Usar cores da vitrine']]);
    field(login,site.fields,'adminLoginLogo','Logotipo no login','select',20,[['default','Logo original (MECCARTPLACE)'],['site','Mesmo logotipo da vitrine']]);
    field(login,site.fields,'adminLoginRadius','Formato da caixa','select',20,[['square','Quadrado'],['soft','Suave'],['rounded','Arredondado']]);
    field(login,site.fields,'adminLoginTitle','Título da tela de login','text',80);
    field(login,site.fields,'adminLoginSubtitle','Subtítulo da tela de login','text',160);
-   drawBrandPreview();
+   drawPanelPreview();
+  }
+  function drawPanelPreview(){
+   const target=$('panel-login-preview');if(!target||!site)return;target.replaceChildren();
+   const f={...loginDefaults,...site.fields},brand=brandValues(f),style=f.adminLoginStyle||'dark';
+   const radius=({square:'6px',soft:'18px',rounded:'28px'})[f.adminLoginRadius]||'18px';
+   const logoSrc=f.adminLoginLogo==='site'?brand.brandLogo:'/assets/logo.svg';
+   const light=style==='light',useBrand=style==='brand';
+   target.style.background=light?'#f3f6fb':useBrand?brand.ink:'radial-gradient(circle at top,#22242c 0%,#121318 65%)';
+   const card=el('div','login-preview-card');
+   card.style.background=light?'#ffffff':'#171719';
+   card.style.borderColor=light?'#dce3ed':'rgba(255,255,255,.15)';
+   card.style.color=light?'#202b3e':'#ffffff';
+   card.style.borderRadius=radius;
+   const logoWrap=el('div','login-preview-logo-wrap');
+   if(light&&logoSrc==='/assets/logo.svg'){logoWrap.style.background='#171719';logoWrap.style.padding='10px 14px';logoWrap.style.borderRadius='10px'}
+   const img=el('img','login-preview-logo');img.src=logoSrc;img.alt='MECCARTPLACE';logoWrap.append(img);
+   const h=el('strong','login-preview-title',f.adminLoginTitle||loginDefaults.adminLoginTitle);
+   const sub=el('p','login-preview-sub',f.adminLoginSubtitle||loginDefaults.adminLoginSubtitle);sub.style.color=light?'#52647b':'#a1a7b3';
+   const inp=el('div','login-preview-input','••••••••');inp.style.background=light?'#ffffff':'#101115';inp.style.borderColor=light?'#cbd5e1':'#323540';inp.style.color=light?'#202b3e':'#ffffff';
+   const btn=el('span','login-preview-btn','Entrar no painel');btn.style.background=light?'#385bc9':useBrand?brand.accent:'#D6B66B';btn.style.color=light?'#ffffff':useBrand?brand.buttonText:'#171719';
+   card.append(logoWrap,h,sub,inp,btn);target.append(card);
  }
  function drawBrandPreview(){
    if(!site)return;const f=brandValues(site.fields), target=$('brand-preview');if(!target)return;
@@ -184,12 +218,13 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
   const sections=el('div','studio-group');sections.append(el('h3','','Seções visíveis'));for(const [k,name] of Object.entries(sectionNames)){const label=el('label','studio-switch',name);const cb=el('input');cb.type='checkbox';cb.checked=site.fields.sections.split(',').includes(k);cb.onchange=()=>{const values=new Set(site.fields.sections.split(',').filter(Boolean));if(cb.checked)values.add(k);else values.delete(k);site.fields.sections=Object.keys(sectionNames).filter(v=>values.has(v)).join(',');mark()};label.append(cb);sections.append(label)}appearance.append(sections);
   const order=el('div','studio-group');order.append(el('h3','','Ordem das seções'),el('p','hint','A abertura permanece no topo. Use os botões para reorganizar as seções da página.'));const orderList=el('div','section-order');order.append(orderList);appearance.append(order);const orderNames={catalog:'Catálogo e categorias',featured:'Destaques',how:'Como funciona',about:'Sobre a marca'};function drawOrder(){orderList.replaceChildren();const keys=site.fields.sectionOrder.split(',');keys.forEach((k,i)=>{const row=el('div','section-order-row');row.append(el('strong','',orderNames[k]));for(const [label,offset] of [['↑',-1],['↓',1]]){const b=action(label,()=>{[keys[i],keys[i+offset]]=[keys[i+offset],keys[i]];site.fields.sectionOrder=keys.join(',');mark();drawOrder()});b.setAttribute('aria-label',(offset<0?'Subir ':'Descer ')+orderNames[k]);b.disabled=i+offset<0||i+offset>=keys.length;row.append(b)}orderList.append(row)})}drawOrder();
   drawBrandFields();
+  drawPanelFields();
   const seo=$('seo-fields');seo.replaceChildren();field(seo,site.fields,'seoTitle','Título para buscadores','text',100);field(seo,site.fields,'seoDescription','Descrição para buscadores','textarea',320);field(seo,site.fields,'email','E-mail de contato','email',1000);
   editing=null;$('product-detail').hidden=true;selected.clear();list();preview();mark();
  }
- function tab(){const ids=['catalogo','importar','conteudo','aparencia','marca','seo','midias','versoes'];const id=ids.includes(location.hash.slice(1))?location.hash.slice(1):'catalogo';for(const k of ids)$(k).hidden=k!==id;for(const a of document.querySelectorAll('.studio-tabs a'))a.toggleAttribute('aria-current',a.hash==='#'+id);if(id==='versoes'&&site)versions();if(id==='midias')window.StudioMedia.refresh();if(id==='importar'&&site)importer.refresh()}
+ function tab(){const ids=['catalogo','importar','conteudo','aparencia','marca','painel','seo','midias','versoes'];const id=ids.includes(location.hash.slice(1))?location.hash.slice(1):'catalogo';for(const k of ids)$(k).hidden=k!==id;for(const a of document.querySelectorAll('.studio-tabs a'))a.toggleAttribute('aria-current',a.hash==='#'+id);if(id==='versoes'&&site)versions();if(id==='midias')window.StudioMedia.refresh();if(id==='importar'&&site)importer.refresh()}
  async function versions(){try{const data=await api('/admin/site?revision=list');const s=$('versions');s.replaceChildren();for(const n of data.revisions){const o=el('option','',n===0?'Versão inicial':'Versão '+n+(n===data.current?' · publicada':''));o.value=n;s.append(o)}$('version-status').textContent=''}catch(e){$('version-status').textContent=e.message}}
- function validate(){const f=site.fields;if(!validBrand(f))return {tab:'marca',message:contrastMessage(f)};for(const [k,v] of Object.entries(f)){if(k!=='sections'&&!String(v).trim())return {tab:['seoTitle','seoDescription','email'].includes(k)?'seo':k.startsWith('adminLogin')?'marca':'conteudo',message:'Preencha todos os textos obrigatórios da vitrine.'}}
+ function validate(){const f=site.fields;if(!validBrand(f))return {tab:'marca',message:contrastMessage(f)};for(const [k,v] of Object.entries(f)){if(k!=='sections'&&!String(v).trim())return {tab:['seoTitle','seoDescription','email'].includes(k)?'seo':k.startsWith('adminLogin')?'painel':'conteudo',message:'Preencha todos os textos obrigatórios da vitrine.'}}
  if(!validImage(f.banner)||!validImage(f.featuredImage))return {tab:'conteudo',message:'Confira as imagens da página inicial.'};
  if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(f.email))return {tab:'seo',message:'Confira o e-mail de contato.'};
  for(const p of site.products){const err=productError(p);if(err)return {tab:'catalogo',productId:p.id,message:err}}return null}
