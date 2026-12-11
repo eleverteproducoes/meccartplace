@@ -17,6 +17,7 @@ export async function onRequestGet({env}) {
    db.prepare(`SELECT json_extract(CASE WHEN json_valid(p.payload_json) THEN p.payload_json END,'$.productId') AS product_id,
      p.title,p.status,p.created_at,r.verdict,r.summary
      FROM ai_proposals p LEFT JOIN ai_ceo_reviews r ON r.proposal_id=p.id AND r.decision_status=p.status
+     WHERE p.kind IN ('update_image','add_gallery_images','create_product','council_decision')
      ORDER BY p.created_at DESC`).all(),
   ]);
   const prices=new Map(checks.map(check=>[check.product.id,check]));

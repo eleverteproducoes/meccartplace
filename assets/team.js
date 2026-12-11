@@ -87,7 +87,7 @@
     ceo: {task:'review_council',btn:'Analisar decisões do Conselho',links:[]},
     priceintel: { task: 'audit_all_links', btn: 'Auditar todos os links', links: [['Monitor de Ofertas', '/admin/ofertas']] },
     siteeditor: { task: 'convene_council', btn: 'Convocar Conselho agora', links: [['Editor do Site', '/admin/editor#conteudo']] },
-    copywriter: { task: 'distribute_latest', btn: 'Preparar oferta conferida', extra: { task: 'reply_comments', btn: 'Responder comentários IG' }, links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
+    copywriter: { task: 'distribute_latest', btn: 'Preparar oferta conferida', extra: { task: 'reply_comments', btn: 'Preparar respostas do Instagram' }, links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
     publisher: { task: 'optimize_seo', btn: 'Conferir SEO da revisão', links: [['SEO da Vitrine', '/admin/editor#seo']] },
     analyst: { task: 'supervise_team', btn: 'Supervisionar prazos (SLA)', extra: { task: 'daily_digest', btn: 'Gerar resumo diário' }, links: [['Financeiro', '/admin/financeiro'], ['Sala do Conselho', '/admin/sala']] },
     partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },
@@ -370,7 +370,7 @@
       box.append(el('p', 'hint', 'Nenhuma proposta de produto ou imagem em votação no momento.'));
       return;
     }
-    const propLabels = { voting: 'Em votação', approved: 'Aprovada', applied: 'Publicada por consenso', rejected: 'Recusada', unchanged: 'Imagem já em uso' };
+    const propLabels = { voting: 'Em votação', approved: 'Aprovada pelo Conselho', awaiting_review: 'Aguardando responsável', reviewed: 'Liberada pela administração', applied: 'Aplicada', rejected: 'Recusada', unchanged: 'Imagem já em uso' };
     const propStatus = { voting: 'warning', approved: 'ok', applied: 'ok', rejected: 'error' };
     for (const prop of proposals) {
       const item = el('article', 'feed-item');

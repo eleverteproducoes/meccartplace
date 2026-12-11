@@ -20,7 +20,7 @@ import { onRequestPut } from '../functions/admin/site.js';
 import { approvedGallery, scanOffers } from '../lib/offers.js';
 import { decisionMemory, measureDecisionMemory } from '../lib/decision-memory.js';
 import { publicProductPhotos, searchPublicGallery } from '../lib/public-gallery.js';
-import { ensureTeam, runAgent, runAgentTask, runTeamRound, teamStatus } from '../lib/ai-team.js';
+import { ensureTeam, runAgent, runAgentTask, runTeamRound, teamStatus, reviewAgentUpdate } from '../lib/ai-team.js';
 import { instagramOffer } from '../assets/marketing-model.js';
 import { priceHistory, recordPrice } from '../lib/offer-history.js';
 import { oauthRedirect } from '../lib/meli-oauth.js';
@@ -157,7 +157,7 @@ test('job rules, backup and executive report integrate with D1 schema',async()=>
  }finally{d.close()}
 });
 test('all administrative page renderers and referenced assets',async()=>{
- const pages=['index','editor','ofertas','automacoes','financeiro','marketing','seguranca','inteligencia'];
+ const pages=['index','editor','ofertas','automacoes','financeiro','marketing','seguranca','inteligencia','revisoes'];
  for(const name of pages){const {onRequestGet}=await import('../functions/admin/'+name+'.js');const html=await (await onRequestGet()).text();assert.ok(html.includes('class="sidebar navbar"'),name);assert.ok(html.includes('admin-theme.js'),name);for(const m of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g))assert.doesNotThrow(()=>readFileSync('.'+m[1]),name+': '+m[1]);}
 });
 
@@ -206,6 +206,12 @@ test('event agents wait for work and a verified price produces only one draft',a
   assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
   await recordPrice(d,product,{id:crypto.randomUUID(),amount:12990});
   assert.deepEqual((await runTeamRound(env,'scheduled')).map(result=>[result.id,result.status]),[['copywriter','ok']]);
+  assert.equal((await marketingData(d,30)).items.length,0);
+  const draft=(await teamStatus(d)).proposals[0];
+  assert.equal(draft.status,'awaiting_review');
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+  assert.equal(await reviewAgentUpdate(env,draft.id,true),true);
+  assert.equal(await reviewAgentUpdate(env,draft.id,true),false);
   const saved=(await marketingData(d,30)).items;
   assert.equal(saved.length,1);
   assert.equal(saved[0].status,'planned');
@@ -237,7 +243,9 @@ test('photo council keeps all five votes and applies the approved revision once'
    .bind('fixture-photo','Atualizar visual',JSON.stringify({target:'banner',imageUrl:initialSite.fields.featuredImage})).run();
   await Promise.all([runAgentTask(env,'siteeditor','convene_council'),runAgentTask(env,'siteeditor','convene_council')]);
   const stored=(await teamStatus(d)).proposals[0];
-  assert.equal(stored.status,'applied');
+  assert.equal(stored.status,'awaiting_review');
+  assert.equal((await readSite(d)).revision,0);
+  assert.equal(await reviewAgentUpdate(env,stored.id,true),true);
   assert.equal(Object.values(stored.votes).filter(vote=>vote.approve).length,5);
   const site=await readSite(d);
   assert.equal(site.revision,1);
@@ -254,6 +262,8 @@ test('council skips an unchanged image and keeps strategic decisions out of publ
   await insert.bind('strategy','council_decision','Plano de parcerias','{}').run();
   await runAgentTask(env,'siteeditor','convene_council');
   assert.equal((await readSite(d)).revision,0);
+  assert.equal(await reviewAgentUpdate(env,'strategy',true),false);
+  assert.equal(await reviewAgentUpdate(env,'same-photo',true),true);
   const {proposals}=await teamStatus(d);
   assert.equal(proposals.find(p=>p.id==='same-photo').status,'unchanged');
   assert.equal(proposals.find(p=>p.id==='strategy').status,'approved');
@@ -286,6 +296,7 @@ test('gallery uses the same linked listing and preserves the primary photo',asyn
   await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'producthunter','add_gallery_images',?,?,'approved')")
    .bind('gallery-fixture','Foto adicional',JSON.stringify({productId:product.id,sourceLink:product.link,imageUrls:[photo,photo]})).run();
   await runAgentTask(env,'siteeditor','convene_council');
+  assert.equal(await reviewAgentUpdate(env,'gallery-fixture',true),true);
   const saved=(await readSite(d)).products.find(p=>p.id===product.id);
   assert.equal(saved.image,product.image);
   assert.deepEqual(saved.images,[photo]);
@@ -485,4 +496,23 @@ test('admin login sends same-origin policy and rejects a foreign login origin', 
  const signedIn=await post(origin,env.ADMIN_PASSWORD);
  assert.equal(signedIn.status,303);
  assert.equal(signedIn.headers.get('Location'),origin+'/admin/ofertas');
+});
+
+test('review API highlights enabled blocked agents and rejects a cross-origin decision',async()=>{
+ const d=db(),env={TRAFFIC_DB:d};
+ const api=await import('../functions/admin/review-data.js');
+ const url='https://preview.example.test/admin/review-data';
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET status='blocked' WHERE id='ceo'").run();
+  await d.prepare("UPDATE ai_agents SET enabled=0,status='error' WHERE id='analyst'").run();
+  const data=await (await api.onRequestGet({env,request:new Request(url+'?alerts')})).json();
+  assert.deepEqual(data.alerts.map(item=>item.id),['ceo']);
+  const approval=origin=>api.onRequestPost({env,request:new Request(url,{
+   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+   body:JSON.stringify({id:'unknown',approve:true}),
+  })});
+  assert.equal((await approval('https://external.example.test')).status,403);
+  assert.equal((await approval('https://preview.example.test')).status,409);
+ }finally{d.close()}
 });

@@ -169,3 +169,13 @@ main{animation:adminFadeIn .22s ease-out}
 
 .sidebar-toggle { align-self: flex-start }
 .sidebar [hidden] { display: none !important }
+
+#agent-urgent {
+ max-width: min(480px, calc(100% - 32px));
+ border: 1px solid var(--line);
+ border-radius: 12px;
+ padding: 20px;
+ background: var(--surface);
+}
+#agent-urgent::backdrop { background: rgb(0 0 0 / 50%) }
+#review-items { overflow-wrap: anywhere }

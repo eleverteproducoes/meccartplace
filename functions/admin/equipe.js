@@ -30,7 +30,7 @@ export function onRequestGet() {
 <section id="agent-inspector" class="agent-inspector" hidden aria-live="polite"></section>
 <section class="card panel" id="team-proposals-panel">
   <div class="panel-header">
-    <div><h2>Conselho Unânime de Fotos &amp; Consenso</h2><p class="hint">Edições de fotos exigem unanimidade (5/5 votos) do Conselho para publicar em tempo real; novos produtos exigem maioria (3 votos).</p></div>
+    <div><h2>Conselho Unânime de Fotos &amp; Consenso</h2><p class="hint">Edições de fotos exigem unanimidade (5/5 votos) do Conselho; novos produtos exigem maioria (3 votos). A publicação depende da aprovação da administração.</p></div>
   </div>
   <div id="team-proposals" class="team-feed"></div>
 </section>
