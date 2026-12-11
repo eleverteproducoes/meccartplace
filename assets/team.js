@@ -194,6 +194,76 @@
     return box;
   }
 
+  function fmtMs(ms) {
+    if (!ms || ms <= 0) return '—';
+    return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+  }
+
+  function agentMetrics(agent, logs) {
+    const mine = (logs || []).filter((l) => l.agent_id === agent.id);
+    const okCount = mine.filter((l) => l.status === 'ok').length;
+    const rate = mine.length ? Math.round((okCount / mine.length) * 100) : 100;
+    const timed = mine.filter((l) => Number(l.duration_ms) > 0);
+    const avgMs = timed.length ? timed.reduce((sum, l) => sum + Number(l.duration_ms), 0) / timed.length : 0;
+    const now = Date.now();
+    const limitMs = Math.max(1, Number(agent.interval_minutes || 60)) * 60000 * 1.5;
+    let sla = 'Em dia';
+    if (!agent.enabled) sla = 'Pausado';
+    else if (agent.status === 'error' || agent.status === 'blocked') sla = 'Alerta';
+    else if (!agent.last_run || now - agent.last_run > limitMs) sla = 'Atrasado';
+    return { mine, rate, avgMs, sla };
+  }
+
+  function buildResponseChart(agent, logs, compact = false) {
+    const mine = (logs || []).filter((l) => l.agent_id === agent.id).slice(0, 8).reverse();
+    const box = el('div', compact ? 'perf-chart compact' : 'perf-chart');
+    const head = el('div', 'perf-chart-head');
+    head.append(el('span', '', 'Tempo de resposta (ms)'), el('strong', '', mine.length ? `${mine.length} exec.` : 'Sem dados'));
+    box.append(head);
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 240 64');
+    svg.classList.add('perf-svg');
+
+    if (!mine.length) {
+      const txt = document.createElementNS(ns, 'text');
+      txt.setAttribute('x', '120');
+      txt.setAttribute('y', '36');
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('fill', 'currentColor');
+      txt.setAttribute('opacity', '0.45');
+      txt.setAttribute('font-size', '11');
+      txt.textContent = 'Aguardando medições';
+      svg.append(txt);
+    } else {
+      const values = mine.map((l) => Math.max(50, Number(l.duration_ms) || 120));
+      const maxVal = Math.max(...values, 500);
+      const barW = 20;
+      const gap = (240 - values.length * barW) / (values.length + 1);
+      values.forEach((v, idx) => {
+        const log = mine[idx];
+        const h = Math.max(6, Math.round((v / maxVal) * 48));
+        const x = gap + idx * (barW + gap);
+        const y = 56 - h;
+        const rect = document.createElementNS(ns, 'rect');
+        rect.setAttribute('x', String(x));
+        rect.setAttribute('y', String(y));
+        rect.setAttribute('width', String(barW));
+        rect.setAttribute('height', String(h));
+        rect.setAttribute('rx', '4');
+        rect.setAttribute('fill', log.status === 'ok' ? 'var(--agent-color, var(--accent))' : '#ef4444');
+        rect.setAttribute('opacity', '0.88');
+        const t = document.createElementNS(ns, 'title');
+        t.textContent = `${log.title}: ${fmtMs(Number(log.duration_ms) || 0)}`;
+        rect.append(t);
+        svg.append(rect);
+      });
+    }
+    box.append(svg);
+    return box;
+  }
+
   function renderInspector(data) {
     const box = $('agent-inspector');
     const agent = data.agents.find((a) => a.id === selectedAgent);
@@ -276,7 +346,10 @@
       }
     }
 
-    grid.append(pie, logsBox);
+    const chartsCol = el('div', '');
+    chartsCol.style.cssText = 'display:grid;gap:14px';
+    chartsCol.append(pie, buildResponseChart(agent, data.logs, false));
+    grid.append(chartsCol, logsBox);
     box.append(head, roleBar, grid);
   }
 
@@ -465,7 +538,14 @@
       runBtn.onclick = () => send({ action: 'run', id: agent.id }, `${p.nick} concluiu a tarefa.`);
 
       controls.append(select, toggleBtn, runBtn);
-      card.append(head, desc, last, controls);
+      const m = agentMetrics(agent, data.logs);
+      const kpis = el('div', 'agent-kpis');
+      const k1 = el('div', 'agent-kpi'); k1.append(el('small', '', 'Desempenho'), el('strong', '', `${m.rate}% OK`));
+      const k2 = el('div', 'agent-kpi'); k2.append(el('small', '', 'Resp. média'), el('strong', '', fmtMs(m.avgMs)));
+      const k3 = el('div', 'agent-kpi'); k3.append(el('small', '', 'Prazo (SLA)'), el('strong', '', m.sla));
+      kpis.append(k1, k2, k3);
+      const respChart = buildResponseChart(agent, data.logs, true);
+      card.append(head, desc, kpis, respChart, last, controls);
       cards.append(card);
     }
 

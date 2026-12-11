@@ -130,3 +130,13 @@
 .chat-bubble.is-owner .chat-bubble-body{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
 .chat-composer{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .chat-composer .form-control{flex:1 1 240px}
+
+.agent-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.agent-kpi{padding:8px 10px;border-radius:10px;background:var(--hover);border:1px solid var(--line);display:grid;gap:2px}
+.agent-kpi small{font-size:11px;color:var(--muted)}
+.agent-kpi strong{font-size:13.5px;color:var(--text);font-variant-numeric:tabular-nums}
+.perf-chart{padding:12px 14px;border-radius:12px;background:var(--hover);border:1px solid var(--line);display:grid;gap:8px}
+.perf-chart.compact{padding:10px 12px}
+.perf-chart-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}
+.perf-chart-head strong{color:var(--text)}
+.perf-svg{width:100%;height:64px;display:block;color:var(--muted)}
