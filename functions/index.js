@@ -59,7 +59,7 @@ export async function onRequestGet({ env, request }) {
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
-    <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: ${escape(item.name)} (abre em nova aba)">VER OFERTA ↗</a></div>
+    <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta no Mercado Livre: ${escape(item.name)} (abre em nova aba)">Ver oferta no Mercado Livre ↗</a></div>
   </article>`;}).join('');
   const options = [...categories.keys()].map(name => `<option value="${escape(name)}">${escape(name)}</option>`).join('');
   const links = [...categories].map(([name, item]) => `<a class="category" href="#${item.id}" data-filter="${escape(name)}">

@@ -426,3 +426,39 @@ test('OAuth Preview requires an explicit origin and uses the same canonical call
   assert.match(result.headers.get('Set-Cookie'),/HttpOnly; SameSite=Lax/);
  }finally{d.close()}
 });
+
+test('offer health reports matching official checks, history and expired prices', async()=>{
+ const database=db();
+ const {onRequestGet:health}=await import('../functions/admin/offer-health.js');
+ const {onRequestGet:publicOffers}=await import('../functions/api/offers.js');
+ const {state}=await import('../lib/automation.js');
+ const {products}=await readSite(database);
+ const [first,second]=products.filter(p=>p.visible);
+ try {
+  await state(database);
+  const timestamp=Date.now();
+  const offers={
+   [first.id]:{price:129.90,link:first.link},
+   [second.id]:{price:30,link:'https://meli.la/Other'},
+  };
+  await database.prepare("UPDATE automation_state SET status='ok',offers=?,finished=? WHERE id=1").bind(JSON.stringify(offers),timestamp).run();
+  await ensureTeam(database);
+  await ensureMarketing(database);
+  await database.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES('p',?,'producthunter','update_image','Foto avaliada',?,'rejected')").bind(timestamp,JSON.stringify({productId:first.id})).run();
+  await database.prepare("INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated) VALUES('c','Instagram','instagram','social','planned',?,'',?,?,?)").bind(today(),first.id,timestamp,timestamp).run();
+  const context={env:{TRAFFIC_DB:database}};
+  const result=await health(context);
+  assert.equal(result.status,200);
+  const body=await result.json();
+  const confirmed=body.offers.find(item=>item.id===first.id);
+  assert.equal(confirmed.amount,12990);
+  assert.equal(confirmed.checkedAt,timestamp);
+  assert.equal(confirmed.campaigns[0].status,'planned');
+  assert.equal(confirmed.decisions[0].status,'rejected');
+  assert.match(body.offers.find(item=>item.id===second.id).reason,/difere/);
+  assert.equal((await (await publicOffers(context)).json()).offers[first.id].checkedAt,timestamp);
+  await database.prepare('UPDATE automation_state SET finished=? WHERE id=1').bind(timestamp-3600000).run();
+  assert.deepEqual((await (await publicOffers(context)).json()).offers,{});
+  assert.equal((await (await health(context)).json()).offers[0].reason,'Verificação expirada.');
+ } finally { database.close(); }
+});
