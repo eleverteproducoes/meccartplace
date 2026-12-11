@@ -1,6 +1,7 @@
+import { sidebar } from '../../lib/admin-shell.js';
 export function onRequestGet() {
   return new Response(`<!doctype html>
-<html lang="pt-BR" data-bs-theme="dark">
+<html lang="pt-BR" data-bs-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,13 +9,9 @@ export function onRequestGet() {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <script src="/assets/editor.js" defer></script>
-</head>
+<script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
-<aside class="sidebar navbar navbar-dark">
-  <a class="brand navbar-brand" href="/admin"><img src="/assets/logo.svg" alt="MECCARTPLACE"></a>
-  <nav aria-label="Administração"><small>ANÁLISES</small><a href="/admin">Visão geral</a><a href="/admin#trafego">Tráfego</a><a href="/admin#produtos">Desempenho</a><small>GESTÃO DA LOJA</small><a href="/admin/editor#catalogo">Produtos e afiliados</a><a href="/admin/editor#conteudo">Editar vitrine</a><a href="/admin/ofertas">Monitor de ofertas</a><a href="/admin/automacoes">Automações</a></nav>
-  <a class="store" href="/" target="_blank" rel="noopener">Abrir a vitrine ↗</a>
-</aside>
+${sidebar('/admin/editor#catalogo')}
 <main>
   <h1>Editar vitrine</h1>
   <form id="editor">
