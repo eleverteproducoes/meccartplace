@@ -59,7 +59,7 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
    target.style.color=colors.text;target.append(bannerPreview('preview-hero',colors));
    const enabled=new Set(f.sections.split(','));
    for(const s of f.sectionOrder.split(',')){
-    if(s==='catalog'){target.append(el('h3','preview-heading',f.catalogTitle));if(enabled.has('categories'))target.append(el('p','preview-section','Categorias: '+[...new Set(site.products.filter(p=>p.visible).map(p=>p.category))].join(' · ')));const list=el('div','preview-grid');for(const p of site.products.filter(p=>p.visible).slice(0,4)){const card=el('div','preview-product');if(validImage(p.image)){const img=el('img');img.src=p.image;img.alt='';card.append(img)}card.append(el('strong','',p.name));list.append(card)}target.append(list)}
+    if(s==='catalog'){target.append(el('h3','preview-heading',f.catalogTitle));if(enabled.has('categories'))target.append(el('p','preview-section','Categorias: '+[...new Set(site.products.filter(p=>p.visible).map(p=>p.category))].join(' · ')));const list=el('div','preview-grid');for(const p of site.products.filter(p=>p.visible).slice(0,4)){const card=el('div','preview-product');const all=[p.image,...(Array.isArray(p.images)?p.images:[])].filter((v,i,a)=>validImage(v)&&a.indexOf(v)===i);if(all.length){const img=el('img');img.src=all[0];img.alt='';card.append(img);if(all.length>1){const strip=el('div','');strip.style.cssText='display:flex;gap:4px;margin-top:6px;flex-wrap:wrap';for(const src of all){const tb=el('img','');tb.src=src;tb.alt='';tb.style.cssText='width:26px;height:26px;object-fit:cover;border-radius:4px;cursor:pointer;border:1px solid rgba(0,0,0,.15)';tb.onclick=()=>{img.src=src};strip.append(tb)}card.append(strip)}}card.append(el('strong','',p.name));list.append(card)}target.append(list)}
     if(s==='featured'&&enabled.has(s)){const block=el('div','preview-section');block.append(el('strong','',f.featuredTitle),el('p','',f.featuredText));if(validImage(f.featuredImage)){const img=el('img','preview-featured');img.src=f.featuredImage;img.alt='';block.append(img)}target.append(block)}
     if(s==='how'&&enabled.has(s))target.append(el('p','preview-section','Como funciona'));
     if(s==='about'&&enabled.has(s))target.append(el('p','preview-section',f.about));
@@ -196,7 +196,9 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  function list(){const target=$('items');target.replaceChildren();const rows=matching();$('catalog-count').textContent=rows.length+' de '+site.products.length+' produtos';
   for(const p of rows){const incomplete=Boolean(productError(p));const row=el('div','studio-product-row'+(incomplete?' is-incomplete':''));const check=el('input');check.type='checkbox';check.checked=selected.has(p.id);check.setAttribute('aria-label','Selecionar '+p.name);check.onchange=()=>{if(check.checked)selected.add(p.id);else selected.delete(p.id);bulkState()};
    const img=el('img','product-thumbnail');img.alt='';if(validImage(p.image))img.src=p.image;
-   const label=el('div','product-label');label.append(el('strong','',p.name||'Novo produto'),el('small','',p.category||'Sem categoria'));
+   const allPics=[p.image,...(Array.isArray(p.images)?p.images:[])].filter((v,i,a)=>validImage(v)&&a.indexOf(v)===i);
+   const label=el('div','product-label');label.append(el('strong','',p.name||'Novo produto'),el('small','',(p.category||'Sem categoria')+(allPics.length>1?` · ${allPics.length} fotos`:'')));
+   if(allPics.length>1){const mini=el('div','');mini.style.cssText='display:flex;gap:4px;margin-top:4px;flex-wrap:wrap';for(const src of allPics){const im=el('img','');im.src=src;im.alt='';im.style.cssText='width:24px;height:24px;object-fit:cover;border-radius:4px;border:1px solid var(--line,#dce3ed)';mini.append(im)}label.append(mini)}
    const badge=el('span',p.visible?'product-state visible':'product-state',p.visible?'Visível':'Oculto');
    row.append(check,img,label);if(incomplete)row.append(el('span','product-state incomplete','Incompleto'));row.append(badge,action('Editar',()=>open(p.id)));target.append(row);
   }if(!rows.length)target.append(el('p','hint','Nenhum produto encontrado.'));bulkState();
@@ -214,18 +216,46 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
    for(let i=0;i<imgs.length;i++){
      const chip=el('div','');chip.style.cssText='display:flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line,#dce3ed);border-radius:8px';
      const im=el('img','');im.src=imgs[i];im.alt='';im.style.cssText='width:36px;height:36px;object-fit:cover;border-radius:4px';
-     const rm=action('Remover',()=>{p.images.splice(i,1);drawExtras();mark();});
+     const rm=action('Remover',()=>{p.images.splice(i,1);drawExtras();mark();if(typeof refreshProductPreview==='function')refreshProductPreview();if(typeof refreshProductPreview==='function')refreshProductPreview();});
      chip.append(im,rm);thumbRow.append(chip);
    }
  };
  drawExtras();
- const addLib=action('Adicionar foto da biblioteca',()=>{if(!Array.isArray(p.images))p.images=[];if(p.images.length>=6){$('message').textContent='Limite de 6 fotos adicionais por produto.';return}window.StudioMedia.open(url=>{if(!p.images.includes(url)){p.images.push(url);drawExtras();mark()}})});
+ const addLib=action('Adicionar foto da biblioteca',()=>{if(!Array.isArray(p.images))p.images=[];if(p.images.length>=6){$('message').textContent='Limite de 6 fotos adicionais por produto.';return}window.StudioMedia.open(url=>{if(!p.images.includes(url)){p.images.push(url);drawExtras();mark();if(typeof refreshProductPreview==='function')refreshProductPreview()}})});
  extraWrap.append(thumbRow,addLib);grid.append(extraWrap);
  field(grid,p,'link','Link de afiliado','url');
-  const show=el('label','studio-switch','Exibir na vitrine ');const cb=el('input');cb.type='checkbox';cb.checked=p.visible;cb.onchange=()=>{p.visible=cb.checked;mark();list()};show.append(cb);grid.append(show);box.append(grid);
+  const show=el('label','studio-switch','Exibir na vitrine ');const cb=el('input');cb.type='checkbox';cb.checked=p.visible;cb.onchange=()=>{p.visible=cb.checked;mark();list()};show.append(cb);grid.append(show);
+  const pvBox=el('div','field full');pvBox.style.cssText='padding:14px;border:1px solid var(--line,#dce3ed);border-radius:12px;background:var(--hover,#f8fafc)';
+  pvBox.append(el('span','label','Pré-visualização do produto com cada foto'));
+  const pvCard=el('div','');pvCard.style.cssText='display:grid;grid-template-columns:160px minmax(0,1fr);gap:14px;align-items:start;margin-top:8px';
+  const pvMain=el('img','');pvMain.alt=p.name||'Prévia';pvMain.style.cssText='width:160px;height:160px;object-fit:cover;border-radius:10px;border:1px solid var(--line,#dce3ed);background:#fff';
+  const pvRight=el('div','');
+  const pvTitle=el('strong','',p.name||'Novo produto');pvTitle.style.display='block';
+  const pvCat=el('small','',p.category||'Sem categoria');pvCat.style.cssText='color:var(--muted,#64748b);display:block;margin-bottom:6px';
+  const pvDesc=el('p','',p.description||'');pvDesc.style.cssText='font-size:13px;margin:0 0 10px';
+  const pvThumbs=el('div','');pvThumbs.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
+  const refreshProductPreview=()=>{
+    const all=[p.image,...(Array.isArray(p.images)?p.images:[])].filter((v,i,a)=>validImage(v)&&a.indexOf(v)===i);
+    pvTitle.textContent=p.name||'Novo produto';
+    pvCat.textContent=p.category||'Sem categoria';
+    pvDesc.textContent=p.description||'';
+    pvMain.hidden=!all.length;
+    if(all.length&&!all.includes(pvMain.getAttribute('src')))pvMain.src=all[0];
+    pvThumbs.replaceChildren();
+    all.forEach((src,idx)=>{
+      const b=document.createElement('button');b.type='button';b.style.cssText='padding:0;border:2px solid '+(idx===0?'var(--accent,#385bc9)':'transparent')+';border-radius:6px;overflow:hidden;cursor:pointer;background:#fff;width:44px;height:44px';
+      const im=el('img','');im.src=src;im.alt='Foto '+(idx+1);im.style.cssText='width:100%;height:100%;object-fit:cover;display:block';
+      b.onclick=()=>{pvMain.src=src;Array.from(pvThumbs.children).forEach(c=>c.style.borderColor='transparent');b.style.borderColor='var(--accent,#385bc9)'};
+      b.append(im);pvThumbs.append(b);
+    });
+  };
+  refreshProductPreview();
+  grid.addEventListener('input',refreshProductPreview);
+  pvRight.append(pvTitle,pvCat,pvDesc,pvThumbs);pvCard.append(pvMain,pvRight);pvBox.append(pvCard);
+  box.append(grid,pvBox);
   const actions=el('div','actions');const index=site.products.indexOf(p);
   for(const [text,off] of [['Subir',-1],['Descer',1]]){const b=action(text,()=>{site.products.splice(index,1);site.products.splice(index+off,0,p);mark();list();open(id)});b.disabled=index+off<0||index+off>=site.products.length;actions.append(b)}
-  actions.append(action('Duplicar',()=>{if(site.products.length>=100){$('message').textContent='Limite atual: 100 produtos.';return}const copy={...p,id:newId(),name:p.name.slice(0,130)+' (cópia)',visible:false};site.products.splice(index+1,0,copy);mark();list();open(copy.id)}),action('Remover',()=>ask('Remover produto?','A remoção só será aplicada quando publicar.',()=>{site.products=site.products.filter(v=>v.id!==id);selected.delete(id);box.hidden=true;editing=null;mark();list()})));box.append(actions);box.scrollIntoView({block:'nearest'});
+  actions.append(action('Duplicar',()=>{if(site.products.length>=100){$('message').textContent='Limite atual: 100 produtos.';return}const copy={...p,...(Array.isArray(p.images)?{images:[...p.images]}:{}),id:newId(),name:p.name.slice(0,130)+' (cópia)',visible:false};site.products.splice(index+1,0,copy);mark();list();open(copy.id)}),action('Remover',()=>ask('Remover produto?','A remoção só será aplicada quando publicar.',()=>{site.products=site.products.filter(v=>v.id!==id);selected.delete(id);box.hidden=true;editing=null;mark();list()})));box.append(actions);box.scrollIntoView({block:'nearest'});
  }
  const newId=()=> 'p-'+crypto.randomUUID().replaceAll('-','').slice(0,20);
  function draw(){const content=$('content-fields');content.replaceChildren();for(const [name,items] of groups){const group=el('section','studio-group');group.append(el('h3','',name));for(const [k,label,type] of items)field(group,site.fields,k,label,type,k==='heroButton'?60:1000);content.append(group)}
