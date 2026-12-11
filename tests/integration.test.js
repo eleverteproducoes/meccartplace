@@ -27,7 +27,7 @@ function db(){
   async all(){return {results:sqlite.prepare(this.sql).all(...this.args)}}
   async run(){return {meta:{changes:Number(sqlite.prepare(this.sql).run(...this.args).changes)}}}
  }
- return {prepare:s=>new Statement(s),async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts)out.push(/^\s*SELECT\b/i.test(s.sql)?await s.all():await s.run());sqlite.exec('COMMIT');return out}catch(e){sqlite.exec('ROLLBACK');throw e}},close:()=>sqlite.close()};
+ return {prepare:s=>new Statement(s),async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts){const statement=sqlite.prepare(s.sql);out.push(/^\s*SELECT\b/i.test(s.sql)?{results:statement.all(...s.args)}:{meta:{changes:Number(statement.run(...s.args).changes)}});}sqlite.exec('COMMIT');return out}catch(e){sqlite.exec('ROLLBACK');throw e}},close:()=>sqlite.close()};
 }
 test('default catalog, brand and real template reorder',()=>{
  const site={revision:0,...initialSite};
