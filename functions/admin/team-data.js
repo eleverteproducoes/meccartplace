@@ -3,7 +3,7 @@ import { readSite } from '../../lib/site.js';
 import { ensureMarketing } from '../../lib/marketing.js';
 
 async function loadInsights(db) {
-  const insights = { categories: [], campaigns: [], versions: 0, views: 0, clicks: 0 };
+  const insights = { categories: [], visibility: [], campaigns: [], versions: 0, views: 0, clicks: 0 };
   try {
     const site = await readSite(db);
     const counts = new Map();
@@ -12,6 +12,9 @@ async function loadInsights(db) {
       counts.set(p.category, (counts.get(p.category) || 0) + 1);
     }
     insights.categories = [...counts.entries()].map(([label, value]) => ({ label, value }));
+    const vis = site.products.filter((p) => p.visible).length;
+    const hid = site.products.length - vis;
+    insights.visibility = [{ label: 'Visíveis na loja', value: vis }, { label: 'Ocultos', value: hid }].filter((x) => x.value > 0);
     insights.versions = site.revision || 0;
   } catch {}
   try {

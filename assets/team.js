@@ -33,6 +33,10 @@
       color: '#0ea5e9',
       svg: '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="24" r="11" fill="currentColor" opacity=".2"/><circle cx="32" cy="24" r="9.5" stroke="currentColor" stroke-width="2.4"/><path d="M16 52c1.5-8.5 7.5-13 16-13s14.5 4.5 16 13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="48" cy="44" r="7" fill="var(--surface)" stroke="currentColor" stroke-width="2.2"/><circle cx="48" cy="44" r="2.5" fill="currentColor"/></svg>',
     },
+    siteeditor: {
+      nick: 'Sofia',
+      color: '#14b8a6',
+    },
     priceintel: {
       nick: 'Lucas',
       color: '#8b5cf6',
@@ -66,7 +70,7 @@
   ];
 
   const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Aguardando chave', error: 'Erro' };
-  const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence' };
+  const names = { researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site' };
   let busy = false;
   let workingId = null;
   let activeFilter = 'all';
@@ -96,6 +100,9 @@
     const ins = data.insights || {};
     if ((agentId === 'researcher' || agentId === 'producthunter') && ins.categories?.length) {
       return { title: 'Produtos visíveis por categoria', unit: 'itens', slices: ins.categories };
+    }
+    if (agentId === 'siteeditor' && ins.visibility?.length) {
+      return { title: `Produtos na vitrine (${ins.versions || 0} versões)`, unit: 'itens', slices: ins.visibility };
     }
     if (agentId === 'copywriter' && ins.campaigns?.length) {
       return { title: 'Campanhas de marketing por status', unit: 'camp.', slices: ins.campaigns };
@@ -267,7 +274,7 @@
   function renderFilters(logs) {
     const bar = $('team-filters');
     bar.replaceChildren();
-    const choices = [['all', 'Todos'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela'], ['producthunter', 'Caio'], ['priceintel', 'Lucas']];
+    const choices = [['all', 'Todos'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela'], ['producthunter', 'Caio'], ['priceintel', 'Lucas'], ['siteeditor', 'Sofia']];
     for (const [id, label] of choices) {
       const b = el('button', 'team-filter', label);
       b.type = 'button';
