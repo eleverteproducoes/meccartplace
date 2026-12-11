@@ -29,9 +29,29 @@ try{
  await page.locator('#catalog-search').waitFor({state:'visible'});
  assert.ok(await page.locator('[data-product]').count()>0,'Visible catalog is required before launch');
  const card=page.locator('[data-product]').first(),title=await card.locator('h3').innerText();
- const links=await page.locator('[data-product] .product-button').evaluateAll(links=>links.map(a=>({href:a.href,rel:a.rel})));
+ const links=await page.locator('[data-product] .product-button').evaluateAll(links=>links.map(a=>({
+  href:a.href,rel:a.rel,name:a.getAttribute('aria-label'),product:a.closest('[data-product]').querySelector('h3').textContent,
+ })));
  assert.ok(links.length>0);
- for(const l of links){assert.match(l.href,/^https:\/\/(?:meli\.la\/[A-Za-z0-9]+|(?:www\.|produto\.)?mercadolivre\.com\.br\/[^\s]+)$/);assert.match(l.rel,/\bsponsored\b/);}
+ for(const l of links){
+  assert.match(l.href,/^https:\/\/(?:meli\.la\/[A-Za-z0-9]+|(?:www\.|produto\.)?mercadolivre\.com\.br\/[^\s]+)$/);
+  assert.match(l.rel,/\bsponsored\b/);
+  assert.match(l.rel,/\bnoopener\b/);
+  assert.ok(l.name?.includes(l.product),'An offer must identify its product');
+ }
+ assert.equal(await page.locator('h1').count(),1);
+ assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),'https://meccartplace.pages.dev/');
+ assert.match(await page.locator('meta[property="og:image"]').getAttribute('content'),/^https:\/\//);
+ const banner=page.locator('.hero-photo img');
+ assert.equal(await banner.getAttribute('fetchpriority'),'high');
+ if((await banner.getAttribute('src')).startsWith('https://images.unsplash.com/'))
+  assert.match(await banner.getAttribute('srcset'),/480w.*800w.*1100w/);
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'Horizontal overflow at '+width+'px');
+ }
+ await page.setViewportSize({width:390,height:844});
+ console.log('OK launch QA: canonical, sharing image, responsive banner, offer names and no horizontal overflow at 320, 390 and 1280 px');
  await page.locator('#catalog-search').fill('zzzz-sem-produto-qa-987654321');
  await page.locator('#catalog-empty').waitFor({state:'visible'});
  await page.locator('#catalog-search').fill(title);

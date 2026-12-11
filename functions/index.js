@@ -15,6 +15,20 @@ export async function onRequestGet({ env, request }) {
   const response = new Response(reorderMain(await page.text(), site.fields.sectionOrder), { headers });
 
   const fields = site.fields;
+  const banner = new URL(fields.banner, request.url);
+  const responsiveHero = {
+    element(element) {
+      element.setAttribute('src', fields.banner);
+      if (banner.origin !== 'https://images.unsplash.com') return;
+      const candidates = [480, 800, 1100].map(width => {
+        const candidate = new URL(banner);
+        candidate.searchParams.set('w', String(width));
+        return candidate.href + ' ' + width + 'w';
+      });
+      element.setAttribute('srcset', candidates.join(', '));
+      element.setAttribute('sizes', '(max-width: 760px) 85vw, (max-width: 1320px) 43vw, 560px');
+    },
+  };
   const products = site.products.filter(product => product.visible);
   const categories = new Map();
   for (const product of products) {
@@ -25,7 +39,7 @@ export async function onRequestGet({ env, request }) {
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
-    <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored">VER OFERTA ↗</a></div>
+    <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: ${escape(item.name)} (abre em nova aba)">VER OFERTA ↗</a></div>
   </article>`).join('');
   const options = [...categories.keys()].map(name => `<option value="${escape(name)}">${escape(name)}</option>`).join('');
   const links = [...categories].map(([name, item]) => `<a class="category" href="#${item.id}" data-filter="${escape(name)}">
@@ -40,6 +54,7 @@ export async function onRequestGet({ env, request }) {
     .on('meta[name="description"]', attribute('content', fields.seoDescription))
     .on('meta[property="og:title"]', attribute('content', fields.seoTitle))
     .on('meta[property="og:description"]', attribute('content', fields.seoDescription))
+    .on('meta[property="og:image"]', attribute('content', new URL(fields.banner, 'https://meccartplace.pages.dev/').href))
     .on('.hero-actions .primary-btn', text(fields.heroButton + ' ↗'))
     .on('#destaques', visibility('featured'))
     .on('#como-funciona', visibility('how'))
@@ -49,7 +64,7 @@ export async function onRequestGet({ env, request }) {
     .on('a[href="#sobre"]', visibility('about'))
     .on('.hero h1', html(escape(fields.headline) + ' <span>' + escape(fields.accent) + '</span>'))
     .on('.hero-copy', text(fields.intro))
-    .on('.hero-photo img', attribute('src', fields.banner))
+    .on('.hero-photo img', responsiveHero)
     .on('#categorias h2', text(fields.catalogTitle))
     .on('.featured-text h2', text(fields.featuredTitle))
     .on('.featured-text p', text(fields.featuredText))
