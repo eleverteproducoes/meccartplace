@@ -1,15 +1,23 @@
-export async function onRequest({ next, request }) {
-  const response = await next();
-  const headers = new Headers(response.headers);
-  headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('X-Frame-Options', 'DENY');
-  headers.set('Referrer-Policy', 'no-referrer');
-  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  headers.set('Strict-Transport-Security', 'max-age=31536000');
-  if (new URL(request.url).pathname !== '/') headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-  if (/^\/admin(?:\/|$)/.test(new URL(request.url).pathname)) {
-    const policy = headers.get('Content-Security-Policy');
-    if (policy) headers.set('Content-Security-Policy', policy.replace("style-src 'self'", "style-src 'self' https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"));
-  }
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+import { institutional } from '../lib/brand-render.js';
+export function publicPath(path){
+ return path==='/'||path==='/admin'||path.startsWith('/admin/')||path==='/api/offers'||path==='/api/traffic'||/^\/media\/[a-f0-9]{64}\.webp$/.test(path)||['/privacidade','/termos','/privacidade.html','/termos.html','/index.html','/index'].includes(path);
+}
+export async function onRequest(context){
+ const {request,next}=context,url=new URL(request.url),path=url.pathname;
+ let response;
+ if(!publicPath(path))response=new Response('Página não encontrada.',{status:404,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+ else if(['/index.html','/index','/privacidade.html','/termos.html'].includes(path)){
+  url.pathname=path.startsWith('/index')?'/':path.replace(/\.html$/,'');response=new Response(null,{status:308,headers:{Location:url.href}});
+ }else try{
+  response=['/privacidade','/termos'].includes(path)?await institutional(context):await next();
+ }catch{
+  response=new Response('Serviço temporariamente indisponível.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+ }
+ const headers=new Headers(response.headers);
+ headers.set('X-Content-Type-Options','nosniff');headers.set('X-Frame-Options','DENY');headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');headers.set('Strict-Transport-Security','max-age=31536000');
+ if(!headers.has('Referrer-Policy'))headers.set('Referrer-Policy','no-referrer');
+ if(!headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+ if(url.hostname.endsWith('.meccartplace.pages.dev'))headers.set('X-Robots-Tag','noindex, nofollow');
+ if(path==='/admin'||path.startsWith('/admin/')){headers.set('Cache-Control','no-store');headers.set('X-Robots-Tag','noindex, nofollow')}
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }

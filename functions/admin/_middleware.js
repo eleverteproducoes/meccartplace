@@ -24,6 +24,11 @@ export async function onRequest({ request, env, next }) {
     return new Response('Acesso restrito.', { status: 401, headers });
   }
   const response = await next();
+  headers.set('X-Content-Type-Options','nosniff');
+  headers.set('X-Frame-Options','DENY');
+  headers.set('Referrer-Policy','no-referrer');
+  headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+  if(response.headers.get('Content-Type')?.includes('text/html')) headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   for (const [name, value] of headers) response.headers.set(name, value);
   return response;
 }

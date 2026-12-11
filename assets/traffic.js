@@ -1,5 +1,7 @@
+const campaignParam=new URLSearchParams(location.search).get('mc_campaign');
+const trackedCampaign=/^c-[a-f0-9]{24}$/.test(campaignParam||'')?campaignParam:null;
 function recordTraffic(event) {
-  navigator.sendBeacon('/api/traffic', event);
+  navigator.sendBeacon('/api/traffic', trackedCampaign?event+'|'+trackedCampaign:event);
 }
 
 recordTraffic('view');

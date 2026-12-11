@@ -1,3 +1,4 @@
+import { recordCampaign } from '../../lib/marketing.js';
 import { readSite } from '../../lib/site.js';
 export async function onRequestPost({ request, env }) {
   if (!env.TRAFFIC_DB) return new Response(null, { status: 204 });
@@ -5,10 +6,12 @@ export async function onRequestPost({ request, env }) {
   const length = Number(request.headers.get('Content-Length'));
   if (request.headers.get('Origin') !== url.origin
     || request.headers.get('Sec-Fetch-Site') !== 'same-origin'
-    || !Number.isInteger(length) || length < 1 || length > 32) {
+    || !Number.isInteger(length) || length < 1 || length > 80) {
     return new Response(null, { status: 400 });
   }
-  const event = await request.text();
+  const raw = await request.text();
+  const [event,campaign,...extra]=raw.split('|');
+  if(extra.length||!event||(campaign&&!/^c-[a-f0-9]{24}$/.test(campaign)))return new Response(null,{status:400});
   if (event !== 'view') {
     const site = await readSite(env.TRAFFIC_DB);
     if (!site.products.some(item => item.id === event && item.visible)) return new Response(null, { status: 400 });
@@ -23,5 +26,6 @@ export async function onRequestPost({ request, env }) {
   } catch {
     return new Response(null, { status: 503 });
   }
+  if(campaign){try{await recordCampaign(env.TRAFFIC_DB,campaign,event)}catch{ /* Preserve baseline traffic when campaign storage is unavailable. */ }}
   return new Response(null, { status: 204 });
 }

@@ -1,37 +1,37 @@
+import { sidebar } from '../../lib/admin-shell.js';
 export function onRequestGet() {
-  return new Response(`<!doctype html>
-<html lang="pt-BR" data-bs-theme="dark">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Editar vitrine | MECCARTPLACE</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
-<link rel="stylesheet" href="/assets/admin.css">
-<script src="/assets/editor.js" defer></script>
-</head>
-<body class="layout-fluid">
-<aside class="sidebar navbar navbar-dark">
-  <a class="brand navbar-brand" href="/admin"><img src="/assets/logo.svg" alt="MECCARTPLACE"></a>
-  <nav aria-label="Administração"><small>ANÁLISES</small><a href="/admin">Visão geral</a><a href="/admin#trafego">Tráfego</a><a href="/admin#produtos">Desempenho</a><small>GESTÃO DA LOJA</small><a href="/admin/editor#catalogo">Produtos e afiliados</a><a href="/admin/editor#conteudo">Editar vitrine</a><a href="/admin/ofertas">Monitor de ofertas</a><a href="/admin/automacoes">Automações</a></nav>
-  <a class="store" href="/" target="_blank" rel="noopener">Abrir a vitrine ↗</a>
-</aside>
-<main>
-  <h1>Editar vitrine</h1>
-  <form id="editor">
-    <div class="publish">
-      <p id="message" role="status">Carregando conteúdo…</p>
-      <button class="btn btn-outline-secondary" id="restore" type="button" hidden>Carregar versão anterior</button>
-      <button class="btn btn-primary primary" id="publish" disabled>Publicar alterações</button>
-    </div>
-    <div id="workspace" hidden>
-      <section class="card panel" id="catalogo">
-        <div class="panel-header"><h2>Catálogo</h2><button class="btn btn-outline-secondary" type="button" id="add">+ Novo produto</button></div>
-        <p class="hint">A ordem da lista define a posição na vitrine. Produtos ocultos continuam disponíveis para edição.</p>
-        <div class="catalog-tools"><input id="product-search" class="form-control" type="search" placeholder="Buscar produto ou categoria" aria-label="Buscar produto ou categoria"><select id="product-filter" class="form-select" aria-label="Visibilidade"><option value="all">Todos</option><option value="visible">Visíveis</option><option value="hidden">Ocultos</option></select><p id="catalog-count" role="status"></p></div><div id="items"></div>
-      </section>
-      <section class="card panel" id="conteudo"><h2>Página inicial</h2><div class="fields" id="fields"></div></section>
-    </div>
-  </form>
-</main>
-</body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+ return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Studio | MECCARTPLACE</title><link rel="icon" href="/assets/favicon.svg">
+ <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
+ <link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/studio.css">
+ <script src="/assets/admin-theme.js"></script><script src="/assets/studio-media.js" defer></script><script src="/assets/editor.js" type="module"></script>
+ </head><body>${sidebar('/admin/editor#catalogo')}<main>
+ <header class="page-header"><div><h1>Studio</h1><p>Gerencie a vitrine sem editar código.</p></div><a class="btn btn-outline-secondary" href="/" target="_blank" rel="noopener">Ver site publicado ↗</a></header>
+ <form id="editor" novalidate>
+ <div class="publish"><p id="message" role="status">Carregando…</p><button class="btn btn-outline-secondary" id="discard" type="button" disabled>Descartar rascunho</button><button class="btn btn-primary primary" id="publish" disabled>Publicar alterações</button></div>
+ <div id="workspace" hidden>
+ <nav class="studio-tabs" aria-label="Áreas do Studio"><a href="#catalogo">Produtos</a><a href="#importar">Importar</a><a href="#conteudo">Página inicial</a><a href="#aparencia">Aparência</a><a href="#marca">Identidade visual</a><a href="#seo">SEO e contato</a><a href="#midias">Mídias</a><a href="#versoes">Versões</a></nav>
+ <section class="card panel studio-page" id="catalogo"><div class="panel-header"><div><h2>Produtos</h2><p>Organize a seleção que aparece na vitrine.</p></div><div class="actions"><a class="btn btn-outline-secondary" href="#importar">Importar produtos</a><button class="btn btn-primary" type="button" id="add">+ Novo produto</button></div></div>
+ <div class="catalog-tools"><input id="product-search" class="form-control" type="search" placeholder="Buscar produto ou categoria" aria-label="Buscar produto ou categoria"><select id="product-filter" class="form-select" aria-label="Visibilidade"><option value="all">Todos os status</option><option value="visible">Visíveis</option><option value="hidden">Ocultos</option></select><p id="catalog-count" role="status"></p></div>
+ <div class="studio-bulk"><button type="button" id="select-visible" class="btn btn-outline-secondary">Selecionar resultados</button><button type="button" id="bulk-show" class="btn btn-outline-secondary" disabled>Exibir selecionados</button><button type="button" id="bulk-hide" class="btn btn-outline-secondary" disabled>Ocultar selecionados</button></div>
+ <div class="studio-products" id="items"></div><div class="studio-product-form" id="product-detail" hidden></div></section>
+ <section class="card panel studio-page" id="importar" hidden>
+ <div class="panel-header"><div><h2>Importar produtos</h2><p>Cadastre vários produtos de uma vez. Nenhuma informação é publicada automaticamente.</p></div><button type="button" id="import-template" class="btn btn-outline-secondary">Baixar modelo CSV</button></div>
+ <div class="import-steps"><span>1. Selecionar arquivo</span><span>2. Revisar dados</span><span>3. Adicionar ao rascunho</span></div>
+ <label class="media-drop" for="import-file">Selecionar arquivo CSV<input id="import-file" type="file" accept=".csv,text/csv,text/plain"></label>
+ <p class="hint">CSV UTF-8, separado por ponto e vírgula ou vírgula. Campos: nome, categoria, descrição, imagem, link e visível. Categorias podem ser sugeridas; os demais dados devem vir de uma fonte confiável.</p>
+ <p id="import-status" role="status">Nenhum arquivo selecionado.</p>
+ <div id="import-review" hidden><div id="import-counts" class="import-counts"></div><div class="actions"><button type="button" id="import-select" class="btn btn-outline-secondary">Selecionar válidos</button><button type="button" id="import-clear" class="btn btn-outline-secondary">Limpar seleção</button><label class="studio-switch"><input type="checkbox" id="import-visible"> Respeitar visibilidade do arquivo</label></div>
+ <div id="import-rows"></div><button type="button" id="import-apply" class="btn btn-primary" disabled>Adicionar ao rascunho</button><p class="hint">A seleção entra no catálogo atual; use Publicar alterações apenas depois de revisar.</p></div>
+ </section>
+ <section class="card panel studio-page" id="conteudo" hidden><h2>Página inicial</h2><p class="hint">Edite o conteúdo por seção. A prévia ao lado acompanha o rascunho.</p><div class="studio-split"><div id="content-fields"></div><div id="content-preview" class="studio-preview" aria-label="Prévia ilustrativa"></div></div></section>
+ <section class="card panel studio-page" id="aparencia" hidden><h2>Aparência e seções</h2><p class="hint">Escolha um estilo pronto e habilite as seções que deseja mostrar.</p><div class="studio-split"><div id="appearance-fields"></div><div id="appearance-preview" class="studio-preview"></div></div></section>
+ <section class="card panel studio-page" id="marca" hidden><div class="panel-header"><div><h2>Identidade visual</h2><p>Personalize a marca sem código. As alterações só entram no ar quando publicar.</p></div><button type="button" id="brand-reset" class="btn btn-outline-secondary">Restaurar padrão visual</button></div><div class="studio-split"><div id="brand-fields"></div><div><div class="brand-preview-toolbar"><strong>Prévia da identidade</strong><button type="button" id="brand-desktop" class="btn btn-outline-secondary" aria-pressed="true">Desktop</button><button type="button" id="brand-mobile" class="btn btn-outline-secondary" aria-pressed="false">Celular</button></div><div id="brand-preview" class="studio-preview brand-preview" aria-label="Prévia ilustrativa da marca"></div><p class="hint">Representação simplificada. Confira o site publicado após salvar.</p></div></div></section>
+ <section class="card panel studio-page" id="seo" hidden><h2>SEO e contato</h2><p class="hint">Controle o texto que identifica sua página nas buscas. Os buscadores podem exibir textos diferentes.</p><div class="fields" id="seo-fields"></div><div id="seo-preview" class="studio-search-preview"></div></section>
+ <section class="card panel studio-page" id="midias" hidden><div class="panel-header"><div><h2>Biblioteca de mídias</h2><p>Envie imagens públicas para reutilizar no site.</p></div><button type="button" id="media-open" class="btn btn-primary">Gerenciar imagens</button></div><p class="hint">As imagens são otimizadas automaticamente antes do envio. Não envie documentos ou fotos privadas.</p><div id="media-summary" role="status"></div><div id="media-library" class="media-grid"></div></section>
+ <section class="card panel studio-page" id="versoes" hidden><h2>Histórico de publicações</h2><p class="hint">Carregue uma versão anterior como rascunho e revise antes de publicar.</p><div class="actions"><select id="versions" class="form-select" aria-label="Versão anterior"></select><button id="restore" type="button" class="btn btn-outline-secondary">Carregar versão</button></div><p id="version-status" role="status"></p><div class="studio-group"><h3>Restaurar arquivo de backup</h3><p class="hint">Valide o arquivo JSON e carregue o conteúdo como rascunho. As imagens precisam existir neste ambiente.</p><label class="media-drop" for="backup-file">Selecionar backup JSON<input id="backup-file" type="file" accept=".json,application/json"></label><p id="backup-status" role="status"></p><button id="backup-restore" type="button" class="btn btn-outline-secondary" disabled>Carregar backup como rascunho</button></div></section>
+ </div></form><dialog id="studio-dialog"><h2 id="dialog-title"></h2><p id="dialog-text"></p><div class="actions"><button type="button" id="dialog-cancel" class="btn btn-outline-secondary">Cancelar</button><button type="button" id="dialog-confirm" class="btn btn-primary">Confirmar</button></div></dialog>
+ <dialog id="media-dialog"><div class="panel-header"><h2>Selecionar ou enviar imagem</h2><button type="button" id="media-close" class="btn btn-outline-secondary">Fechar</button></div><p class="hint">Imagens públicas · JPG, PNG ou WebP. O arquivo será reduzido automaticamente.</p><label class="media-drop" for="media-upload">Selecionar arquivo do computador<input id="media-upload" type="file" accept="image/jpeg,image/png,image/webp"></label><p id="media-status" role="status"></p><div id="media-picker" class="media-grid"></div></dialog>
+ </main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }

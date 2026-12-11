@@ -1,3 +1,5 @@
+import { applyBrand, brandNonce, brandHeaders } from '../lib/brand-render.js';
+import { reorderMain } from '../lib/page-layout.js';
 import { readSite } from '../lib/site.js';
 
 function escape(value) {
@@ -8,27 +10,36 @@ export async function onRequestGet({ env, request }) {
   const page = await env.ASSETS.fetch(new URL("/", request.url).href);
   if (!page.ok) return page;
   const site = await readSite(env.TRAFFIC_DB);
-  const headers = new Headers(page.headers);
-  headers.set('Cache-Control', 'no-store');
-  headers.delete('ETag');
-  headers.delete('Content-Length');
-  headers.delete('Last-Modified');
-  headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests");
-  const response = new Response(page.body, { headers });
-  if (!site.revision) return response;
+  const nonce=brandNonce();
+  const headers=brandHeaders(new Headers(page.headers),nonce);
+  const response = new Response(reorderMain(await page.text(), site.fields.sectionOrder), { headers });
 
   const fields = site.fields;
+  const banner = new URL(fields.banner, request.url);
+  const responsiveHero = {
+    element(element) {
+      element.setAttribute('src', fields.banner);
+      if (banner.origin !== 'https://images.unsplash.com') return;
+      const candidates = [480, 800, 1100].map(width => {
+        const candidate = new URL(banner);
+        candidate.searchParams.set('w', String(width));
+        return candidate.href + ' ' + width + 'w';
+      });
+      element.setAttribute('srcset', candidates.join(', '));
+      element.setAttribute('sizes', '(max-width: 760px) 85vw, (max-width: 1320px) 43vw, 560px');
+    },
+  };
   const products = site.products.filter(product => product.visible);
   const categories = new Map();
   for (const product of products) {
     if (!categories.has(product.category)) categories.set(product.category, product);
   }
   const cards = products.map(item => `<article class="product-card" id="${item.id}" data-product="${item.id}" data-category="${escape(item.category)}">
-    <div class="product-image"><img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${new URL(item.image).hostname === 'images.unsplash.com' ? '<span class="image-note">Imagem ilustrativa</span>' : ''}</div>
+    <div class="product-image"><img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}</div>
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
-    <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored">VER OFERTA ↗</a></div>
+    <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: ${escape(item.name)} (abre em nova aba)">VER OFERTA ↗</a></div>
   </article>`).join('');
   const options = [...categories.keys()].map(name => `<option value="${escape(name)}">${escape(name)}</option>`).join('');
   const links = [...categories].map(([name, item]) => `<a class="category" href="#${item.id}" data-filter="${escape(name)}">
@@ -36,10 +47,24 @@ export async function onRequestGet({ env, request }) {
   const html = content => ({ element(element) { element.setInnerContent(content, { html: true }); } });
   const text = content => ({ element(element) { element.setInnerContent(content); } });
   const attribute = (name, value) => ({ element(element) { element.setAttribute(name, value); } });
-  return new HTMLRewriter()
+  const sections = new Set(fields.sections.split(','));
+  const visibility = name => ({ element(element) { if (!sections.has(name)) element.remove(); } });
+  return applyBrand(new HTMLRewriter(),fields,nonce)
+    .on('title', text(fields.seoTitle))
+    .on('meta[name="description"]', attribute('content', fields.seoDescription))
+    .on('meta[property="og:title"]', attribute('content', fields.seoTitle))
+    .on('meta[property="og:description"]', attribute('content', fields.seoDescription))
+    .on('meta[property="og:image"]', attribute('content', new URL(fields.banner, 'https://meccartplace.pages.dev/').href))
+    .on('.hero-actions .primary-btn', text(fields.heroButton + ' ↗'))
+    .on('#destaques', visibility('featured'))
+    .on('#como-funciona', visibility('how'))
+    .on('#sobre', visibility('about'))
+    .on('a[href="#destaques"]', visibility('featured'))
+    .on('a[href="#como-funciona"]', visibility('how'))
+    .on('a[href="#sobre"]', visibility('about'))
     .on('.hero h1', html(escape(fields.headline) + ' <span>' + escape(fields.accent) + '</span>'))
     .on('.hero-copy', text(fields.intro))
-    .on('.hero-photo img', attribute('src', fields.banner))
+    .on('.hero-photo img', responsiveHero)
     .on('#categorias h2', text(fields.catalogTitle))
     .on('.featured-text h2', text(fields.featuredTitle))
     .on('.featured-text p', text(fields.featuredText))
@@ -49,6 +74,6 @@ export async function onRequestGet({ env, request }) {
     .on('a[href^="mailto:"]', attribute('href', 'mailto:' + fields.email))
     .on('#novidades', html(cards || '<p>Novos produtos em breve.</p>'))
     .on('#catalog-category', html('<option value="">Todas as categorias</option>' + options))
-    .on('nav.categories', html(links))
+    .on('nav.categories', { element(element) { if (!sections.has('categories')) element.remove(); else element.setInnerContent(links, { html: true }); } })
     .transform(response);
 }

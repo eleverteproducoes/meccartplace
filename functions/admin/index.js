@@ -1,6 +1,7 @@
+import { sidebar } from '../../lib/admin-shell.js';
 export function onRequestGet() {
   return new Response(`<!doctype html>
-<html lang="pt-BR" data-bs-theme="dark">
+<html lang="pt-BR" data-bs-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,13 +10,9 @@ export function onRequestGet() {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <script src="/assets/admin.js" defer></script>
-</head>
+<script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
-<aside class="sidebar navbar navbar-dark">
-  <a class="brand navbar-brand" href="/admin" aria-label="MECCARTPLACE, visão geral"><img src="/assets/logo.svg" alt="MECCARTPLACE"></a>
-  <nav aria-label="Administração"><small>ANÁLISES</small><a href="/admin">Visão geral</a><a href="/admin#trafego">Tráfego</a><a href="/admin#produtos">Desempenho</a><small>GESTÃO DA LOJA</small><a href="/admin/editor#catalogo">Produtos e afiliados</a><a href="/admin/editor#conteudo">Editar vitrine</a><a href="/admin/ofertas">Monitor de ofertas</a><a href="/admin/automacoes">Automações</a><small>SISTEMA</small><a href="/admin/infraestrutura">Infraestrutura</a></nav>
-  <a class="store" href="/">Abrir a vitrine <span aria-hidden="true">↗</span></a>
-</aside>
+${sidebar('/admin')}
 <main id="visao-geral">
   <header class="page-header">
     <div>
@@ -29,7 +26,7 @@ export function onRequestGet() {
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
-  <div class="quick-actions"><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Gerenciar catálogo</a><a class="btn btn-outline-secondary" href="/admin/ofertas">Ver ofertas verificadas</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div><div class="metrics">
+  <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Gerenciar catálogo</a><a class="btn btn-outline-secondary" href="/admin/ofertas">Ver ofertas verificadas</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div><div class="metrics">
     <section class="card"><h2>Visualizações</h2><strong id="views">—</strong><p id="view-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques em ofertas</h2><strong id="clicks">—</strong><p id="click-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques por 100 visualizações</h2><strong id="click-rate">—</strong><p>Pode incluir cliques repetidos</p></section>

@@ -182,3 +182,14 @@ header a:focus-visible,header button:focus-visible,footer a:focus-visible{outlin
 @media(max-width:650px){.header-main .logo img{width:min(220px,60vw)}.hero h1{font-size:clamp(34px,9vw,45px)}.catalog-controls{grid-template-columns:1fr;padding:14px}.catalog-controls label:first-child{grid-column:auto}.categories{grid-template-columns:repeat(2,minmax(0,1fr))}.category{height:130px}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.product-info{padding:12px}.product-info h3{font-size:15px}.product-info p{font-size:12px}.product-image img{padding:8px}.save-product{top:6px;right:6px}.image-note{font-size:9px}}
 @media(max-width:350px){.product-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Published Studio presets. No arbitrary CSS or scripts. */
+body[data-store-theme=minimal]{--black:#213047;--red:#b8cce8;--red-dark:#9cb5db;--gold:#b8cce8;--gold-ink:#344f79;--cream:#f5f7fa;--focus:#385bc9}
+body[data-store-theme=minimal] .hero h1 span,body[data-store-theme=minimal] .eyebrow{color:#b8cce8}
+body[data-store-theme=minimal] .primary-btn:hover,body[data-store-theme=minimal] .product-button:hover,body[data-store-theme=minimal] .header-cta:hover{background:#d5e1f3}
+body[data-store-theme=midnight]{--black:#111827;--red:#96bbaf;--red-dark:#76a79a;--gold:#96bbaf;--gold-ink:#256859;--cream:#edf4f1;--focus:#256859}
+body[data-store-theme=midnight] .hero h1 span,body[data-store-theme=midnight] .eyebrow{color:#96bbaf}
+body[data-store-theme=midnight] .primary-btn:hover,body[data-store-theme=midnight] .product-button:hover,body[data-store-theme=midnight] .header-cta:hover{background:#b3d6c9}
+body[data-store-layout=compact] .section,body[data-store-layout=compact] .featured-inner{padding-top:38px;padding-bottom:38px}
+body[data-store-layout=compact] .hero-inner{padding-top:40px;padding-bottom:45px}
+body[data-store-layout=compact] .product-grid{gap:12px}
