@@ -1,0 +1,12 @@
+name = "meccartplace-automation-preview"
+main = "index.js"
+compatibility_date = "2026-12-10"
+keep_vars = true
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[[d1_databases]]
+binding = "TRAFFIC_DB"
+database_name = "meccartplace-preview"
+database_id = "3a5da994-77d2-4e4c-a090-e8493abbbcc2"
