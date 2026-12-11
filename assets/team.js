@@ -46,12 +46,18 @@
     const box = el('div', cls);
     const p = personas[agentId] || personas.researcher;
     box.style.setProperty('--agent-color', p.color);
-    const parsed = new DOMParser().parseFromString(p.svg, 'image/svg+xml');
-    box.append(document.importNode(parsed.documentElement, true));
+    const img = el('img', 'agent-photo');
+    img.src = `/assets/team/${agentId}.webp`;
+    img.alt = p.nick;
+    img.loading = 'lazy';
+    box.append(img);
     return box;
   }
 
   const intervals = [
+    [5, 'A cada 5 min'],
+    [15, 'A cada 15 min'],
+    [30, 'A cada 30 min'],
     [60, 'A cada 1 hora'],
     [180, 'A cada 3 horas'],
     [360, 'A cada 6 horas'],

@@ -23,7 +23,7 @@ export function onRequestGet() {
     <span class="team-pill" id="team-provider-pill" data-state="idle"><span class="team-dot"></span><span id="team-provider-status">Verificando conexão…</span></span>
     <span class="team-pill" id="team-active-count">0/6 ativas</span>
   </div>
-  <p class="hint" style="margin:0">Execução automática a cada 15 min via Worker · clique em uma IA abaixo para inspecionar.</p>
+  <p class="hint" style="margin:0">Sincronização automática a cada 5 min via Worker · clique em uma IA abaixo para inspecionar.</p>
 </section>
 <p id="team-message" role="status"></p>
 <div id="team-cards" class="team-grid"></div>
