@@ -1,200 +1,81 @@
-const form = document.getElementById('editor');
-const message = document.getElementById('message');
-const publish = document.getElementById('publish');
-const restore = document.getElementById('restore');
-const items = document.getElementById('items');
-const fields = document.getElementById('fields');
-let site;
-let dirty = false;
-let busy = false;
-
-const labels = {
-  headline: 'Título principal', accent: 'Trecho dourado do título', intro: 'Texto de abertura',
-  banner: 'URL da imagem principal', catalogTitle: 'Título do catálogo',
-  featuredTitle: 'Título dos destaques', featuredText: 'Texto dos destaques',
-  featuredImage: 'URL da imagem de destaque', about: 'Sobre nós',
-  footer: 'Texto do rodapé', email: 'E-mail de contato',
-};
-
-function changed() {
-  dirty = true;
-  message.textContent = 'Alterações aguardando publicação.';
-  publish.disabled = busy;
-}
-
-function field(parent, model, key, label, type = 'text', limit = 1000) {
-  const wrapper = document.createElement('label');
-  wrapper.textContent = label;
-  const input = document.createElement(type === 'textarea' ? 'textarea' : 'input');
-  if (type !== 'textarea') input.type = type;
-  input.required = true;
-  input.maxLength = limit;
-  input.value = model[key];
-  input.addEventListener('input', () => {
-    model[key] = input.value.trim();
-    changed();
-  });
-  wrapper.append(input);
-  parent.append(wrapper);
-  return input;
-}
-
-function action(label, run) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'btn btn-outline-secondary';
-  button.textContent = label;
-  button.addEventListener('click', run);
-  return button;
-}
-
-function drawProducts(openId) {
-  items.replaceChildren();
-  site.products.forEach((item, index) => {
-    const details = document.createElement('details');
-    details.open = item.id === openId;
-    const summary = document.createElement('summary');
-    function updateTitle() {
-      summary.textContent = (item.name || 'Novo produto') + (item.visible ? '' : ' · Oculto');
-    }
-    updateTitle();
-    const grid = document.createElement('div');
-    grid.className = 'fields';
-    field(grid, item, 'name', 'Nome', 'text', 140).addEventListener('input', updateTitle);
-    field(grid, item, 'category', 'Categoria', 'text', 50);
-    field(grid, item, 'description', 'Descrição', 'textarea', 500);
-    field(grid, item, 'link', 'Link de afiliado do Mercado Livre', 'url');
-    const image = field(grid, item, 'image', 'URL da foto do Mercado Livre ou Unsplash', 'url');
-    const preview = document.createElement('img');
-    preview.alt = 'Prévia do produto';
-    preview.loading = 'lazy';
-    preview.referrerPolicy = 'no-referrer';
-    if (item.image) preview.src = item.image;
-    image.addEventListener('change', () => { preview.src = item.image; });
-    grid.append(preview);
-    const actions = document.createElement('div');
-    actions.className = 'actions';
-    function move(offset) {
-      site.products.splice(index, 1);
-      site.products.splice(index + offset, 0, item);
-      changed();
-      drawProducts(item.id);
-    }
-    const up = action('Subir', () => move(-1));
-    const down = action('Descer', () => move(1));
-    up.disabled = index === 0;
-    down.disabled = index === site.products.length - 1;
-    actions.append(up, down, action(item.visible ? 'Ocultar' : 'Exibir', () => {
-      item.visible = !item.visible;
-      changed();
-      drawProducts(item.id);
-    }), action('Remover', () => {
-      if (!confirm('Remover este produto na próxima publicação?')) return;
-      site.products.splice(index, 1);
-      changed();
-      drawProducts();
-    }));
-    details.append(summary, grid, actions);
-    details.dataset.productId = item.id;
-    items.append(details);
-  });
-  filterProducts();
-}
-
-function filterProducts() {
- const q = document.getElementById('product-search').value.toLocaleLowerCase('pt-BR').trim(); const filter = document.getElementById('product-filter').value; let count=0;
- for(const node of items.children){const p=site.products.find(p=>p.id===node.dataset.productId); node.hidden=!(p && (p.name+' '+p.category).toLocaleLowerCase('pt-BR').includes(q) && (filter==='all'||p.visible===(filter==='visible'))); if(!node.hidden)count++;}
- document.getElementById('catalog-count').textContent=count+' de '+site.products.length+' produtos';
-}
- document.getElementById('product-search').addEventListener('input',()=>{if(site)filterProducts()});
- document.getElementById('product-filter').addEventListener('change',()=>{if(site)filterProducts()});
-function drawEditor() {
-  fields.replaceChildren();
-  for (const [key, label] of Object.entries(labels)) {
-    let type = 'text';
-    if (['intro', 'featuredText', 'about', 'footer'].includes(key)) type = 'textarea';
-    if (['banner', 'featuredImage'].includes(key)) type = 'url';
-    if (key === 'email') type = 'email';
-    field(fields, site.fields, key, label, type);
+(() => {
+ const $=id=>document.getElementById(id), el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ const key='meccartplace:studio:draft:v2';
+ let site, published, dirty=false, busy=false, selected=new Set(), editing=null, decision;
+ const groups=[['Abertura',[['headline','Título principal'],['accent','Trecho em destaque'],['intro','Texto de abertura','textarea'],['banner','Imagem principal','url'],['heroButton','Texto do botão']]],['Catálogo',[['catalogTitle','Título da seleção']]],['Destaques',[['featuredTitle','Título'],['featuredText','Descrição','textarea'],['featuredImage','Imagem','url']]],['Sobre e rodapé',[['about','Sobre a marca','textarea'],['footer','Texto do rodapé','textarea']]]];
+ const sectionNames={categories:'Categorias',featured:'Destaques',how:'Como funciona',about:'Sobre a marca'};
+ const normalize=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+ const api=async(path,opts={})=>{const r=await fetch(path,{...opts,cache:'no-store'});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Não foi possível concluir. Tente novamente.');return data};
+ function action(label,fn,cls='btn btn-outline-secondary'){const b=el('button',cls,label);b.type='button';b.addEventListener('click',fn);return b}
+ function ask(title,text,fn){decision=fn;$('dialog-title').textContent=title;$('dialog-text').textContent=text;$('studio-dialog').showModal()}
+ $('dialog-cancel').onclick=()=>$('studio-dialog').close();
+ $('dialog-confirm').onclick=()=>{const fn=decision;$('studio-dialog').close();decision=null;fn?.()};
+ function mark(){dirty=JSON.stringify(site)!==JSON.stringify(published);let saved=true;try{if(dirty)localStorage.setItem(key,JSON.stringify(site));else localStorage.removeItem(key)}catch{saved=false}
+ $('message').textContent=dirty?(saved?'Rascunho salvo neste navegador · não publicado':'Rascunho nesta sessão · não publicado'):'Versão '+site.revision+' publicada';$('publish').disabled=busy||!dirty;$('discard').disabled=busy||!dirty;preview()}
+ function field(parent,model,k,label,type='text',max=1000,options=[]){
+   const wrap=el('label','studio-field',label), input=el(type==='textarea'?'textarea':type==='select'?'select':'input','form-control');
+   if(type==='select'){for(const [v,t] of options){const o=el('option','',t);o.value=v;input.append(o)}}
+   else if(type!=='textarea')input.type=type;
+   input.value=model[k]??'';input.required=true;input.maxLength=max;
+   input.addEventListener('input',()=>{model[k]=input.value;mark()});
+   if(type==='url'){const image=el('img','studio-thumb');image.alt='Prévia da imagem';const show=()=>{image.hidden=!validImage(input.value);if(!image.hidden)image.src=input.value;else image.removeAttribute('src')};input.addEventListener('change',show);show();wrap.append(input,image)}
+   else wrap.append(input);
+   parent.append(wrap);return input;
+ }
+ function validImage(v){return /^https:\/\/(images\.unsplash\.com|http2\.mlstatic\.com|http2\.mlstatic\.com\.br)\/[^\s]+$/.test(v)}
+ function preview(){
+  if(!site)return;
+  for(const id of ['content-preview','appearance-preview']){
+   const target=$(id), f=site.fields;target.replaceChildren();target.dataset.theme=f.theme;target.dataset.layout=f.layout;
+   const hero=el('div','preview-hero');hero.append(el('small','','MECCARTPLACE'),el('h3','',f.headline+' '+f.accent),el('p','',f.intro),el('span','preview-cta',f.heroButton));
+   if(validImage(f.banner)){const img=el('img');img.alt='';img.src=f.banner;hero.append(img)}
+   target.append(hero,el('h3','preview-heading',f.catalogTitle));
+   const list=el('div','preview-grid');for(const p of site.products.filter(p=>p.visible).slice(0,4)){const card=el('div','preview-product');if(validImage(p.image)){const img=el('img');img.src=p.image;img.alt='';card.append(img)}card.append(el('strong','',p.name));list.append(card)}target.append(list);
+   for(const s of f.sections.split(',')){if(s==='categories')target.append(el('p','preview-section','Categorias: '+[...new Set(site.products.filter(p=>p.visible).map(p=>p.category))].join(' · ')));if(s==='featured')target.append(el('p','preview-section',f.featuredTitle));if(s==='how')target.append(el('p','preview-section','Como funciona'));if(s==='about')target.append(el('p','preview-section',f.about))}
   }
-  drawProducts();
-  restore.hidden = site.revision === 0;
-  document.getElementById('workspace').hidden = false;
-}
-
-async function api(path, options = {}) {
-  const response = await fetch(path, { ...options, cache: 'no-store' });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Falha ao acessar a vitrine. Recarregue para conferir a versão publicada.');
-  return data;
-}
-
-function lock(value) {
-  busy = value;
-  document.getElementById('workspace').inert = value;
-  restore.disabled = value;
-  publish.disabled = value || !dirty;
-}
-
-document.getElementById('add').addEventListener('click', () => {
-  const id = 'p-' + crypto.randomUUID().replaceAll('-', '').slice(0, 20);
-  document.getElementById('product-search').value=''; document.getElementById('product-filter').value='all';
-  site.products.unshift({ id, name: '', category: '', description: '', image: '', link: '', visible: true });
-  drawProducts(id);
-  changed();
-  items.querySelector('input').focus();
-});
-
-restore.addEventListener('click', async () => {
-  if (dirty && !confirm('Substituir as alterações locais pela versão anterior?')) return;
-  lock(true);
-  try {
-    const previous = await api('/admin/site?revision=' + (site.revision - 1));
-    site = { ...previous, revision: site.revision };
-    drawEditor();
-    changed();
-    message.textContent = 'Versão anterior carregada. Revise antes de publicar.';
-  } catch (error) {
-    message.textContent = error.message;
-  } finally {
-    lock(false);
-  }
-});
-
-form.addEventListener('invalid', event => {
-  const details = event.target.closest('details');
-  if (details) details.open = true;
-}, true);
-
-form.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (!dirty || busy) return;
-  lock(true);
-  message.textContent = 'Publicando…';
-  try {
-    const saved = await api('/admin/site', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(site),
-    });
-    site.revision = saved.revision;
-    dirty = false;
-    restore.hidden = false;
-    message.textContent = 'Versão ' + saved.revision + ' publicada na vitrine.';
-  } catch (error) {
-    message.textContent = error.message;
-  } finally {
-    lock(false);
-  }
-});
-
-window.addEventListener('beforeunload', event => {
-  if (dirty) {
-    event.preventDefault();
-    event.returnValue = '';
-  }
-});
-
-api('/admin/site').then(data => {
-  site = data;
-  drawEditor();
-  message.textContent = 'Versão publicada · ' + site.revision;
-}).catch(error => { message.textContent = error.message; });
+  const seo=$('seo-preview');seo.replaceChildren(el('small','',location.origin),el('h3','',site.fields.seoTitle),el('p','',site.fields.seoDescription));
+ }
+ function matching(){const q=normalize($('product-search').value),filter=$('product-filter').value;return site.products.filter(p=>normalize(p.name+' '+p.category).includes(q)&&(filter==='all'||p.visible===(filter==='visible')))}
+ function list(){const target=$('items');target.replaceChildren();const rows=matching();$('catalog-count').textContent=rows.length+' de '+site.products.length+' produtos';
+  for(const p of rows){const row=el('div','studio-product-row');const check=el('input');check.type='checkbox';check.checked=selected.has(p.id);check.setAttribute('aria-label','Selecionar '+p.name);check.onchange=()=>{if(check.checked)selected.add(p.id);else selected.delete(p.id);bulkState()};
+   const img=el('img','product-thumbnail');img.alt='';if(validImage(p.image))img.src=p.image;
+   const label=el('div','product-label');label.append(el('strong','',p.name||'Novo produto'),el('small','',p.category||'Sem categoria'));
+   const badge=el('span',p.visible?'product-state visible':'product-state',p.visible?'Visível':'Oculto');
+   row.append(check,img,label,badge,action('Editar',()=>open(p.id)));target.append(row);
+  }if(!rows.length)target.append(el('p','hint','Nenhum produto encontrado.'));bulkState();
+ }
+ function bulkState(){for(const id of ['bulk-show','bulk-hide'])$(id).disabled=!selected.size;$('select-visible').textContent=selected.size?'Selecionados: '+selected.size+' · limpar':'Selecionar resultados'}
+ function open(id){editing=id;const p=site.products.find(v=>v.id===id),box=$('product-detail');box.hidden=false;box.replaceChildren();const head=el('div','panel-header');head.append(el('h2','',p.name||'Novo produto'),action('Fechar edição',()=>{editing=null;box.hidden=true;list()}));box.append(head);
+  const grid=el('div','fields');field(grid,p,'name','Nome do produto','text',140);
+  const cats=[...new Set(site.products.map(v=>v.category).filter(Boolean).concat(['Perfumes','Eletrônicos','Acessórios para celular','Informática']))];const cat=field(grid,p,'category','Categoria','text',50);const dl=el('datalist');dl.id='category-options';for(const v of cats){const o=el('option');o.value=v;dl.append(o)}cat.setAttribute('list',dl.id);grid.append(dl);
+  field(grid,p,'description','Descrição','textarea',500);field(grid,p,'image','Endereço da imagem','url');field(grid,p,'link','Link de afiliado','url');
+  const show=el('label','studio-switch','Exibir na vitrine ');const cb=el('input');cb.type='checkbox';cb.checked=p.visible;cb.onchange=()=>{p.visible=cb.checked;mark();list()};show.append(cb);grid.append(show);box.append(grid);
+  const actions=el('div','actions');const index=site.products.indexOf(p);
+  for(const [text,off] of [['Subir',-1],['Descer',1]]){const b=action(text,()=>{site.products.splice(index,1);site.products.splice(index+off,0,p);mark();list();open(id)});b.disabled=index+off<0||index+off>=site.products.length;actions.append(b)}
+  actions.append(action('Duplicar',()=>{if(site.products.length>=100){$('message').textContent='Limite atual: 100 produtos.';return}const copy={...p,id:newId(),name:p.name.slice(0,130)+' (cópia)',visible:false};site.products.splice(index+1,0,copy);mark();list();open(copy.id)}),action('Remover',()=>ask('Remover produto?','A remoção só será aplicada quando publicar.',()=>{site.products=site.products.filter(v=>v.id!==id);selected.delete(id);box.hidden=true;editing=null;mark();list()})));box.append(actions);box.scrollIntoView({block:'nearest'});
+ }
+ const newId=()=> 'p-'+crypto.randomUUID().replaceAll('-','').slice(0,20);
+ function draw(){const content=$('content-fields');content.replaceChildren();for(const [name,items] of groups){const group=el('section','studio-group');group.append(el('h3','',name));for(const [k,label,type] of items)field(group,site.fields,k,label,type,k==='heroButton'?60:1000);content.append(group)}
+  const appearance=$('appearance-fields');appearance.replaceChildren();const styles=el('div','studio-group');styles.append(el('h3','','Estilo da vitrine'));
+  field(styles,site.fields,'theme','Paleta','select',100,[['signature','Signature · dourado'],['minimal','Minimal · azul'],['midnight','Midnight · verde']]);field(styles,site.fields,'layout','Espaçamento','select',100,[['comfortable','Confortável'],['compact','Compacto']]);appearance.append(styles);
+  const sections=el('div','studio-group');sections.append(el('h3','','Seções visíveis'));for(const [k,name] of Object.entries(sectionNames)){const label=el('label','studio-switch',name);const cb=el('input');cb.type='checkbox';cb.checked=site.fields.sections.split(',').includes(k);cb.onchange=()=>{const values=new Set(site.fields.sections.split(',').filter(Boolean));if(cb.checked)values.add(k);else values.delete(k);site.fields.sections=Object.keys(sectionNames).filter(v=>values.has(v)).join(',');mark()};label.append(cb);sections.append(label)}appearance.append(sections);
+  const seo=$('seo-fields');seo.replaceChildren();field(seo,site.fields,'seoTitle','Título para buscadores','text',100);field(seo,site.fields,'seoDescription','Descrição para buscadores','textarea',320);field(seo,site.fields,'email','E-mail de contato','email',1000);
+  editing=null;$('product-detail').hidden=true;selected.clear();list();preview();mark();
+ }
+ function tab(){const ids=['catalogo','conteudo','aparencia','seo','versoes'];const id=ids.includes(location.hash.slice(1))?location.hash.slice(1):'catalogo';for(const k of ids)$(k).hidden=k!==id;for(const a of document.querySelectorAll('.studio-tabs a'))a.toggleAttribute('aria-current',a.hash==='#'+id);if(id==='versoes'&&site)versions()}
+ async function versions(){try{const data=await api('/admin/site?revision=list');const s=$('versions');s.replaceChildren();for(const n of data.revisions){const o=el('option','',n===0?'Versão inicial':'Versão '+n+(n===data.current?' · publicada':''));o.value=n;s.append(o)}$('version-status').textContent=''}catch(e){$('version-status').textContent=e.message}}
+ function validate(){const f=site.fields;for(const [k,v] of Object.entries(f)){if(k!=='sections'&&!String(v).trim())return 'Preencha todos os textos obrigatórios da vitrine.'}
+ if(!validImage(f.banner)||!validImage(f.featuredImage))return 'Confira as imagens da página inicial.';
+ if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(f.email))return 'Confira o e-mail de contato.';
+ for(const p of site.products){if(!p.name.trim()||!p.category.trim()||!p.description.trim()||!validImage(p.image)||!/^https:\/\/(meli\.la\/[A-Za-z0-9]+|(?:www\.|produto\.)?mercadolivre\.com\.br\/[^\s]+)$/.test(p.link))return 'Confira nome, categoria, descrição, imagem e link de '+(p.name||'novo produto')+'.'}return ''}
+ $('add').onclick=()=>{if(site.products.length>=100){$('message').textContent='Limite atual: 100 produtos.';return}const p={id:newId(),name:'',category:'',description:'',image:'',link:'',visible:false};site.products.unshift(p);$('product-search').value='';$('product-filter').value='all';mark();list();open(p.id)};
+ $('product-search').oninput=list;$('product-filter').onchange=list;
+ $('select-visible').onclick=()=>{if(selected.size)selected.clear();else for(const p of matching())selected.add(p.id);list()};
+ for(const [id,v] of [['bulk-show',true],['bulk-hide',false]])$(id).onclick=()=>{for(const p of site.products)if(selected.has(p.id))p.visible=v;selected.clear();mark();list();if(editing)open(editing)};
+ $('discard').onclick=()=>ask('Descartar rascunho?','A versão publicada continuará intacta.',()=>{site=clone(published);draw()});
+ $('restore').onclick=()=>ask('Carregar versão?','O rascunho atual será substituído; nada será publicado automaticamente.',async()=>{try{const v=await api('/admin/site?revision='+encodeURIComponent($('versions').value));site={...v,revision:published.revision};draw();$('version-status').textContent='Versão carregada como rascunho.'}catch(e){$('version-status').textContent=e.message}});
+ $('editor').onsubmit=event=>{event.preventDefault();if(!dirty||busy)return;const error=validate();if(error){$('message').textContent=error;return}ask('Publicar alterações?','As mudanças serão aplicadas à vitrine deste ambiente.',async()=>{busy=true;$('workspace').inert=true;$('publish').disabled=true;$('discard').disabled=true;$('message').textContent='Publicando…';try{const saved=await api('/admin/site',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(site)});site.revision=saved.revision;published=clone(site);mark()}catch(e){$('message').textContent=e.message}finally{busy=false;$('workspace').inert=false;$('publish').disabled=!dirty;$('discard').disabled=!dirty}})};
+ window.addEventListener('hashchange',tab);
+ api('/admin/site').then(v=>{published=clone(v);site=clone(v);try{const d=JSON.parse(localStorage.getItem(key)||'null');if(d?.revision===v.revision&&d.fields&&Array.isArray(d.products))site={revision:v.revision,fields:{...v.fields,...d.fields},products:d.products}}catch{}$('workspace').hidden=false;draw();tab()}).catch(e=>{$('message').textContent=e.message});
+})();
