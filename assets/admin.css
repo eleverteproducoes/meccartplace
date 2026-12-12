@@ -197,3 +197,8 @@ main{animation:adminFadeIn .22s ease-out}
 .sidebar .nav-links{display:flex;flex-direction:column;gap:2px;padding:2px 0 6px;width:100%}
 .sidebar .nav-links a{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:7px 10px;border-radius:8px;font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
 .sidebar .nav-links a span{overflow:hidden;text-overflow:ellipsis}
+
+.sidebar,.sidebar.navbar{position:fixed;top:0;left:0;bottom:0;width:252px;height:100vh;max-height:100vh;display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:stretch!important;justify-content:flex-start!important;overflow-y:auto!important;overflow-x:hidden!important}
+.sidebar nav{display:flex!important;flex-direction:column!important;flex:0 0 auto!important;width:100%!important}
+.sidebar-bottom{margin-top:auto!important;flex:0 0 auto!important;width:100%!important}
+@media(max-width:760px){.sidebar,.sidebar.navbar{position:static;width:auto;height:auto;max-height:none}}
