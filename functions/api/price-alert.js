@@ -1,9 +1,20 @@
 import { readSite } from '../../lib/site.js';
 
+function validContact(contact) {
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) return true;
+  const digits = contact.replace(/\D/g, '');
+  return digits.length >= 8 && digits.length <= 15;
+}
+
 export async function onRequestPost({ request, env }) {
   const origin = new URL(request.url).origin;
-  if (request.headers.get('Origin') !== origin) {
-    return Response.json({ error: 'Origem inválida.' }, { status: 403 });
+  const length = Number(request.headers.get('Content-Length'));
+  if (
+    request.headers.get('Origin') !== origin ||
+    request.headers.get('Sec-Fetch-Site') !== 'same-origin' ||
+    !Number.isInteger(length) || length < 1 || length > 1024
+  ) {
+    return Response.json({ error: 'Origem ou solicitação inválida.' }, { status: 403 });
   }
   if (!env.TRAFFIC_DB) {
     return Response.json({ error: 'Serviço indisponível.' }, { status: 503 });
@@ -13,7 +24,7 @@ export async function onRequestPost({ request, env }) {
   const contact = String(body?.contact || '').trim().slice(0, 120);
   const targetPrice = String(body?.targetPrice || '').trim().slice(0, 30);
 
-  if (!productId || contact.length < 5) {
+  if (!productId || !validContact(contact)) {
     return Response.json({ error: 'Informe um e-mail ou WhatsApp válido.' }, { status: 400 });
   }
 
@@ -26,6 +37,11 @@ export async function onRequestPost({ request, env }) {
   await env.TRAFFIC_DB.prepare(
     "CREATE TABLE IF NOT EXISTS price_alerts (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, product_id TEXT NOT NULL, product_name TEXT NOT NULL, contact TEXT NOT NULL, target_price TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active')"
   ).run();
+
+  const countRow = await env.TRAFFIC_DB.prepare("SELECT COUNT(*) AS total FROM price_alerts WHERE status = 'active'").first();
+  if (Number(countRow?.total || 0) >= 500) {
+    return Response.json({ error: 'Limite de alertas ativos atingido.' }, { status: 429 });
+  }
 
   const id = 'pa-' + crypto.randomUUID().replaceAll('-', '').slice(0, 12);
   await env.TRAFFIC_DB.prepare(

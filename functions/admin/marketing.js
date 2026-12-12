@@ -32,7 +32,7 @@ ${sectionLinks([['campanhas','Campanhas'],['experimentos','Experimentos'],['ofer
  </div>
 </section>
 <section id="experimentos" class="card panel">
- <div class="panel-header"><div><h2>Caderno de Experimentos</h2><p>Registre a hipótese, acompanhe a campanha e decida o que repetir.</p></div><button id="experiment-new" type="button" class="btn btn-primary" disabled>Novo experimento</button></div>
+ <div class="panel-header"><div><h2>Caderno de Experimentos</h2><p>Registre a hipótese, acompanhe a campanha e decida o que repetir.</p></div><div class="actions"><button id="experiment-pilot" type="button" class="btn btn-outline-primary" disabled>Piloto A/B 7 dias (Lattafa Asad)</button><button id="experiment-new" type="button" class="btn btn-primary" disabled>Novo experimento</button></div></div>
  <p id="experiment-status" class="hint" role="status">Consultando experimentos…</p>
  <p class="hint">Cliques e visualizações usam datas UTC. Comissões conciliadas são agrupadas pela data de origem no relatório. Os valores podem mudar com a conciliação.</p>
  <div id="experiment-list" class="marketing-grid"></div>

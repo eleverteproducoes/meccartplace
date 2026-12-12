@@ -54,7 +54,40 @@
     );
   }
 
+  function renderRequests(data) {
+    const box = $('cr-requests');
+    if (!box) return;
+    box.replaceChildren();
+    const reqs = data.creativeRequests || [];
+    if (!reqs.length) {
+      box.append(el('p', 'hint', 'Nenhum pedido agrupado na fila no momento.'));
+      return;
+    }
+    for (const r of reqs) {
+      const card = el('article', 'agent-card');
+      const head = el('div', 'feed-meta');
+      const authors = (r.contributorAgents || []).map(a => reqNames[a] || a).join(' + ') || 'Agente';
+      head.append(
+        el('strong', '', r.productName || r.product_id),
+        el('span', 'council-badge', `${r.channel} · ${r.format} · ${r.goal}`),
+        el('span', 'feed-status', r.status === 'prepared' ? 'Preparado pela Maya' : 'Aberto')
+      );
+      const reason = el('p', 'feed-detail', `Motivo: ${r.reason} · Solicitantes (${(r.contributors || []).length}): ${authors}`);
+      const evText = (r.contributors || []).map(c => `${reqNames[c.agent_id] || c.agent_id}: ${c.evidence}`).join(' | ');
+      const ev = el('p', 'hint', `Evidências: ${evText || 'Sem evidência adicional'}${r.hypothesis ? ` · Hipótese: ${r.hypothesis}` : ''}`);
+      card.append(head, reason, ev);
+      if (r.offerWarning) {
+        const warn = el('p', 'feed-detail', `⚠ ${r.offerWarning}`);
+        card.append(warn);
+      } else if (r.offerPriceLabel) {
+        card.append(el('p', 'hint', `Oferta conferida: ${r.offerPriceLabel}`));
+      }
+      box.append(card);
+    }
+  }
+
   function render(data) {
+    renderRequests(data);
     renderEpcBar(data);
     renderBenchmarks(data);
     const list = $('cr-list');

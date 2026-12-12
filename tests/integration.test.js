@@ -1108,3 +1108,120 @@ test('offer link audit reuses fresh successful inspections and rechecks expired 
   assert.equal(calls,count+2);
  } finally { d.close(); }
 });
+
+test('automation health separates manual triggers from scheduled Worker runs', async () => {
+ const d = db();
+ const { automationHealth, runTeamRound } = await import('../lib/ai-team.js');
+ try {
+  await ensureTeam(d);
+  await d.prepare('UPDATE ai_agents SET enabled=0').run();
+  await runTeamRound({ TRAFFIC_DB: d }, 'manual');
+  const afterManual = await automationHealth(d);
+  assert.equal(afterManual.lastScheduled.status, 'never');
+  assert.ok(afterManual.lastManual);
+  await d.prepare("INSERT INTO ai_worker_runs(id,started_at,finished_at,source,status,detail,outcomes_json) VALUES('sched-1',1000,2000,'scheduled','empty','Nenhuma tarefa elegível','[]')").run();
+  const afterSched = await automationHealth(d, 2500);
+  assert.equal(afterSched.lastScheduled.status, 'empty');
+  assert.equal(afterSched.lastScheduled.at, 2000);
+ } finally { d.close(); }
+});
+
+test('Maya request queue groups concurrent agent recommendations while preserving A/B variants', async () => {
+ const d = db();
+ const { enqueueCreativeRequest, listCreativeRequests } = await import('../lib/ai-team.js');
+ try {
+  await ensureTeam(d);
+  const [r1, r2, rA, rB] = await Promise.all([
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'researcher', evidence: '12 cliques em 7d', channel: 'instagram', goal: 'conversao' }),
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'priceintel', evidence: 'Oferta conferida R$ 189,90', channel: 'instagram', goal: 'conversao' }),
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'analyst', evidence: 'Piloto Gancho A', channel: 'instagram', goal: 'conversao', abVariant: 'A', hypothesis: 'Gancho fixação' }),
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'analyst', evidence: 'Piloto Gancho B', channel: 'instagram', goal: 'conversao', abVariant: 'B', hypothesis: 'Gancho custo-benefício' }),
+  ]);
+  assert.equal(r1.id, r2.id);
+  assert.notEqual(rA.id, rB.id);
+  assert.notEqual(rA.id, r1.id);
+  const queue = await listCreativeRequests(d);
+  const grouped = queue.find(q => q.id === r1.id);
+  assert.equal(grouped.contributors.length, 2);
+  assert.deepEqual(grouped.contributorAgents.sort(), ['priceintel', 'researcher']);
+ } finally { d.close(); }
+});
+
+test('Lattafa Asad 7-day A/B pilot tracks two links separately without altering official affiliate link', async () => {
+ const d = db();
+ const { createLattafaAsadPilot, experiments } = await import('../lib/experiments.js');
+ const { recordCampaign } = await import('../lib/marketing.js');
+ try {
+  await ensureTeam(d);
+  const siteBefore = await readSite(d);
+  const lattafaBefore = siteBefore.products.find(p => p.id === 'lattafa-asad');
+  const pilot = await createLattafaAsadPilot(d);
+  assert.equal(pilot.campaigns.length, 2);
+  assert.equal(pilot.creatives.length, 2);
+  await d.prepare("UPDATE marketing_campaigns SET status='active' WHERE id IN (?,?)").bind(...pilot.campaigns).run();
+  await recordCampaign(d, pilot.campaigns[0], 'lattafa-asad');
+  await recordCampaign(d, pilot.campaigns[0], 'lattafa-asad');
+  await recordCampaign(d, pilot.campaigns[1], 'lattafa-asad');
+  const rows = await experiments(d);
+  const exp = rows.find(r => r.id === pilot.id);
+  assert.equal(exp.attributionAvailable, false);
+  assert.equal(exp.variants[0].clicks, 2);
+  assert.equal(exp.variants[1].clicks, 1);
+  const siteAfter = await readSite(d);
+  assert.equal(siteAfter.products.find(p => p.id === 'lattafa-asad').link, lattafaBefore.link);
+ } finally { d.close(); }
+});
+
+test('dailyQueue exposes 5-stage operational pipeline', async () => {
+ const d = db();
+ const { dailyQueue } = await import('../lib/operator-queue.js');
+ try {
+  await ensureTeam(d);
+  const q = await dailyQueue(d);
+  assert.equal(q.pipeline.length, 5);
+  assert.deepEqual(q.pipeline.map(s => s.key), ['verified_offers', 'maya_requests', 'creative_review', 'active_campaigns', 'results']);
+ } finally { d.close(); }
+});
+
+test('extractMlbId and findDuplicateProduct prevent duplicate Mercado Livre listings', async () => {
+ const { extractMlbId, findDuplicateProduct } = await import('../lib/site.js');
+ assert.equal(extractMlbId('https://produto.mercadolivre.com.br/MLB-123456789-perfume-_JM'), 'MLB123456789');
+ const products = [{ id: 'lattafa-asad', name: 'Lattafa Asad', link: 'https://produto.mercadolivre.com.br/MLB-123456789-asad' }];
+ assert.ok(findDuplicateProduct(products, 'https://meli.la/abc123', 'https://produto.mercadolivre.com.br/MLB123456789-outro'));
+ assert.equal(findDuplicateProduct(products, 'https://produto.mercadolivre.com.br/MLB-999999999-outro'), null);
+});
+
+test('PATCH /admin/site updates one product on latest revision without 409 conflict', async () => {
+ const d = db();
+ const { onRequestPatch } = await import('../functions/admin/site.js');
+ try {
+  await ensureTeam(d);
+  await d.prepare('INSERT INTO site_versions(revision, content) VALUES(1, ?)').bind(JSON.stringify({ fields: initialSite.fields, products: initialSite.products })).run();
+  const target = { ...initialSite.products[0], description: 'Descrição atualizada sem conflito de revisão.' };
+  const res = await onRequestPatch({
+   env: { TRAFFIC_DB: d },
+   request: new Request('https://preview.example.test/admin/site', {
+    method: 'PATCH',
+    headers: { Origin: 'https://preview.example.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ product: target, expectedRevision: 0 }),
+   }),
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.revision, 2);
+  assert.equal(body.product.description, target.description);
+ } finally { d.close(); }
+});
+
+test('dynamic sitemap.xml includes published SEO guides', async () => {
+ const d = db();
+ const { onRequestGet } = await import('../functions/sitemap.xml.js');
+ try {
+  await ensureTeam(d);
+  await d.prepare("INSERT INTO seo_guides(id,slug,title,summary,body_html,updated_at) VALUES('g1','lattafa-asad','Guia Asad','Resumo','<p>ok</p>',1)").run();
+  const res = await onRequestGet({ env: { TRAFFIC_DB: d }, request: new Request('https://preview.example.test/sitemap.xml') });
+  assert.equal(res.status, 200);
+  const xml = await res.text();
+  assert.match(xml, /guia\?slug=lattafa-asad/);
+ } finally { d.close(); }
+});

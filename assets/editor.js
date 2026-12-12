@@ -177,7 +177,7 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  $('brand-mobile').onclick=()=>{$('brand-preview').classList.add('brand-mobile');$('brand-desktop').setAttribute('aria-pressed','false');$('brand-mobile').setAttribute('aria-pressed','true')};
  $('brand-reset').onclick=()=>ask('Restaurar identidade visual?','As configurações visuais voltarão ao padrão original no rascunho. Produtos e textos serão preservados.',()=>{Object.assign(site.fields,brandDefaults,appearanceDefaults,loginDefaults,{theme:'signature'});draw();mark()});
 
- function matching(){const q=normalize($('product-search').value),filter=$('product-filter').value;return site.products.filter(p=>normalize(p.name+' '+p.category).includes(q)&&(filter==='all'||p.visible===(filter==='visible')))}
+ function matching(){const q=normalize($('product-search').value),filter=$('product-filter').value;return site.products.filter(p=>normalize(p.name+' '+p.category).includes(q)&&(filter==='all'||(filter==='no_local_media'?!String(p.image||'').startsWith('/media/'):p.visible===(filter==='visible'))))}
  function contrastMessage(f){
   const [,ink,paper]=f.brandColors==='custom'?[f.brandAccent,f.brandInk,f.brandPaper]:(palettes[f.theme]||palettes.signature);
   if(contrast(ink,'#FFFFFF')<4.5)return 'O fundo principal (escuro) precisa ser mais escuro para dar contraste ao texto branco.';
