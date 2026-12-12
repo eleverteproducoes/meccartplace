@@ -691,3 +691,49 @@ test('per-agent productivity survives log pruning and groups days in São Paulo'
   assert.deepEqual(data.byAgent.researcher.logs.map(log=>log.id),['second']);
  }finally{d.close()}
 });
+
+test('daily queue ranks offer demand and exposes only actionable reviews and active failures',async()=>{
+ const d=db(),now=Date.now();
+ const {dailyQueue}=await import('../lib/operator-queue.js');
+ const {onRequestGet:reviewList}=await import('../functions/admin/review-data.js');
+ try{
+  await ensureTeam(d);
+  const minute=Math.floor(now/60000);
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(minute,'lattafa-asad',9).run();
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(minute-10080,'apple-usb-c-20w',100).run();
+  const proposal=d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,?, 'copywriter','social_reply',?,'{}',?)");
+  await proposal.bind('first',now-2000,'Primeira','awaiting_review').run();
+  await proposal.bind('second',now-1000,'Segunda','awaiting_review').run();
+  await proposal.bind('done',now-5000,'Liberada','reviewed').run();
+  await d.prepare("UPDATE ai_agents SET status='blocked' WHERE id='ceo'").run();
+  await d.prepare("UPDATE ai_agents SET enabled=0,status='error' WHERE id='analyst'").run();
+  const q=await dailyQueue(d,now);
+  assert.equal(q.offers.items[0].id,'lattafa-asad');
+  assert.equal(q.offers.items[0].clicks,9);
+  assert.deepEqual(q.reviews.items.map(x=>x.id),['first','second']);
+  assert.deepEqual(q.agents.items.map(x=>x.id),['ceo']);
+  const focused=await reviewList({env:{TRAFFIC_DB:d},request:new Request('https://example.test/admin/review-data?id=second')});
+  assert.equal((await focused.json()).items[0].id,'second');
+ }finally{d.close()}
+});
+
+test('campaign agent chooses higher interest only among recently verified offers',async()=>{
+ const d=db(),now=Date.now(),site={products:initialSite.products};
+ const {campaignOffer}=await import('../lib/agent-policy.js');
+ try{
+  await ensureTeam(d);
+  for(const id of ['lattafa-asad','lattafa-yara']){
+   const product=site.products.find(p=>p.id===id);
+   assert.equal(await recordPrice(d,product,{id:crypto.randomUUID(),amount:12990}),true);
+  }
+  const minute=Math.floor(now/60000);
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(minute,'apple-usb-c-20w',80).run();
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(minute,'lattafa-asad',19).run();
+  const offer=await campaignOffer(d,site,Date.now());
+  assert.equal(offer.product.id,'lattafa-asad');
+  const out=await runAgent({TRAFFIC_DB:d},'copywriter');
+  assert.equal(out.status,'ok');
+  assert.equal((await teamStatus(d)).proposals[0].status,'awaiting_review');
+  assert.equal((await campaignOffer(d,site,Date.now())).product.id,'lattafa-yara');
+ }finally{d.close()}
+});

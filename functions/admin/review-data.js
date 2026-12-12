@@ -1,3 +1,4 @@
+import { requiresReview } from '../../lib/operator-queue.js';
 import { ensureTeam, reviewAgentUpdate } from '../../lib/ai-team.js';
 
 const headers={'Cache-Control':'no-store'};
@@ -10,11 +11,11 @@ export async function onRequestGet({env,request}){
   if(!onlyAlerts)await ensureTeam(db);
   const alerts=await db.prepare("SELECT id,name,status FROM ai_agents WHERE enabled=1 AND status IN ('error','blocked') ORDER BY name").all();
   if(onlyAlerts)return json({alerts:alerts.results});
-  const {results}=await db.prepare(`SELECT id,kind,title,payload_json,detail,author_id FROM ai_proposals
-   WHERE (status='awaiting_review' AND kind IN ('campaign_draft','social_reply'))
-      OR (status IN ('awaiting_review','approved') AND kind IN ('update_image','add_gallery_images','create_product'))
-      OR (status='reviewed' AND kind='social_reply')
-   ORDER BY (status='reviewed'),created_at,id LIMIT 100`).all();
+  const focus=new URL(request.url).searchParams.get('id');
+  const selected=focus&&focus.length<=128?focus:'';
+  const {results}=await db.prepare(`SELECT id,kind,title,payload_json,detail,author_id,status,created_at FROM ai_proposals
+   WHERE ${requiresReview} OR (status='reviewed' AND kind='social_reply')
+   ORDER BY (id=?) DESC,(status='reviewed'),created_at,id LIMIT 100`).bind(selected).all();
   return json({alerts:alerts.results,items:results.map(({payload_json,...row})=>({...row,payload:JSON.parse(payload_json)}))});
  }catch{return json({error:'Fila de revisão indisponível.'},503);}
 }

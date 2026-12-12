@@ -5,7 +5,7 @@ import {cents,today} from './finance-model.js';
  const num=v=>v.toLocaleString('pt-BR'),date=v=>v.split('-').reverse().join('/');
  let data=null,busy=false,editing=null,newCampaignId=null;
  const draftProduct=$('offer-draft-product'),draftPrice=$('offer-draft-price'),draftStatus=$('offer-draft-status');
- let offerDraft=null;
+ let offerDraft=null, linkedProduct=new URLSearchParams(location.search).get('product');
  const historyStatus=$('offer-history-status'),historyList=$('offer-history-list'),historySave=$('offer-history-save');
  const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
  const checkedAt=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
@@ -21,11 +21,15 @@ import {cents,today} from './finance-model.js';
  function stat(label,value){const e=n('section','card');e.append(n('h2','',label),n('strong','',value));return e}
  function render(){
   const selectedProduct=draftProduct.value;
+  const linked=linkedProduct;
+  linkedProduct=null;
   draftProduct.replaceChildren();
   for(const [id,name] of [['','Selecione um produto'],...data.products.map(p=>[p.id,p.name])]){
    const option=n('option','',name);option.value=id;draftProduct.append(option);
   }
-  draftProduct.value=data.products.some(p=>p.id===selectedProduct)?selectedProduct:'';
+  const target=selectedProduct||linked;
+  draftProduct.value=data.products.some(p=>p.id===target)?target:'';
+  if(linked&&draftProduct.value===linked)draftProduct.onchange();
   draftProduct.disabled=$('offer-draft-generate').disabled=!data.products.length;
   if(offerDraft&&!data.products.some(p=>p.id===offerDraft.product.id&&p.name===offerDraft.product.name))clearOfferDraft();
   $('marketing-metrics').replaceChildren(stat('Campanhas ativas',num(data.items.filter(c=>c.status==='active').length)),stat('Visualizações atribuídas',num(data.views)),stat('Cliques em ofertas',num(data.clicks)),stat('Cliques por 100 visualizações',data.views?(data.clicks/data.views*100).toFixed(1).replace('.',','):'—'));

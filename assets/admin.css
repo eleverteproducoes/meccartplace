@@ -245,3 +245,5 @@ main :is(#catalogo, #conteudo) { scroll-margin-top: 150px; }
   .sidebar-head .brand { flex: 1; }
   .sidebar-bottom .logout { margin-left: auto; }
 }
+.review-entry[data-focused=true] { border-color:var(--accent); }
+.review-entry p { overflow-wrap:anywhere; }

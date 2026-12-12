@@ -29,7 +29,7 @@ ${sidebar('/admin')}
 ${sectionLinks([['resumo-trafego','Indicadores'],['trafego','Evolução'],['produtos','Produtos']])}
   <nav class="workspace-shortcuts" aria-label="Atalhos operacionais">
     <a href="/admin/revisoes#propostas">Revisar propostas <span aria-hidden="true">→</span></a>
-    <a href="/admin/inteligencia#prioridades">Ver prioridades <span aria-hidden="true">→</span></a>
+    <a href="/admin/inteligencia#hoje">Abrir fila diária <span aria-hidden="true">→</span></a>
     <a href="/admin/editor#catalogo">Gerenciar catálogo <span aria-hidden="true">→</span></a>
     <a href="/admin/ofertas">Verificar situação das ofertas <span aria-hidden="true">→</span></a>
   </nav>

@@ -98,6 +98,7 @@
   let activeFilter = 'all';
   let selectedAgent = 'researcher';
   let latestData = null;
+  let linkedAgent = new URLSearchParams(location.search).get('agent');
 
   async function api(opts = {}) {
     const r = await fetch('/admin/team-data', { ...opts, cache: 'no-store' });
@@ -267,6 +268,10 @@
     panel.append(el('h3','','Produtividade · últimos 7 dias'),
       el('p','hint',total ? total + ' registros de execução no período' : 'Nenhuma execução registrada no período.'));
 
+    const outcomes=base.byAgent[id]?.decisions;
+    if(outcomes){
+      panel.append(el('p','hint',`Propostas criadas nos últimos 7 dias: ${outcomes.delivered} liberadas ou aplicadas, ${outcomes.waiting} em análise e ${outcomes.rejected} recusadas.`));
+    }
     if (total) {
       const chart = el('div','productivity-chart');
       chart.setAttribute('role','group');
@@ -690,6 +695,11 @@
       const data = await api();
       if (!busy) {
         render(data);
+        if(linkedAgent){
+          const target=linkedAgent;
+          linkedAgent=null;
+          if(data.agents.some(agent=>agent.id===target))openAgent(target,data);
+        }
         $('team-message').textContent = '';
       }
     } catch (e) {

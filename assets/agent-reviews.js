@@ -1,6 +1,9 @@
 const status=document.getElementById('review-status');
 const items=document.getElementById('review-items');
 const alerts=document.getElementById('review-alerts');
+const requested=new URLSearchParams(location.search).get('id');
+const clock=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'});
+let focusPending=Boolean(requested);
 const labels={update_image:'Foto principal',add_gallery_images:'Galeria',create_product:'Novo produto',
   campaign_draft:'Rascunho de campanha',social_reply:'Resposta de Instagram'};
 
@@ -12,8 +15,11 @@ function element(tag,text){
 
 function render(item){
   const section=document.createElement('section');
-  section.className='panel';
+  section.className='panel review-entry';
+  section.tabIndex=-1;
+  section.dataset.focused=String(item.id===requested);
   section.append(element('h3',item.title),element('p',labels[item.kind]+' · '+item.detail));
+  if(item.created_at>0)section.append(element('small','Proposta de '+clock.format(item.created_at)));
   const p=item.payload;
   const lines=[p.productId,p.product?.name,p.product?.description,p.link||p.sourceLink||p.product?.link,
     p.imageUrl||p.product?.image,...(p.imageUrls||[]),p.caption,p.comment,p.reply].filter(Boolean);
@@ -29,7 +35,7 @@ function render(item){
         section.append(link);
       }
     }catch{}
-    if(item.detail==='Liberada para envio manual no Instagram.')return section;
+    if(item.status==='reviewed')return section;
   }
   const actions=document.createElement('div');
   actions.className='actions';
@@ -59,13 +65,19 @@ function render(item){
 
 async function load(message){
   try{
-    const response=await fetch('/admin/review-data',{cache:'no-store'});
+    const response=await fetch('/admin/review-data'+(requested?'?id='+encodeURIComponent(requested):''),{cache:'no-store'});
     if(!response.ok)throw Error('Fila de revisão indisponível.');
     const data=await response.json();
     alerts.replaceChildren(...(data.alerts.length?data.alerts.map(agent=>
       element('li',agent.name+' · '+(agent.status==='blocked'?'Execução bloqueada':'Falha na execução'))):
       [element('li','Nenhuma falha urgente no momento.')]));
     items.replaceChildren(...data.items.map(render));
+    if(focusPending){
+      focusPending=false;
+      const target=items.querySelector('[data-focused=true]');
+      if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}
+      else if(!message)message='A proposta solicitada saiu da fila de revisão.';
+    }
     status.textContent=message||(data.items.length?'Selecione uma decisão para cada proposta pendente.':'Nenhuma proposta pendente.');
   }catch(error){status.textContent=error.message;}
 }
