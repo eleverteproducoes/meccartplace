@@ -1,17 +1,23 @@
 const statusEl = document.getElementById('partner-status');
+const kpisEl = document.getElementById('partner-kpis');
 const platformList = document.getElementById('platform-list');
 const bestsellerList = document.getElementById('bestseller-list');
 const messagesList = document.getElementById('partner-messages');
 const platformForm = document.getElementById('platform-form');
 const bestsellerForm = document.getElementById('bestseller-form');
+const platformDrawer = document.getElementById('platform-drawer');
 const evalBtn = document.getElementById('evaluate-bestsellers');
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
+let currentData = { platforms: [], bestsellers: [], messages: [] };
+let platformFilter = 'all';
+let bestsellerFilter = 'all';
+
 const STATUS_LABELS = { active: 'Ativa', testing: 'Em teste', planned: 'Planejada', paused: 'Pausada' };
 const READINESS_LABELS = {
-  candidate: 'Candidato (teste afiliado)',
+  candidate: 'Candidato (afiliado)',
   validated: 'Validado em vendas',
-  priority_stock: 'Prioridade para estoque próprio',
+  priority_stock: 'Prioridade estoque',
   discarded: 'Descartado',
 };
 const AGENT_LABELS = {
@@ -30,11 +36,68 @@ function parseReaisToCents(raw) {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
 }
 
+function makeKpi(label, value, hint) {
+  const card = document.createElement('div');
+  card.className = 'card partner-kpi';
+  const lbl = document.createElement('span');
+  lbl.className = 'hint';
+  lbl.textContent = label;
+  const val = document.createElement('strong');
+  val.textContent = String(value);
+  const sub = document.createElement('small');
+  sub.className = 'hint';
+  sub.textContent = hint;
+  card.append(lbl, val, sub);
+  return card;
+}
+
+function makeMeter(label, score) {
+  const wrap = document.createElement('div');
+  wrap.className = 'partner-meter';
+  const top = document.createElement('div');
+  top.className = 'partner-meter-head';
+  const lbl = document.createElement('span');
+  lbl.textContent = label;
+  const num = document.createElement('strong');
+  num.textContent = `${score}/100`;
+  top.append(lbl, num);
+
+  const track = document.createElement('div');
+  track.className = 'partner-meter-track';
+  const fill = document.createElement('div');
+  fill.className = 'partner-meter-fill';
+  fill.style.width = `${Math.max(0, Math.min(100, Number(score) || 0))}%`;
+  track.append(fill);
+
+  wrap.append(top, track);
+  return wrap;
+}
+
+function renderKpis(data) {
+  if (!kpisEl) return;
+  const platforms = data.platforms || [];
+  const bestsellers = data.bestsellers || [];
+  const activeCount = platforms.filter(p => p.status === 'active').length;
+  const testingCount = platforms.filter(p => p.status === 'testing' || p.status === 'planned').length;
+  const stockCount = bestsellers.filter(b => b.stock_readiness === 'priority_stock').length;
+
+  kpisEl.replaceChildren(
+    makeKpi('Plataformas ativas', `${activeCount} / ${platforms.length}`, 'Canais operando com os agentes'),
+    makeKpi('Em teste / planejadas', testingCount, 'Expansão de tráfego e afiliados'),
+    makeKpi('Mais vendidos avaliados', bestsellers.length, 'Curadoria coerente da Pesquisadora'),
+    makeKpi('Fila de estoque próprio', stockCount, 'Itens priorizados para estoque'),
+  );
+}
+
 function render(data) {
+  currentData = data;
+  renderKpis(data);
+
   platformList.replaceChildren();
-  for (const pl of data.platforms || []) {
+  const visiblePlatforms = (data.platforms || []).filter(pl => platformFilter === 'all' || pl.kind === platformFilter);
+  for (const pl of visiblePlatforms) {
     const card = document.createElement('article');
-    card.className = 'card panel';
+    card.className = 'card partner-card';
 
     const head = document.createElement('div');
     head.className = 'panel-header';
@@ -45,21 +108,30 @@ function render(data) {
     badge.textContent = STATUS_LABELS[pl.status] || pl.status;
     head.append(title, badge);
 
-    const meta = document.createElement('p');
-    meta.className = 'hint';
-    meta.textContent = `${pl.kind === 'media' ? 'Mídia' : 'Marketplace'} · Agente: ${AGENT_LABELS[pl.assigned_agent] || pl.assigned_agent} · ${pl.commission_label || 'Sem taxa informada'}`;
+    const chips = document.createElement('div');
+    chips.className = 'partner-chips';
+    const kindChip = document.createElement('span');
+    kindChip.className = 'partner-chip';
+    kindChip.textContent = pl.kind === 'media' ? 'Mídia' : 'Marketplace';
+    const agentChip = document.createElement('span');
+    agentChip.className = 'partner-chip';
+    agentChip.textContent = AGENT_LABELS[pl.assigned_agent] || pl.assigned_agent;
+    const commChip = document.createElement('span');
+    commChip.className = 'partner-chip';
+    commChip.textContent = pl.commission_label || 'Modelo padrão';
+    chips.append(kindChip, agentChip, commChip);
 
     const notes = document.createElement('p');
-    notes.textContent = pl.notes || 'Sem observações.';
+    notes.className = 'partner-notes';
+    notes.textContent = pl.notes || 'Sem observações registradas.';
 
     const actions = document.createElement('div');
-    actions.className = 'quick-actions';
-    actions.style.marginBottom = '0';
+    actions.className = 'partner-card-actions';
 
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
-    editBtn.className = 'btn btn-outline-secondary';
-    editBtn.textContent = 'Carregar no formulário';
+    editBtn.className = 'btn btn-sm btn-outline-secondary';
+    editBtn.textContent = 'Editar';
     editBtn.addEventListener('click', () => {
       document.getElementById('pl-id').value = pl.id;
       document.getElementById('pl-name').value = pl.name;
@@ -69,6 +141,7 @@ function render(data) {
       document.getElementById('pl-commission').value = pl.commission_label || '';
       document.getElementById('pl-url').value = pl.affiliate_url || '';
       document.getElementById('pl-notes').value = pl.notes || '';
+      if (platformDrawer) platformDrawer.open = true;
       document.getElementById('pl-name').focus();
     });
     actions.append(editBtn);
@@ -78,26 +151,26 @@ function render(data) {
       a.href = pl.affiliate_url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.className = 'btn btn-outline-primary';
-      a.textContent = 'Abrir plataforma';
+      a.className = 'btn btn-sm btn-outline-primary';
+      a.textContent = 'Abrir ↗';
       actions.append(a);
     }
 
-    card.append(head, meta, notes, actions);
+    card.append(head, chips, notes, actions);
     platformList.append(card);
   }
 
   bestsellerList.replaceChildren();
-  const items = data.bestsellers || [];
+  const items = (data.bestsellers || []).filter(item => bestsellerFilter === 'all' || item.stock_readiness === bestsellerFilter);
   if (!items.length) {
     const empty = document.createElement('p');
     empty.className = 'hint';
-    empty.textContent = 'Nenhuma avaliação registrada ainda. Clique em "Avaliar mais vendidos com a Pesquisadora (IA)" ou adicione manualmente acima.';
+    empty.textContent = 'Nenhum item encontrado para este filtro. Use "Avaliar mais vendidos com a Pesquisadora (IA)" ou registre um novo produto.';
     bestsellerList.append(empty);
   }
   for (const item of items) {
     const card = document.createElement('article');
-    card.className = 'card panel';
+    card.className = 'card partner-card';
 
     const head = document.createElement('div');
     head.className = 'panel-header';
@@ -108,22 +181,37 @@ function render(data) {
     badge.textContent = READINESS_LABELS[item.stock_readiness] || item.stock_readiness;
     head.append(title, badge);
 
-    const meta = document.createElement('p');
-    meta.className = 'hint';
-    const priceText = item.avg_price_cents ? money.format(item.avg_price_cents / 100) : 'Ticket a definir';
-    meta.textContent = `${item.category} · Origem: ${item.platform_id} · ${priceText} · Demanda ${item.demand_score}/100 · Margem ${item.margin_score}/100`;
+    const chips = document.createElement('div');
+    chips.className = 'partner-chips';
+    const catChip = document.createElement('span');
+    catChip.className = 'partner-chip';
+    catChip.textContent = item.category;
+    const srcChip = document.createElement('span');
+    srcChip.className = 'partner-chip';
+    srcChip.textContent = item.platform_id;
+    const priceChip = document.createElement('span');
+    priceChip.className = 'partner-chip';
+    priceChip.textContent = item.avg_price_cents ? money.format(item.avg_price_cents / 100) : 'Ticket a definir';
+    chips.append(catChip, srcChip, priceChip);
+
+    const meters = document.createElement('div');
+    meters.className = 'partner-meters';
+    meters.append(
+      makeMeter('Demanda', item.demand_score),
+      makeMeter('Margem', item.margin_score)
+    );
 
     const summary = document.createElement('p');
+    summary.className = 'partner-notes';
     summary.textContent = item.evaluation_summary || 'Sem resumo de coerência.';
 
     const actions = document.createElement('div');
-    actions.className = 'quick-actions';
-    actions.style.marginBottom = '0';
+    actions.className = 'partner-card-actions';
 
     const promoteBtn = document.createElement('button');
     promoteBtn.type = 'button';
-    promoteBtn.className = 'btn btn-primary';
-    promoteBtn.textContent = item.stock_readiness === 'priority_stock' ? 'Já na fila de estoque' : 'Priorizar para estoque próprio';
+    promoteBtn.className = 'btn btn-sm btn-primary';
+    promoteBtn.textContent = item.stock_readiness === 'priority_stock' ? 'Na fila de estoque' : 'Priorizar p/ estoque';
     promoteBtn.disabled = item.stock_readiness === 'priority_stock';
     promoteBtn.addEventListener('click', () => postAction({
       action: 'update_bestseller_status',
@@ -138,12 +226,12 @@ function render(data) {
       a.href = item.source_url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.className = 'btn btn-outline-secondary';
-      a.textContent = 'Ver anúncio';
+      a.className = 'btn btn-sm btn-outline-secondary';
+      a.textContent = 'Anúncio ↗';
       actions.append(a);
     }
 
-    card.append(head, meta, summary, actions);
+    card.append(head, chips, meters, summary, actions);
     bestsellerList.append(card);
   }
 
@@ -151,17 +239,40 @@ function render(data) {
   const msgs = data.messages || [];
   if (!msgs.length) {
     const li = document.createElement('li');
+    li.className = 'hint';
     li.textContent = 'Sem interações registradas entre Pesquisadora e Gabriel ainda.';
     messagesList.append(li);
   }
   for (const m of msgs) {
     const li = document.createElement('li');
     const when = new Date(m.created_at).toLocaleString('pt-BR');
+    const head = document.createElement('div');
+    head.className = 'partner-msg-head';
     const strong = document.createElement('strong');
-    strong.textContent = `${m.topic} (${m.from_agent} → ${m.to_agent} · ${when}): `;
-    li.append(strong, document.createTextNode(m.message));
+    strong.textContent = m.topic;
+    const meta = document.createElement('span');
+    meta.className = 'hint';
+    meta.textContent = `${m.from_agent} → ${m.to_agent} · ${when}`;
+    head.append(strong, meta);
+    const body = document.createElement('p');
+    body.textContent = m.message;
+    li.append(head, body);
     messagesList.append(li);
   }
+}
+
+function wireFilterGroup(containerId, onSelect) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-filter]');
+    if (!btn) return;
+    for (const b of container.querySelectorAll('button[data-filter]')) {
+      b.className = b === btn ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline-secondary';
+    }
+    onSelect(btn.dataset.filter);
+    render(currentData);
+  });
 }
 
 async function load() {
@@ -235,4 +346,6 @@ evalBtn.addEventListener('click', async () => {
   evalBtn.disabled = false;
 });
 
+wireFilterGroup('platform-filters', (val) => { platformFilter = val; });
+wireFilterGroup('bestseller-filters', (val) => { bestsellerFilter = val; });
 load();

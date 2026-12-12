@@ -579,3 +579,207 @@ dialog::backdrop { background: color-mix(in srgb, var(--text) 25%, transparent);
 #cr-requests .agent-card > :last-child, .marketing-campaign > :last-child {
   margin-top: auto;
 }
+
+
+/* Reorganização uniforme da sidebar e páginas internas */
+.sidebar .nav-group[open] summary::after { transform: rotate(90deg); }
+.sidebar .nav-group summary:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.sidebar .nav-links {
+  display: grid;
+  gap: 3px;
+  padding-inline-start: 2px;
+}
+.sidebar nav a {
+  min-height: 36px;
+  padding: 7px 10px;
+  font-size: .84rem;
+}
+.sidebar nav a .nav-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+main {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+main > .card.panel { margin-bottom: 0; }
+main > h1 { margin-bottom: 0; }
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.panel-header h2, .panel-header h3 { margin: 0; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+.section-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.section-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: .82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.section-links a:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+
+/* Visual fluido de Plataformas & Estoque */
+.partner-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+}
+.partner-kpi {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  background: var(--surface);
+}
+.partner-kpi strong {
+  font-size: 1.45rem;
+  line-height: 1.15;
+  color: var(--text);
+}
+.partner-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.partner-drawer {
+  margin-bottom: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: var(--background);
+}
+.partner-drawer summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+  user-select: none;
+}
+.partner-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.partner-span-2 { grid-column: span 2; }
+@media (max-width: 640px) { .partner-span-2 { grid-column: span 1; } }
+.partner-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  grid-column: 1 / -1;
+}
+.partner-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--background);
+  transition: border-color .16s ease, transform .14s ease;
+}
+.partner-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--ui-border));
+}
+.partner-card .panel-header { margin-bottom: 0; }
+.partner-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.partner-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: .78rem;
+  background: var(--ui-tint);
+  color: var(--muted);
+  border: 1px solid var(--ui-border);
+}
+.partner-notes {
+  margin: 0;
+  font-size: .88rem;
+  color: var(--text);
+  line-height: 1.45;
+}
+.partner-meters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.partner-meter-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: .78rem;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+.partner-meter-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ui-border);
+  overflow: hidden;
+}
+.partner-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.partner-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.partner-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.partner-timeline li {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+  background: var(--background);
+}
+.partner-timeline p { margin: 4px 0 0; font-size: .88rem; }
+.partner-msg-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+}
