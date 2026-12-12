@@ -38,8 +38,13 @@ ${sectionLinks([['especialistas','Especialistas'],['team-proposals-panel','Propo
       </select>
     </div>
   </div>
-  <section id="agent-inspector" class="agent-inspector" hidden tabindex="-1" aria-label="Detalhes do agente"></section>
-  <div id="team-cards" class="team-grid"></div>
+  <div class="team-workspace">
+    <div id="team-cards" class="team-grid" role="group" aria-label="Escolher agente"></div>
+    <div class="team-detail">
+      <section id="agent-inspector" class="agent-inspector" hidden tabindex="-1" aria-label="Detalhes do agente"></section>
+      <p id="team-detail-empty" class="team-detail-empty" hidden>Selecione um agente para ver seus indicadores e entregas.</p>
+    </div>
+  </div>
 </section>
 <section class="card panel" id="team-proposals-panel">
   <div class="panel-header">

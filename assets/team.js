@@ -51,8 +51,8 @@
 
   const pieColors = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#38bdf8', '#a855f7'];
 
-  function avatarNode(cls, agentId) {
-    const box = el('div', cls);
+  function avatarNode(cls, agentId, tag = 'div') {
+    const box = el(tag, cls);
     const p = personas[agentId] || personas.researcher;
     box.style.setProperty('--agent-color', p.color);
     if(agentId==='ceo'){
@@ -97,6 +97,7 @@
   let workingId = null;
   let activeFilter = 'all';
   let selectedAgent = 'researcher';
+  let selectedView = 'performance';
   let latestData = null;
   let linkedAgent = new URLSearchParams(location.search).get('agent');
 
@@ -320,12 +321,10 @@
   function renderInspector(data) {
     const box = $('agent-inspector');
     const agent = data.agents.find((a) => a.id === selectedAgent);
-    if (!agent) {
-      box.hidden = true;
-      return;
-    }
+    $('team-detail-empty').hidden = Boolean(agent);
+    box.hidden = !agent;
+    if (!agent) return;
     const p = personas[agent.id] || personas.researcher;
-    box.hidden = false;
     box.style.setProperty('--agent-color', p.color);
     box.replaceChildren();
 
@@ -334,7 +333,7 @@
     const titleBox = el('div');
     const lastTime = agent.last_run ? new Date(agent.last_run).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}) : 'Ainda não executou';
     titleBox.append(
-      el('h2', '', `${p.nick} · ${agent.name}`),
+      el('h3', '', `${p.nick} · ${agent.name}`),
       el('p', '', `${agent.role} · Última execução: ${lastTime}`)
     );
     profile.append(avatarNode('agent-avatar', agent.id), titleBox);
@@ -378,7 +377,6 @@
       }
     }
 
-    const grid = el('div', 'inspector-grid');
     const context = chartForAgent(data, agent.id);
     const recent = data.activity.byAgent[agent.id]?.logs || [];
     const facts = el('dl','agent-facts');
@@ -414,11 +412,9 @@
       }
     }
 
-    const chartsCol = el('div', '');
-    chartsCol.style.cssText = 'display:grid;gap:14px';
+    const chartsCol = el('div', 'inspector-secondary-charts');
     if(context.unit!=='ações')chartsCol.append(buildPieChart(context));
     chartsCol.append(buildResponseChart(agent,recent));
-    grid.append(chartsCol, logsBox);
     const proposals=(data.proposals||[]).filter(item=>item.author_id===agent.id||Object.hasOwn(item.votes||{},agent.id)).slice(0,4);
     if(proposals.length){
       logsBox.append(el('h3','','Propostas recentes com participação do agente'));
@@ -428,9 +424,18 @@
       review.href='/admin/revisoes#propostas';
       logsBox.append(list,review);
     }
-    box.append(head,facts);
-    if(rt)box.append(roleBar);
-    box.append(productivity(data,agent.id),grid);
+    const performance = el('div', 'inspector-metrics');
+    performance.append(productivity(data, agent.id), chartsCol);
+    const routine = el('div');
+    routine.append(facts);
+    if (rt) routine.append(roleBar);
+    routine.append(agentControls(agent, p.nick));
+    box.append(head);
+    appendInspectorTabs(box, [
+      ['performance', 'Produtividade', performance],
+      ['history', 'Histórico', logsBox],
+      ['routine', 'Rotina e ferramentas', routine],
+    ]);
   }
 
   function renderProposals(proposals) {
@@ -583,12 +588,84 @@
     }
   }
 
-  function openAgent(id,data) {
-    selectedAgent=id;
+  function appendInspectorTabs(box, views) {
+    const tabs = el('div', 'inspector-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Informações do agente');
+    const entries = views.map(([key, label, panel]) => {
+      const button = el('button', 'inspector-tab', label);
+      button.type = 'button';
+      button.id = 'agent-tab-' + key;
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-controls', 'agent-view-' + key);
+      panel.id = 'agent-view-' + key;
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', button.id);
+      panel.tabIndex = 0;
+      button.onclick = () => select(key);
+      tabs.append(button);
+      return { key, button, panel };
+    });
+    function select(key) {
+      selectedView = key;
+      for (const entry of entries) {
+        const active = entry.key === key;
+        entry.button.setAttribute('aria-selected', String(active));
+        entry.button.tabIndex = active ? 0 : -1;
+        entry.panel.hidden = !active;
+      }
+    }
+    tabs.addEventListener('keydown', event => {
+      const current = entries.findIndex(({ button }) => button === event.target);
+      if (current < 0) return;
+      const next = {
+        ArrowLeft: (current + entries.length - 1) % entries.length,
+        ArrowRight: (current + 1) % entries.length,
+        Home: 0,
+        End: entries.length - 1,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      select(entries[next].key);
+      entries[next].button.focus();
+    });
+    box.append(tabs, ...entries.map(({ panel }) => panel));
+    select(selectedView);
+  }
+
+  function agentControls(agent, nick) {
+    const controls = el('div', 'agent-actions');
+    const select = el('select', 'form-select');
+    select.disabled = busy;
+    select.setAttribute('aria-label', `Frequência de ${nick}`);
+    const minimum = { researcher: 360, analyst: 1440, partnerhunter: 10080 }[agent.id] || 1;
+    for (const [value, label] of intervals.filter(([value]) => value >= minimum)) {
+      const option = el('option', '', label);
+      option.value = String(value);
+      select.append(option);
+    }
+    select.value = String(Math.max(agent.interval_minutes, minimum));
+
+    const toggle = el('button', 'btn btn-outline-secondary', agent.enabled ? 'Pausar' : 'Ativar');
+    toggle.type = 'button';
+    toggle.disabled = busy;
+    toggle.onclick = () => send({ action: 'toggle', id: agent.id, enabled: !agent.enabled, interval: Number(select.value) }, `${nick} atualizada.`);
+    select.onchange = () => send({ action: 'toggle', id: agent.id, enabled: Boolean(agent.enabled), interval: Number(select.value) }, `Frequência de ${nick} atualizada.`);
+
+    if (agent.trigger !== 'event') controls.append(select);
+    controls.append(toggle);
+    return controls;
+  }
+
+  function openAgent(id, data, { reveal = false } = {}) {
+    selectedAgent = id;
     renderCards(data);
     renderInspector(data);
-    $('agent-inspector').focus({preventScroll:true});
-    $('agent-inspector').scrollIntoView({block:'start'});
+    const inspector = $('agent-inspector');
+    inspector.focus({ preventScroll: true });
+    if (reveal || inspector.getBoundingClientRect().top > window.innerHeight - 130) {
+      inspector.scrollIntoView({ block: 'start' });
+    }
   }
 
   function renderCards(data) {
@@ -604,69 +681,31 @@
     });
     $('team-result-count').textContent = `${agents.length} de ${data.agents.length} agentes`;
     const cards = $('team-cards');
+    const offset = cards.scrollLeft;
     cards.replaceChildren();
     if (!agents.length) cards.append(el('p', 'hint', 'Nenhum agente corresponde aos filtros.'));
     for (const agent of agents) {
       const p = personas[agent.id] || personas.researcher;
       const isSelected = selectedAgent === agent.id;
       const isWorking = busy && (workingId === 'all' || workingId === agent.id);
-      const card = el('article', 'agent-card' + (isSelected ? ' is-selected' : '') + (isWorking ? ' is-working' : ''));
-      card.style.setProperty('--agent-color', p.color);
-
-      const head = el('div', 'agent-head');
-      const titleBox = el('div', 'agent-title');
-      const h2 = el('h2');
-      const details = el('button','agent-open',p.nick);
-      details.type='button';
-      details.dataset.agent=agent.id;
-      details.setAttribute('aria-expanded',String(isSelected));
-      details.setAttribute('aria-controls','agent-inspector');
-      details.append(el('span','agent-persona',agent.name));
-      details.onclick=()=>openAgent(agent.id,data);
-      h2.append(details);
-      titleBox.append(h2,el('span','agent-role',agent.role));
-      const badge = el('span', agent.enabled ? 'agent-badge active' : 'agent-badge', agent.enabled ? (agent.trigger==='event'?'Por evento':'Agendado') : 'Pausado');
-      const state = el('span', 'feed-status', isWorking ? 'Em execução' : statusLabel[agent.status] || 'Sem execução registrada');
-      state.dataset.status = isWorking ? 'running' : agent.status;
-      const indicators = el('div', 'agent-indicators');
-      indicators.append(badge, state);
-      const avatar=avatarNode('agent-avatar',agent.id);
-      avatar.addEventListener('click',()=>openAgent(agent.id,data));
-      head.append(avatar,titleBox,indicators);
-
-      const desc = el('p', 'agent-desc', agent.description);
-      const last = el('div', 'agent-last');
-      last.append(el('strong', '', 'Última entrega'), document.createTextNode(agent.last_summary || 'Aguardando primeira execução.'));
-
-      const controls = el('div', 'agent-actions');
-      const select = el('select', 'form-select');
-      select.disabled = busy;
-      select.setAttribute('aria-label', `Frequência de ${p.nick}`);
-      const minimum={researcher:360,analyst:1440,partnerhunter:10080}[agent.id]||1;
-      for (const [val, label] of intervals.filter(([value])=>value>=minimum)) {
-        const opt = el('option', '', label);
-        opt.value = String(val);
-        select.append(opt);
-      }
-      select.value = String(Math.max(agent.interval_minutes,minimum));
-
-      const toggleBtn = el('button', 'btn btn-outline-secondary', agent.enabled ? 'Pausar' : 'Ativar');
-      toggleBtn.type = 'button';
-      toggleBtn.disabled = busy;
-      toggleBtn.onclick = () => send({ action: 'toggle', id: agent.id, enabled: !agent.enabled, interval: Number(select.value) }, `${p.nick} atualizada.`);
-
-      select.onchange = () => send({ action: 'toggle', id: agent.id, enabled: Boolean(agent.enabled), interval: Number(select.value) }, `Frequência de ${p.nick} atualizada.`);
-
-      const runBtn = el('button', 'btn btn-primary', 'Executar');
-      runBtn.type = 'button';
-      runBtn.disabled = busy;
-      runBtn.onclick = () => send({ action: 'run', id: agent.id }, `${p.nick} concluiu a tarefa.`);
-
-      if(agent.trigger!=='event')controls.append(select);
-      controls.append(toggleBtn, runBtn);
-      card.append(head, desc, last, controls);
-      cards.append(card);
+      const details = el('button', 'agent-open agent-roster-item');
+      details.type = 'button';
+      details.dataset.agent = agent.id;
+      details.style.setProperty('--agent-color', p.color);
+      details.setAttribute('aria-pressed', String(isSelected));
+      details.setAttribute('aria-controls', 'agent-inspector');
+      details.onclick = () => openAgent(agent.id, data);
+      const title = el('span', 'agent-roster-title');
+      title.append(el('strong', '', p.nick), el('span', 'agent-role', agent.role));
+      const status = el('span', 'agent-roster-status', isWorking ? 'Em execução' : !agent.enabled ?
+        'Pausado' : statusLabel[agent.status] || 'Ativo · sem execução');
+      status.dataset.status = isWorking ? 'running' : agent.enabled ? agent.status : 'paused';
+      const avatar = avatarNode('agent-avatar', agent.id, 'span');
+      avatar.setAttribute('aria-hidden', 'true');
+      details.append(avatar, title, status);
+      cards.append(details);
     }
+    cards.scrollLeft = offset;
   }
 
   function render(data) {
@@ -704,7 +743,7 @@
         if(linkedAgent){
           const target=linkedAgent;
           linkedAgent=null;
-          if(data.agents.some(agent=>agent.id===target))openAgent(target,data);
+          if(data.agents.some(agent=>agent.id===target))openAgent(target,data,{reveal:true});
         }
         window.adminFeedback.set('team-message', '');
       }
