@@ -127,7 +127,7 @@
     if (!url) return;
     const btn = $('quick-import-btn');
     btn.disabled = true;
-    $('rec-status').textContent = 'Buscando produto, baixando foto WebP e consultando o Conselho…';
+    window.adminFeedback.set('rec-status', 'Buscando produto, baixando foto WebP e consultando o Conselho…', 'loading');
     try {
       const res = await fetch('/admin/team-data', {
         method: 'POST',
@@ -139,25 +139,28 @@
       $('quick-import-url').value = '';
       $('quick-import-cat').value = '';
       render(data);
-      $('rec-status').textContent = data.importResult?.applied
+      window.adminFeedback.set('rec-status', data.importResult?.applied
         ? 'Produto importado, aprovado pelo Conselho e publicado na vitrine!'
-        : `Importação registrada: ${data.importResult?.detail || 'aguardando consenso.'}`;
+        : `Importação registrada: ${data.importResult?.detail || 'aguardando consenso.'}`, 'info');
     } catch (err) {
-      $('rec-status').textContent = err.message;
+      window.adminFeedback.set('rec-status', err.message, 'error');
     } finally {
       btn.disabled = false;
     }
   }
 
   async function load() {
-    $('rec-status').textContent = 'Carregando recomendações…';
+    window.adminFeedback.set('rec-status', 'Buscando recomendações…', 'loading');
+    const clearSkeleton = window.adminFeedback.skeleton('rec-charts');
     try {
       const r = await fetch('/admin/team-data', { cache: 'no-store' });
       const data = await r.json();
       render(data);
-      $('rec-status').textContent = '';
+      window.adminFeedback.set('rec-status', '');
     } catch (e) {
-      $('rec-status').textContent = e.message;
+      window.adminFeedback.set('rec-status', e.message);
+    } finally {
+      clearSkeleton();
     }
   }
 

@@ -7,27 +7,24 @@
 }
 .vit-toolbar .form-select {
   width: auto;
-  min-width: 170px;
+  min-width: min(100%, 170px);
 }
 .vit-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 20px;
   align-items: start;
 }
 .vit-card {
   border-radius: 18px;
-  border: 1px solid var(--tblr-border-color, #e2e8f0);
-  background: var(--tblr-bg-surface, #ffffff);
+  border: 1px solid var(--ui-border);
+  background: var(--surface);
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-}
-[data-bs-theme="dark"] .vit-card {
-  background: #171a21;
-  border-color: #272b36;
+  box-shadow: var(--ui-raised);
+  transition: transform var(--ui-duration) ease, border-color var(--ui-duration) ease;
 }
 .vit-phone {
   position: relative;
@@ -88,6 +85,7 @@
   align-items: center;
 }
 .vit-title {
+  color: var(--text);
   font-size: 15px;
   font-weight: 700;
   margin: 0;
@@ -95,7 +93,7 @@
 }
 .vit-hook {
   font-size: 12px;
-  color: var(--tblr-secondary, #64748b);
+  color: var(--muted);
   margin: 0;
 }
 .vit-actions {
@@ -107,4 +105,11 @@
 .vit-actions .btn {
   font-size: 12px;
   padding: 5px 10px;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .vit-card:has(:is(.vit-play-btn, .vit-actions .btn):hover) {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  }
 }

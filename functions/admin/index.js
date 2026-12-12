@@ -17,7 +17,7 @@ ${sidebar('/admin')}
   <header class="page-header">
     <div>
       <h1>Visão geral</h1>
-      <p id="status" role="status">Carregando métricas…</p>
+      <p id="status" class="admin-loading" role="status">Buscando métricas…</p>
     </div>
     <fieldset class="periods">
       <legend>Período</legend>

@@ -695,7 +695,8 @@
   async function load() {
     if (busy) return;
     $('team-refresh').disabled = true;
-    $('team-message').textContent = 'Atualizando ecossistema…';
+    window.adminFeedback.set('team-message', 'Buscando atividade dos agentes…', 'loading');
+    const clearSkeleton = window.adminFeedback.skeleton('team-cards');
     try {
       const data = await api();
       if (!busy) {
@@ -705,11 +706,12 @@
           linkedAgent=null;
           if(data.agents.some(agent=>agent.id===target))openAgent(target,data);
         }
-        $('team-message').textContent = '';
+        window.adminFeedback.set('team-message', '');
       }
     } catch (e) {
-      if (!busy) $('team-message').textContent = e.message;
+      if (!busy) window.adminFeedback.set('team-message', e.message);
     } finally {
+      clearSkeleton();
       $('team-refresh').disabled = busy;
     }
   }
@@ -721,7 +723,7 @@
     workingId = payload.action === 'run' ? payload.id : null;
     $('team-run-all').disabled = true;
     if (latestData) render(latestData);
-    $('team-message').textContent = 'Ecossistema trabalhando… aguarde alguns segundos.';
+    window.adminFeedback.set('team-message', 'Ecossistema trabalhando… aguarde alguns segundos.', 'loading');
     try {
       const data = await api({
         method: 'POST',
@@ -738,14 +740,15 @@
           return totals;
         },{});
         const labels={ok:'concluído(s)',warning:'com alerta',blocked:'bloqueado(s)',error:'com erro',busy:'já em execução',skipped:'sem tarefa pendente ou fora do horário'};
-        $('team-message').textContent=Object.entries(counts).map(([status,count])=>count+' '+(labels[status]||status)).join(' · ')||'Nenhum agente ativo.';
-      } else $('team-message').textContent = data.taskResult?.title || okMsg;
+        const summary = Object.entries(counts).map(([status,count])=>count+' '+(labels[status]||status)).join(' · ')||'Nenhum agente ativo.';
+        window.adminFeedback.set('team-message', summary, 'info');
+      } else window.adminFeedback.set('team-message', data.taskResult?.title || okMsg, 'success');
     } catch (e) {
       busy = false;
       workingId = null;
       $('team-run-all').disabled = false;
       if (latestData) render(latestData);
-      $('team-message').textContent = e.message;
+      window.adminFeedback.set('team-message', e.message, 'error');
     } finally {
       $('team-refresh').disabled = false;
     }

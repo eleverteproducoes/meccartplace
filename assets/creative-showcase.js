@@ -283,7 +283,22 @@
     });
 
     if (!filtered.length) {
-      grid.append(el('p', 'hint', 'Nenhum criativo encontrado para esse filtro. Solicite um novo à Maya em "Estúdio da Maya".'));
+      const empty = el('div', 'admin-empty');
+      if (allCreatives.length) {
+        const clear = el('button', 'btn btn-outline-primary', 'Limpar filtros');
+        clear.type = 'button';
+        clear.onclick = () => {
+          $('vit-filter-status').value = '';
+          $('vit-filter-trigger').value = '';
+          renderGrid();
+        };
+        empty.append(el('p', '', 'Nenhum criativo corresponde aos filtros.'), clear);
+      } else {
+        const studio = el('a', 'btn btn-outline-primary', 'Abrir Estúdio da Maya');
+        studio.href = '/admin/criativos';
+        empty.append(el('p', '', 'Nenhum criativo disponível.'), studio);
+      }
+      grid.append(empty);
       return;
     }
 
@@ -362,6 +377,7 @@
   }
 
   async function updateStatus(id, version, status) {
+    window.adminFeedback.set('vit-status', 'Atualizando revisão…', 'loading');
     try {
       const r = await fetch('/admin/team-data', {
         method: 'POST',
@@ -372,21 +388,26 @@
       if (!r.ok) throw Error(data.error || 'Falha ao atualizar status.');
       allCreatives = data.creatives || [];
       renderGrid();
-      $('vit-status').textContent = 'Status atualizado na vitrine!';
+      window.adminFeedback.set('vit-status', status === 'approved' ? 'Criativo aprovado.' : 'Publicação manual registrada.', 'success');
     } catch (e) {
-      $('vit-status').textContent = e.message;
+      window.adminFeedback.set('vit-status', e.message, 'error');
     }
   }
 
   async function load() {
+    window.adminFeedback.set('vit-status', 'Buscando a vitrine de criativos…', 'loading');
+    const clearSkeleton = window.adminFeedback.skeleton('vit-grid');
     try {
       const r = await fetch('/admin/team-data', { cache: 'no-store' });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Erro ao carregar vitrine.');
       allCreatives = data.creatives || [];
       renderGrid();
+      window.adminFeedback.set('vit-status', '');
     } catch (e) {
-      $('vit-status').textContent = e.message;
+      window.adminFeedback.set('vit-status', e.message);
+    } finally {
+      clearSkeleton();
     }
   }
 

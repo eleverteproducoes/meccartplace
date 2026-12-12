@@ -161,6 +161,7 @@ async function refresh() {
   request = active;
   byId('export-report').disabled = true;
   const hours = periods.querySelector(':checked').value;
+  if (!lastData) window.adminFeedback.set('status', 'Buscando métricas…', 'loading');
   try {
     const response = await fetch('/admin/traffic?hours=' + hours, {
       cache: 'no-store',
@@ -173,11 +174,11 @@ async function refresh() {
     render(data);
     byId('export-report').disabled = false;
     status.dataset.state = 'live';
-    status.textContent = 'Atualizado às ' + time.format(data.updatedAt) + ' (São Paulo)';
+    window.adminFeedback.set('status', 'Atualizado às ' + time.format(data.updatedAt) + ' (São Paulo)');
   } catch (error) {
     if (active.signal.aborted) return;
     status.dataset.state = 'error';
-    status.textContent = error.name === 'TimeoutError' ? 'A consulta demorou demais. Tentando novamente.' : error.message;
+    window.adminFeedback.set('status', error.name === 'TimeoutError' ? 'A consulta demorou demais. Tentando novamente.' : error.message);
   } finally {
     if (!active.signal.aborted) timer = setTimeout(refresh, 15000);
   }
@@ -185,7 +186,7 @@ async function refresh() {
 
 periods.addEventListener('change', () => {
   status.dataset.state = 'loading';
-  status.textContent = 'Carregando o período selecionado…';
+  window.adminFeedback.set('status', 'Buscando métricas do período…', 'loading');
   refresh();
 });
 document.addEventListener('control-theme-change', () => { if(lastData) render(lastData); });

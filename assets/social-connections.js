@@ -74,13 +74,13 @@
   }
 
   async function send(payload, msg) {
-    $('social-message').textContent = 'Salvando…';
+    window.adminFeedback.set('social-message', 'Salvando…', 'loading');
     try {
       const data = await api({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       render(data);
-      $('social-message').textContent = msg;
+      window.adminFeedback.set('social-message', msg, 'success');
     } catch (e) {
-      $('social-message').textContent = e.message;
+      window.adminFeedback.set('social-message', e.message, 'error');
     }
   }
 

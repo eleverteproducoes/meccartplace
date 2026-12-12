@@ -6,8 +6,9 @@
 }
 @media (max-width: 1024px) {
   .pub-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+  .phone-stage { position: static; }
 }
 
 .pub-top-bar {
@@ -26,7 +27,7 @@
 .pub-field label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--tblr-secondary, #64748b);
+  color: var(--muted);
 }
 .pub-grid-2 {
   display: grid;
@@ -54,9 +55,9 @@
   cursor: pointer;
   background: #121318;
 }
-.pub-thumb.active {
-  border-color: #d6b66b;
-  box-shadow: 0 0 0 2px rgba(214, 182, 107, 0.35);
+.pub-thumb.active, .pub-thumb:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .pub-scene-row {
@@ -81,14 +82,15 @@
 }
 .phone-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   width: 100%;
   justify-content: center;
 }
 .phone-frame {
   position: relative;
-  width: 324px;
-  height: 576px;
+  width: min(324px, 100%);
+  aspect-ratio: 9 / 16;
   border-radius: 34px;
   background: #121318;
   border: 8px solid #1e222b;
@@ -240,7 +242,7 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid var(--tblr-border-color, #e2e8f0);
+  border: 1px solid var(--ui-border);
 }
 .pub-check-badge {
   font-weight: 700;
@@ -249,20 +251,30 @@
   border-radius: 999px;
 }
 .pub-check-badge.ok {
-  background: rgba(16, 185, 129, 0.16);
-  color: #10b981;
+  background: color-mix(in srgb, var(--chart-clicks) 12%, var(--surface));
+  color: var(--chart-clicks);
 }
 .pub-check-badge.fail {
-  background: rgba(239, 68, 68, 0.16);
-  color: #ef4444;
+  background: color-mix(in srgb, var(--error) 12%, var(--surface));
+  color: var(--error);
 }
 .pub-payload {
   margin-top: 12px;
   padding: 12px;
   border-radius: 10px;
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--background);
+  color: var(--text);
+  border: 1px solid var(--ui-border);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.pub-top-bar { margin-bottom: 0; }
+.pub-top-bar .pub-field { min-width: min(100%, 210px) !important; }
+.pub-field :is(input.form-control, .form-select), .phone-tabs .btn { min-height: 38px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ig-story-chrome, .ig-reel-chrome { animation: pubChromeIn var(--ui-duration) ease-out; }
+  @keyframes pubChromeIn { from { opacity: .45 } to { opacity: 1 } }
 }

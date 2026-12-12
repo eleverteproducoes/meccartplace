@@ -505,6 +505,7 @@
   }
 
   async function downloadStoryPng() {
+    window.adminFeedback.set('pub-status', 'Preparando Story para download…', 'loading');
     try {
       const row = await approvedVersion();
       const canvas = document.createElement('canvas');
@@ -515,9 +516,9 @@
       a.href = canvas.toDataURL('image/png');
       a.download = `story-${row.product_id || 'meccartplace'}.png`;
       a.click();
-      $('pub-status').textContent = 'Story da versão aprovada baixado.';
+      window.adminFeedback.set('pub-status', 'Story da versão aprovada baixado.', 'success');
     } catch (error) {
-      $('pub-status').textContent = error.message;
+      window.adminFeedback.set('pub-status', error.message, 'error');
     }
   }
 
@@ -543,7 +544,7 @@
       const c = exportFields(row);
       const images = await Promise.all((row.reelScript.imageUrls || [row.image_url]).map(exportImage));
       const seconds = [7, 15, 30, 45].includes(c.durationSeconds) ? c.durationSeconds : 15;
-      $('pub-status').textContent = `Renderizando Reel aprovado de ${seconds}s…`;
+      window.adminFeedback.set('pub-status', `Renderizando Reel aprovado de ${seconds}s…`, 'loading');
       const canvas = document.createElement('canvas');
       canvas.width = 720;
       canvas.height = 1280;
@@ -570,9 +571,9 @@
       a.download = `reel-${c.productId || 'meccartplace'}.webm`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      $('pub-status').textContent = 'Reel da versão aprovada baixado.';
+      window.adminFeedback.set('pub-status', 'Reel da versão aprovada baixado.', 'success');
     } catch (error) {
-      $('pub-status').textContent = error.message;
+      window.adminFeedback.set('pub-status', error.message, 'error');
     } finally {
       stream?.getTracks().forEach(track => track.stop());
       btn.disabled = false;
@@ -580,11 +581,14 @@
   }
 
   async function init() {
+    window.adminFeedback.set('pub-status', 'Buscando criativos e produtos…', 'loading');
     const res = await fetch('/admin/team-data');
+    if (!res.ok) throw Error('Falha ao carregar os criativos.');
     const data = await res.json().catch(() => ({}));
     state.creatives = data.creatives || [];
     state.catalog = data.insights?.catalog || [];
     renderQueue(data.publishQueue || []);
+    window.adminFeedback.set('pub-status', '');
 
     const crSel = $('pub-creative-select');
     for (const c of state.creatives) {
@@ -641,7 +645,7 @@
     }
 
     $('pub-save-btn').onclick = async () => {
-      $('pub-status').textContent = 'Salvando rascunho na fila…';
+      window.adminFeedback.set('pub-status', 'Salvando rascunho na fila…', 'loading');
       try {
         const out = await apiPost({ action: 'creative_save_manual', creative: getFormCreative() });
         state.creatives = out.creatives || state.creatives;
@@ -655,22 +659,22 @@
           crSel.value = saved.id;
           loadCreative(saved);
         }
-        $('pub-status').textContent = `Rascunho "${out.savedCreative?.title}" salvo sem usar cota de IA!`;
+        window.adminFeedback.set('pub-status', `Rascunho "${out.savedCreative?.title}" salvo sem usar cota de IA!`, 'success');
       } catch (e) {
-        $('pub-status').textContent = e.message;
+        window.adminFeedback.set('pub-status', e.message, 'error');
       }
     };
 
     $('pub-test-btn').onclick = async () => {
-      $('pub-status').textContent = 'Executando simulação de publicação…';
+      window.adminFeedback.set('pub-status', 'Executando simulação de publicação…', 'loading');
       try {
         const out = await apiPost({ action: 'creative_test_publish', creative: getFormCreative() });
         renderReport(out);
-        $('pub-status').textContent = out.testResult?.readyToPublish
-          ? 'Simulação concluída. Envie o material aprovado pela rede social.'
-          : 'Simulação concluída: veja as pendências no relatório abaixo.';
+        window.adminFeedback.set('pub-status', out.testResult?.readyToPublish
+          ? 'Simulação concluída. O material aprovado pode ser enviado manualmente.'
+          : 'Simulação concluída. Confira as pendências no relatório.', 'info');
       } catch (e) {
-        $('pub-status').textContent = e.message;
+        window.adminFeedback.set('pub-status', e.message, 'error');
       }
     };
 
@@ -680,9 +684,9 @@
       try {
         const row = await approvedVersion();
         await navigator.clipboard.writeText(row.caption);
-        $('pub-status').textContent = 'Legenda da versão aprovada copiada.';
+        window.adminFeedback.set('pub-status', 'Legenda da versão aprovada copiada.', 'success');
       } catch (error) {
-        $('pub-status').textContent = error.message;
+        window.adminFeedback.set('pub-status', error.message, 'error');
       }
     };
   }
@@ -711,8 +715,15 @@
         const cancelBtn = el('button', 'btn btn-outline-secondary btn-sm', 'Cancelar');
         cancelBtn.type = 'button';
         cancelBtn.onclick = async () => {
-          const out = await apiPost({ action: 'creative_schedule_cancel', id: item.id });
-          renderQueue(out.publishQueue || []);
+          cancelBtn.disabled = true;
+          try {
+            const out = await apiPost({ action: 'creative_schedule_cancel', id: item.id });
+            renderQueue(out.publishQueue || []);
+            window.adminFeedback.set('pub-status', 'Agendamento cancelado.', 'success');
+          } catch (error) {
+            window.adminFeedback.set('pub-status', error.message, 'error');
+            cancelBtn.disabled = false;
+          }
         };
         row.append(cancelBtn);
       }
@@ -721,6 +732,6 @@
   }
 
   init().catch(() => {
-    $('pub-status').textContent = 'Não foi possível carregar a Sala de Publicação.';
+    window.adminFeedback.set('pub-status', 'Não foi possível carregar a Sala de Publicação.');
   });
 })();

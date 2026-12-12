@@ -10,10 +10,11 @@ import { categories,statuses,transitions,cents,today,validDate,csvCell } from '.
  const month=$('finance-month');month.value=today().slice(0,7);month.min='2000-01';month.max='2100-12';
  async function load(payload){
   if(busy)return false;busy=true;$('finance-save').disabled=true;$('finance-cancel').disabled=true;$('finance-refresh').disabled=true;month.disabled=true;
-  if(!payload)$('finance-message').textContent='Atualizando…';
-  try{const r=await fetch('/admin/finance-data?month='+encodeURIComponent(month.value),payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'}:{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Falha');data=d;render();$('finance-message').textContent=payload?'Operação registrada.':'Dados atualizados.';for(const id of ['new-commission','new-expense','finance-export','goal-edit'])$(id).disabled=false;return true}
-  catch(e){if(payload)$('finance-error').textContent=e.message;else $('finance-message').textContent=e.message;return false}
-  finally{busy=false;$('finance-save').disabled=false;$('finance-cancel').disabled=false;$('finance-refresh').disabled=false;month.disabled=false}
+  const clearSkeleton = window.adminFeedback.skeleton('cash-metrics');
+  window.adminFeedback.set('finance-message', payload ? 'Registrando operação…' : 'Buscando lançamentos…', 'loading');
+  try{const r=await fetch('/admin/finance-data?month='+encodeURIComponent(month.value),payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'}:{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Falha');data=d;render();window.adminFeedback.set('finance-message',payload?'Operação registrada.':'Dados atualizados.',payload?'success':'');for(const id of ['new-commission','new-expense','finance-export','goal-edit'])$(id).disabled=false;return true}
+  catch(e){window.adminFeedback.set('finance-message',payload?'':e.message);if(payload)$('finance-error').textContent=e.message;return false}
+  finally{clearSkeleton();busy=false;$('finance-save').disabled=false;$('finance-cancel').disabled=false;$('finance-refresh').disabled=false;month.disabled=false}
  }
  function stat(title,value,desc){const card=n('section','card finance-stat'),v=n('strong',value<0?'finance-negative':'',money(value));card.append(n('h2','',title),v,n('small','',desc));return card}
  function render(){const s=data.summary;
@@ -32,7 +33,16 @@ import { categories,statuses,transitions,cents,today,validDate,csvCell } from '.
  function expenses(s){const root=$('expense-chart');root.replaceChildren();for(const [label,amount] of Object.entries(s.expenseGroups).sort((a,b)=>b[1]-a[1])){const row=n('div','finance-expense-row'),p=n('progress');p.max=s.paid;p.value=amount;p.setAttribute('aria-label',label);row.append(n('span','',label),n('strong','',money(amount)),p);root.append(row)}if(!s.paid)root.append(n('p','hint','Nenhuma despesa paga no mês.'))}
  function filtered(){const q=$('finance-search').value.toLowerCase().trim(),f=$('finance-filter').value;return data.entries.filter(e=>(e.description+' '+e.category).toLowerCase().includes(q)&&(f==='all'||f===e.kind||(f==='open'&&['estimated','approved','pending'].includes(e.status))||(f==='cash'&&e.cash_date?.startsWith(data.month+'-'))))}
  function rows(){if(!data)return;const list=filtered(),root=$('finance-rows');page=Math.min(page,Math.max(0,Math.ceil(list.length/25)-1));root.replaceChildren();for(const e of list.slice(page*25,page*25+25)){const row=n('tr'),name=n('td');name.append(n('strong','',e.description),n('small','',e.category));if(e.reference)name.append(n('small','','Ref. '+e.reference+(e.campaign_id?' · '+(data.campaigns.find(c=>c.id===e.campaign_id)?.name||'Campanha registrada'):'')));const status=n('span','finance-status',labels[e.status]);status.dataset.status=e.status;const state=n('td');state.append(status);const time=n('td');time.append(n('span','',date(e.event_date)),n('small','',e.cash_date?'Caixa: '+date(e.cash_date):'Sem movimentação'));const actions=n('td');for(const next of transitions[e.status]||[]){const label={approved:'Aprovar',received:'Receber',paid:'Pagar',cancelled:'Cancelar'}[next];actions.append(button(label,()=>change(e,next)))}if(e.kind==='commission'&&e.status!=='cancelled')actions.append(button(e.reference?'Ajustar conciliação':'Conciliar',()=>reconcile(e)));if(!actions.children.length)actions.textContent='—';row.append(name,n('td','',money(e.amount)),state,time,actions);root.append(row)}
- if(!list.length){const r=n('tr'),c=n('td','','Nenhum lançamento.');c.colSpan=5;r.append(c);root.append(r)}$('finance-count').textContent=list.length+' registros · página '+(page+1)+' de '+Math.max(1,Math.ceil(list.length/25));$('finance-prev').disabled=page===0;$('finance-next').disabled=(page+1)*25>=list.length;
+ if (!list.length) {
+  const row = n('tr'), cell = n('td'), empty = n('div', 'admin-empty');
+  cell.colSpan = 5;
+  const clear = () => { $('finance-search').value = ''; $('finance-filter').value = 'all'; rows(); };
+  empty.append(n('p', '', data.entries.length ? 'Nenhum lançamento corresponde aos filtros.' : 'Nenhum lançamento neste mês.'));
+  empty.append(data.entries.length ? button('Limpar filtros', clear) : button('Registrar comissão', () => $('new-commission').click()));
+  cell.append(empty);
+  row.append(cell);
+  root.append(row);
+ }$('finance-count').textContent=list.length+' registros · página '+(page+1)+' de '+Math.max(1,Math.ceil(list.length/25));$('finance-prev').disabled=page===0;$('finance-next').disabled=(page+1)*25>=list.length;
  }
  function field(label,type,value='',opts=[]){const wrap=n('label','',label),input=n(type==='select'?'select':'input','form-control');if(type==='select')for(const [v,t] of opts){const o=n('option','',t);o.value=v;input.append(o)}else input.type=type;input.value=value;input.required=true;wrap.append(input);$('finance-fields').append(wrap);return input}
  function dialog(title){if(busy||!data)return false;$('finance-dialog-title').textContent=title;$('finance-fields').replaceChildren();$('finance-error').textContent='';$('finance-dialog').showModal();return true}

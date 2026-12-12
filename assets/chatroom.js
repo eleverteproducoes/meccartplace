@@ -102,18 +102,26 @@
   }
 
   async function load() {
+    window.adminFeedback.set('chat-status', 'Buscando o histórico do Conselho…', 'loading');
+    const clearSkeleton = window.adminFeedback.skeleton('chat-feed');
     try {
       const r = await fetch('/admin/team-data', { cache: 'no-store' });
       const data = await r.json();
-      if (r.ok) render(data);
-    } catch {}
+      if (!r.ok) throw Error(data.error || 'Falha ao carregar o Conselho.');
+      render(data);
+      window.adminFeedback.set('chat-status', '');
+    } catch (e) {
+      window.adminFeedback.set('chat-status', e.message);
+    } finally {
+      clearSkeleton();
+    }
   }
 
   async function discuss(topic) {
     if (busy) return;
     busy = true;
     $('chat-send').disabled = true;
-    $('chat-status').textContent = 'Os agentes estão debatendo e votando no Conselho…';
+    window.adminFeedback.set('chat-status', 'Os agentes estão debatendo e votando no Conselho…', 'loading');
     try {
       const r = await fetch('/admin/team-data', {
         method: 'POST',
@@ -124,11 +132,11 @@
       if (!r.ok) throw Error(data.error || 'Erro ao debater.');
       $('chat-input').value = '';
       render(data);
-      $('chat-status').textContent = data.debateResult
+      window.adminFeedback.set('chat-status', data.debateResult
         ? `Conselho decidiu: ${data.debateResult.decisionTitle} (${data.debateResult.approvals}/${data.debateResult.totalVotes} votos)`
-        : 'Debate concluído.';
+        : 'Debate concluído.', 'info');
     } catch (e) {
-      $('chat-status').textContent = e.message;
+      window.adminFeedback.set('chat-status', e.message, 'error');
     } finally {
       busy = false;
       $('chat-send').disabled = false;
@@ -148,7 +156,7 @@
       busy = true;
       $('chat-audit').disabled = true;
       $('chat-send').disabled = true;
-      $('chat-status').textContent = 'Conselho reunido analisando toda a operação (catálogo, tráfego, preços, redes e financeiro)…';
+      window.adminFeedback.set('chat-status', 'Conselho reunido analisando toda a operação (catálogo, tráfego, preços, redes e financeiro)…', 'loading');
       try {
         const r = await fetch('/admin/team-data', {
           method: 'POST',
@@ -158,11 +166,11 @@
         const data = await r.json().catch(() => ({}));
         if (!r.ok) throw Error(data.error || 'Erro ao auditar operação.');
         render(data);
-        $('chat-status').textContent = data.debateResult
+        window.adminFeedback.set('chat-status', data.debateResult
           ? `Resolução do Conselho: ${data.debateResult.decisionTitle} (${data.debateResult.approvals}/${data.debateResult.totalVotes} votos)`
-          : 'Auditoria concluída.';
+          : 'Auditoria concluída.', 'info');
       } catch (e) {
-        $('chat-status').textContent = e.message;
+        window.adminFeedback.set('chat-status', e.message, 'error');
       } finally {
         busy = false;
         $('chat-audit').disabled = false;

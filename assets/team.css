@@ -184,3 +184,28 @@
 .productivity-legend { display:flex; flex-wrap:wrap; gap:5px 14px; padding:0; margin:10px 0; list-style:none; font-size:12px; }
 .productivity-legend li::before { content:""; width:9px; height:9px; display:inline-block; margin-right:5px; border-radius:2px; background:var(--result); }
 .productivity-day { min-height:2em; font-size:13px; }
+
+.team-hero, .agent-card, .agent-inspector { border-color: var(--ui-border); box-shadow: var(--ui-raised); }
+.agent-card { cursor: default; animation: none; }
+.agent-avatar, .team-pill[data-state=ok] .team-dot { animation: none; }
+.agent-card.is-selected { border-color: var(--accent); }
+.agent-card:hover { transform: none; box-shadow: var(--ui-raised); border-color: var(--ui-border); }
+.agent-card.is-selected:hover { border-color: var(--accent); }
+.agent-card:focus-within { border-color: var(--accent); }
+.feed-item, .agent-last, .agent-kpi, .pie-box { background: var(--background); border-color: var(--ui-border); }
+.feed-status { background: var(--ui-tint); }
+.feed-status[data-status=warning] {
+  color: var(--text);
+  border-color: var(--line);
+  background: var(--background);
+}
+.role-toolbar { background: var(--background); border-color: var(--ui-border); }
+.agent-inspector { animation-duration: var(--ui-duration); }
+#team-cards .agent-card { transition: transform var(--ui-duration) ease, border-color var(--ui-duration) ease, box-shadow var(--ui-duration) ease; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #team-cards .agent-card:has(.agent-open:hover),
+  .agent-card:has(.agent-actions > a:hover) {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  }
+}

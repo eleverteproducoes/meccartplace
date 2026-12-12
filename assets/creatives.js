@@ -61,7 +61,12 @@
     list.replaceChildren();
     const items = data.creatives || [];
     if (!items.length) {
-      list.append(el('p', 'hint', 'Nenhum criativo gerado ainda. Clique em "Piloto Lattafa Asad" acima para iniciar.'));
+      const empty = el('div', 'admin-empty');
+      const pilot = el('button', 'btn btn-outline-primary', 'Gerar piloto Lattafa Asad');
+      pilot.type = 'button';
+      pilot.onclick = () => $('cr-pilot').click();
+      empty.append(el('p', '', 'Nenhum criativo criado.'), pilot);
+      list.append(empty);
       return;
     }
 
@@ -141,6 +146,7 @@
   async function updateStatus(id, version, status) {
     if (busy) return;
     busy = true;
+    window.adminFeedback.set('cr-status', 'Atualizando revisão…', 'loading');
     try {
       const r = await fetch('/admin/team-data', {
         method: 'POST',
@@ -149,10 +155,11 @@
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Erro ao atualizar status.');
+      busy = false;
       render(data);
-      $('cr-status').textContent = 'Status do criativo atualizado.';
+      window.adminFeedback.set('cr-status', status === 'approved' ? 'Criativo aprovado.' : 'Publicação manual registrada.', 'success');
     } catch (e) {
-      $('cr-status').textContent = e.message;
+      window.adminFeedback.set('cr-status', e.message, 'error');
     } finally {
       busy = false;
     }
@@ -161,7 +168,7 @@
   async function requestCreative(requesterId, pilot = false) {
     if (busy) return;
     busy = true;
-    $('cr-status').textContent = 'Maya está produzindo Story + Reel com duração e gatilho…';
+    window.adminFeedback.set('cr-status', 'Maya está produzindo Story + Reel com duração e gatilho…', 'loading');
     try {
       const r = await fetch('/admin/team-data', {
         method: 'POST',
@@ -179,29 +186,38 @@
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Falha ao gerar criativo.');
+      busy = false;
       render(data);
-      $('cr-status').textContent = data.creativeResult?.reused
-        ? `Rascunho existente atualizado: ${data.creativeResult.title}`
-        : `Criado para revisão: ${data.creativeResult?.title || 'pronto'}`;
+      window.adminFeedback.set('cr-status', data.creativeResult?.reused
+        ? `Rascunho atualizado: ${data.creativeResult.title}`
+        : `Criado para revisão: ${data.creativeResult?.title || 'pronto'}`, 'success');
     } catch (e) {
-      $('cr-status').textContent = e.message;
+      window.adminFeedback.set('cr-status', e.message, 'error');
     } finally {
       busy = false;
     }
   }
 
   async function load() {
+    window.adminFeedback.set('cr-status', 'Buscando criativos…', 'loading');
+    const clearSkeleton = window.adminFeedback.skeleton('cr-list');
     try {
       const r = await fetch('/admin/team-data', { cache: 'no-store' });
       const data = await r.json();
-      if (r.ok) render(data);
-    } catch {}
+      if (!r.ok) throw Error(data.error || 'Falha ao carregar criativos.');
+      render(data);
+      window.adminFeedback.set('cr-status', '');
+    } catch (e) {
+      window.adminFeedback.set('cr-status', e.message);
+    } finally {
+      clearSkeleton();
+    }
   }
 
   async function saveBenchmark(benchmark) {
     if (busy) return;
     busy = true;
-    $('cr-status').textContent = 'Salvando referência na memória da Maya…';
+    window.adminFeedback.set('cr-status', 'Salvando referência na memória da Maya…', 'loading');
     try {
       const r = await fetch('/admin/team-data', {
         method: 'POST',
@@ -210,10 +226,11 @@
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Falha ao salvar referência.');
+      busy = false;
       render(data);
-      $('cr-status').textContent = `Maya aprendeu com "${data.benchmark?.title || 'referência'}"!`;
+      window.adminFeedback.set('cr-status', `Maya aprendeu com "${data.benchmark?.title || 'referência'}"!`, 'success');
     } catch (e) {
-      $('cr-status').textContent = e.message;
+      window.adminFeedback.set('cr-status', e.message, 'error');
     } finally {
       busy = false;
     }
@@ -224,7 +241,7 @@
     $('cr-seo-btn').onclick = async () => {
       if (busy) return;
       busy = true;
-      $('cr-status').textContent = 'Beatriz & Lívia estão gerando Guia Comparativo SEO…';
+      window.adminFeedback.set('cr-status', 'Beatriz & Lívia estão gerando Guia Comparativo SEO…', 'loading');
       try {
         const r = await fetch('/admin/team-data', {
           method: 'POST',
@@ -233,10 +250,11 @@
         });
         const data = await r.json();
         if (!r.ok) throw Error(data.error || 'Falha ao gerar guia SEO.');
+        busy = false;
         render(data);
-        $('cr-status').textContent = `Guia SEO publicado em /guia?slug=${data.guide?.slug || ''}`;
+        window.adminFeedback.set('cr-status', `Guia SEO publicado em /guia?slug=${data.guide?.slug || ''}`, 'success');
       } catch (e) {
-        $('cr-status').textContent = e.message;
+        window.adminFeedback.set('cr-status', e.message, 'error');
       } finally {
         busy = false;
       }

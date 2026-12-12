@@ -113,21 +113,21 @@
       mediaCursor = '';
       media = [];
       $('thread').hidden = true;
-      $('comments-status').textContent = 'Selecione uma publicação.';
+      window.adminFeedback.set('ig-comments-status', 'Selecione uma publicação.');
       renderMedia();
     }
     $('media-more').disabled = true;
     $('media-more').hidden = !mediaCursor;
-    $('status').textContent = 'Carregando publicações…';
+    window.adminFeedback.set('ig-status', 'Buscando publicações…', 'loading');
     try {
       const data = await api('media', { account: $('account').value, after: mediaCursor });
       if (version !== mediaRequest) return;
       media = merge(media, data.items);
       mediaCursor = data.next;
-      $('status').textContent = media.length ? '' : 'A Meta não retornou publicações para esta conta.';
+      window.adminFeedback.set('ig-status', media.length ? '' : 'A Meta não retornou publicações para esta conta.');
       renderMedia();
     } catch (error) {
-      if (version === mediaRequest) $('status').textContent = error.message;
+      if (version === mediaRequest) window.adminFeedback.set('ig-status', error.message);
     } finally {
       if (version === mediaRequest) {
         $('media-more').hidden = !mediaCursor;
@@ -146,7 +146,7 @@
       renderMedia();
     }
     $('comments-more').disabled = true;
-    $('comments-status').textContent = 'Carregando comentários…';
+    window.adminFeedback.set('ig-comments-status', 'Buscando comentários…', 'loading');
     try {
       const data = await api('comments', { account: $('account').value, media: id, after: commentsCursor });
       if (version !== commentsRequest) return;
@@ -154,9 +154,9 @@
       commentsCursor = data.next;
       $('thread').hidden = false;
       renderComments();
-      $('comments-status').textContent = comments.length ? '' : 'Nenhum comentário retornado nesta publicação.';
+      window.adminFeedback.set('ig-comments-status', comments.length ? '' : 'Nenhum comentário retornado nesta publicação.');
     } catch (error) {
-      if (version === commentsRequest) $('comments-status').textContent = error.message;
+      if (version === commentsRequest) window.adminFeedback.set('ig-comments-status', error.message);
     } finally {
       if (version === commentsRequest) {
         $('comments-more').hidden = !commentsCursor;
@@ -170,11 +170,11 @@
     commentsRequest++;
     $('refresh').disabled = true;
     $('workspace').hidden = true;
-    $('status').textContent = 'Consultando contas autorizadas na Meta…';
+    window.adminFeedback.set('ig-status', 'Consultando contas autorizadas na Meta…', 'loading');
     try {
       const { accounts } = await api('accounts');
       if (!accounts.length) {
-        $('status').textContent = 'Nenhuma conta profissional encontrada. Vincule o Instagram a uma Página do Facebook e confira o acesso concedido ao app.';
+        window.adminFeedback.set('ig-status', 'Nenhuma conta profissional encontrada. Vincule o Instagram a uma Página do Facebook e confira o acesso concedido ao app.');
         return;
       }
       const previous = $('account').value;
@@ -183,7 +183,7 @@
       $('workspace').hidden = false;
       await loadMedia();
     } catch (error) {
-      $('status').textContent = error.message;
+      window.adminFeedback.set('ig-status', error.message);
     } finally {
       $('refresh').disabled = false;
     }
@@ -209,15 +209,16 @@
     }
     const item = editing;
     $('save').disabled = $('cancel').disabled = true;
-    $('editor-status').textContent = 'Salvando…';
+    window.adminFeedback.set('ig-editor-status', 'Salvando resposta…', 'loading');
     try {
       const { status } = await api('draft', {}, { account: $('account').value, media: activeMedia, comment: item.id, reply });
       item.status = status;
       $('editor').close();
       renderComments();
-      $('comments-status').textContent = 'Resposta encaminhada para revisão.';
+      window.adminFeedback.set('ig-editor-status', '');
+      window.adminFeedback.set('ig-comments-status', 'Resposta encaminhada para revisão.', 'success');
     } catch (error) {
-      $('editor-status').textContent = error.message;
+      window.adminFeedback.set('ig-editor-status', error.message);
     } finally {
       $('save').disabled = $('cancel').disabled = false;
     }

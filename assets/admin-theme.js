@@ -9,6 +9,51 @@
     root.dataset.controlTheme=theme;
     document.dispatchEvent(new Event('control-theme-change'));
   }
+  // Keep the inline live region as the accessible announcement for visual toasts.
+  let toastStack;
+  const toastTimers = new Map();
+
+  function removeToast(toast) {
+    clearTimeout(toastTimers.get(toast));
+    toastTimers.delete(toast);
+    toast.remove();
+  }
+
+  function setFeedback(id, message, tone = '') {
+    const status = document.getElementById(id);
+    if (!status) return;
+    status.classList.toggle('admin-loading', tone === 'loading');
+    status.textContent = message || '';
+    if (!message || !['success', 'error', 'info'].includes(tone)) return;
+
+    if (!toastStack) {
+      toastStack = document.createElement('div');
+      toastStack.className = 'admin-toasts';
+      toastStack.setAttribute('aria-hidden', 'true');
+      document.body.append(toastStack);
+    }
+    const duplicate = [...toastStack.children].find(toast => toast.textContent === message);
+    if (duplicate) removeToast(duplicate);
+    if (toastStack.childElementCount >= 3) removeToast(toastStack.firstElementChild);
+    const toast = document.createElement('div');
+    toast.className = 'admin-toast is-' + tone;
+    toast.textContent = message;
+    toastStack.append(toast);
+    toastTimers.set(toast, setTimeout(() => removeToast(toast), tone === 'error' ? 6500 : 4200));
+  }
+
+  function showSkeleton(id) {
+    const region = document.getElementById(id);
+    if (!region || region.childElementCount) return () => {};
+    region.classList.add('admin-skeleton');
+    region.setAttribute('aria-busy', 'true');
+    return () => {
+      region.classList.remove('admin-skeleton');
+      region.removeAttribute('aria-busy');
+    };
+  }
+
+  window.adminFeedback = { set: setFeedback, skeleton: showSkeleton };
   apply();
   document.addEventListener('DOMContentLoaded',()=>{
     const control=document.getElementById('control-theme');
