@@ -466,7 +466,7 @@ test('offers use official sale prices and preserve the selected affiliate link',
 test('OAuth Preview requires an explicit origin and uses the same canonical callback',async()=>{
  const preview='https://feature-control-theme.meccartplace.pages.dev';
  const production='https://meccartplace.pages.dev';
- const request=new Request(preview+'/admin/oauth/start');
+ const request=new Request(preview+'/admin/oauth/start',{headers:{Cookie:'mc_admin_session=fixture.session'}});
  const env={MELI_OAUTH_ORIGIN:preview};
  assert.equal(oauthRedirect(request,{}),null);
  assert.equal(oauthRedirect(new Request(production),{}),production+'/admin/oauth/callback');
@@ -476,12 +476,13 @@ test('OAuth Preview requires an explicit origin and uses the same canonical call
  assert.equal((await startOAuth({request,env:{}})).status,400);
  const d=db();
  try{
-  const result=await startOAuth({request,env:{...env,TRAFFIC_DB:d,MELI_CLIENT_ID:'123',MELI_CLIENT_SECRET:'fixture',MELI_TOKEN_KEY:'A'.repeat(43)}});
+  const result=await startOAuth({request,env:{...env,TRAFFIC_DB:d,MELI_CLIENT_ID:'123',MELI_CLIENT_SECRET:'fixture',MELI_TOKEN_KEY:'A'.repeat(43),MELI_EXPECTED_USER_ID:'123456789012'}});
   assert.equal(result.status,302);
   const location=new URL(result.headers.get('Location'));
   assert.equal(location.origin,'https://auth.mercadolivre.com.br');
   assert.equal(location.searchParams.get('redirect_uri'),preview+'/admin/oauth/callback');
   assert.equal(location.searchParams.get('code_challenge_method'),'S256');
+  assert.equal(location.searchParams.get('scope'),'read offline_access');
   assert.match(result.headers.get('Set-Cookie'),/HttpOnly; SameSite=Lax/);
  }finally{d.close()}
 });
@@ -1255,5 +1256,101 @@ test('partner ecosystem manages affiliate platforms, multi-source prices and bes
   assert.ok(bs.ok);
   const saved = await listBestsellers(d);
   assert.equal(saved[0].stock_readiness, 'priority_stock');
+ } finally { d.close(); }
+});
+
+test('Mercado Livre Preview binds authorization to the approved account and rotates the refresh token', async t => {
+ const d = db();
+ const origin = 'https://feature-control-theme.meccartplace.pages.dev';
+ const expected = '987654321012';
+ const env = { TRAFFIC_DB:d, MELI_OAUTH_ORIGIN:origin, MELI_EXPECTED_USER_ID:expected,
+  MELI_CLIENT_ID:'123', MELI_CLIENT_SECRET:'fixture',
+  MELI_TOKEN_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url'),
+  MELI_ACCESS_TOKEN:'unused-legacy-fixture',
+ };
+ const { onRequestGet: callback } = await import('../functions/admin/oauth/callback.js');
+ const { accessToken, oauthStatus } = await import('../lib/meli-oauth.js');
+ let tokenResult = 'accepted';
+ let exchanges = 0;
+ let identities = 0;
+ let challenge;
+ t.mock.method(globalThis, 'fetch', async (url, options) => {
+  const path = new URL(url).pathname;
+  if (path === '/users/me') {
+   identities++;
+   assert.equal(options.headers.Authorization,'Bearer fixture-access');
+   return Response.json({id:expected, email:'not-for-storage@example.test'});
+  }
+  assert.equal(path,'/oauth/token');
+  exchanges++;
+  const grant = options.body.get('grant_type');
+  if (grant==='authorization_code') {
+   assert.equal(options.body.get('redirect_uri'),origin+'/admin/oauth/callback');
+   const proof = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(options.body.get('code_verifier')));
+   assert.equal(Buffer.from(proof).toString('base64url'), challenge);
+  } else {
+   assert.equal(grant,'refresh_token');
+   assert.equal(options.body.get('refresh_token'),tokenResult==='revoked'?'rotated-refresh':'initial-refresh');
+  }
+  if (tokenResult==='revoked') return Response.json({error:'invalid_grant'},{status:400});
+  return Response.json({
+   access_token:grant==='refresh_token'?'rotated-access':'fixture-access',
+   refresh_token:grant==='refresh_token'?'rotated-refresh':'initial-refresh',
+   expires_in:21600,user_id:tokenResult==='other-account'?'777':expected,
+   scope:tokenResult==='write-scope'?'read write offline_access':'offline_access read',
+  });
+ });
+
+ const start = async () => {
+  const response = await startOAuth({env,request:new Request(origin+'/admin/oauth/start',{headers:{Cookie:'mc_admin_session=fixture.session'}})});
+  assert.equal(response.status,302);
+  const redirect = new URL(response.headers.get('Location'));
+  challenge = redirect.searchParams.get('code_challenge');
+  return {state:redirect.searchParams.get('state'),cookie:response.headers.get('Set-Cookie').split(';')[0]};
+ };
+ const finish = (flow, session='fixture.session') => callback({
+  env, request:new Request(origin+'/admin/oauth/callback?code=fixture&state='+flow.state,
+   {headers:{Cookie:'mc_admin_session='+session+'; '+flow.cookie}}),
+ });
+
+ try {
+  assert.equal((await oauthStatus({...env,MELI_EXPECTED_USER_ID:undefined})).configured,false);
+  await assert.rejects(()=>accessToken(env),{message:'OAUTH_NOT_AUTHORIZED'});
+  let flow = await start();
+  assert.equal((await finish(flow,'different.session')).status,400);
+  assert.equal(exchanges,0);
+  tokenResult = 'other-account';
+  assert.equal((await finish(flow)).status,403);
+  assert.equal(identities,0);
+  assert.equal((await oauthStatus(env)).authorized,false);
+
+  flow = await start();
+  tokenResult = 'write-scope';
+  assert.equal((await finish(flow)).status,403);
+  assert.equal(identities,0);
+
+  flow = await start();
+  tokenResult = 'accepted';
+  assert.equal((await finish(flow)).status,303);
+  assert.equal((await finish(flow)).status,400);
+  assert.equal(identities,1);
+  assert.equal((await oauthStatus(env)).authorized,true);
+  const row = await d.prepare('SELECT encrypted FROM meli_oauth_credentials WHERE id=1').first();
+  assert.doesNotMatch(row.encrypted,/fixture-access|initial-refresh|not-for-storage/);
+  assert.equal(await accessToken(env),'fixture-access');
+
+  await d.prepare('UPDATE meli_oauth_credentials SET expires=1').run();
+  assert.equal(await accessToken(env),'rotated-access');
+  await d.prepare('UPDATE meli_oauth_credentials SET expires=1').run();
+  tokenResult = 'revoked';
+  await assert.rejects(()=>accessToken(env),{message:'OAUTH_INVALID_GRANT'});
+  const before = exchanges;
+  await assert.rejects(()=>accessToken(env),{message:'OAUTH_REAUTHORIZE'});
+  assert.equal(exchanges,before);
+  assert.equal((await oauthStatus(env)).state,'reconnect');
+  const audits = (await d.prepare('SELECT event,result FROM meli_oauth_audit').all()).results;
+  assert.ok(audits.some(row=>row.result==='OAUTH_ACCOUNT_MISMATCH'));
+  assert.ok(audits.some(row=>row.event==='refresh' && row.result==='ok'));
+  assert.doesNotMatch(JSON.stringify(audits),/fixture-access|initial-refresh|not-for-storage/);
  } finally { d.close(); }
 });

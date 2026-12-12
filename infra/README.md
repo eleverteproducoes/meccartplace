@@ -23,11 +23,18 @@
 - Próximos módulos: catálogo normalizado e parceiros; histórico de preços e auditoria; CMS/DAM (R2); analytics com consentimento conforme aplicável; autenticação individual/MFA e controle de acesso; testes e monitoramento.
 - A plataforma continua como afiliada: cliques não equivalem a vendas/comissões; usar relatórios autorizados dos parceiros.
 
-## OAuth Mercado Livre (nova integração)
-- Em produção, configure MELI_CLIENT_ID e MELI_CLIENT_SECRET (secret) tanto no Pages quanto no Worker.
-- Gere localmente uma chave aleatória de 32 bytes em base64url sem padding (43 caracteres) e configure o MESMO secret MELI_TOKEN_KEY nos dois ambientes. Não publique a chave; a troca da chave exige reautorização. Não use segredo gerado a partir do nome da empresa.
-- Após revisão e publicação em produção, abra https://meccartplace.pages.dev/admin/infraestrutura e escolha Conectar Mercado Livre. O redirect registrado deve ser https://meccartplace.pages.dev/admin/oauth/callback. Use a conta autorizada para testes. As tabelas OAuth são inicializadas na primeira conexão.
-- Tokens ficam cifrados no D1; renovação ocorre sob o lock da automação quando a validade estiver próxima do fim. Remova MELI_ACCESS_TOKEN estático, caso exista, para usar o fluxo novo.
-- MELI_AFFILIATE_OFFERS continua necessário nos dois ambientes para comparar ofertas previamente aprovadas. Valide permissões e anúncios efetivos antes de uso comercial.
-- Testes pendentes: autorização real, PKCE, persistência, renovação, expiração e cron no ambiente Cloudflare. Não considerar o fluxo validado apenas com o código publicado.
-- O token OAuth Meta/Instagram também é cifrado no D1, com uma chave AES-GCM derivada por HKDF de `MELI_TOKEN_KEY`. Mantenha o mesmo segredo em Pages e Worker dentro de cada ambiente. Em Preview, use somente uma chave do Preview. Os tokens sociais antigos são migrados na primeira leitura pelo Worker quando a chave válida está disponível; sem ela, o fluxo falha fechado e pede reconexão.
+## OAuth Mercado Livre
+
+### Preview
+
+- Use uma aplicação e um usuário de teste aprovados no DevCenter. Habilite PKCE S256 e apenas os escopos `read` e `offline_access`, com as permissões funcionais necessárias para ler os recursos usados pelo monitor.
+- Cadastre exatamente `https://feature-control-theme.meccartplace.pages.dev/admin/oauth/callback` como Redirect URI. Configure `MELI_OAUTH_ORIGIN` no Pages Preview para a origem correspondente. A configuração do Worker Preview já declara essa origem.
+- Configure o mesmo `MELI_CLIENT_ID`, `MELI_CLIENT_SECRET`, `MELI_TOKEN_KEY` e `MELI_EXPECTED_USER_ID` no Pages Preview e no Worker Preview. O último é o ID numérico do usuário de teste. Preserve a chave do Preview que já existe. Para uma instalação nova, a chave deve ter 32 bytes aleatórios em base64url sem padding.
+- Abra `/admin/infraestrutura` e conecte pelo navegador seguro com o usuário de teste. O callback confere o ID da conta e os escopos no servidor. A troca de chave, de conta ou um token revogado pode exigir nova autorização.
+- Configure `MELI_AFFILIATE_OFFERS` no Pages Preview e no Worker Preview para consultar somente anúncios previamente aprovados. Use o mesmo link na configuração e no catálogo. Confirme uma consulta bem-sucedida e a presença da oferta esperada antes de considerar o monitor validado.
+- O Preview usa OAuth para a conta configurada. Os tokens são cifrados no D1. Os registros de autorização e renovação guardam resultado e horário por 30 dias, sem tokens nem dados do perfil. A administração atual usa conta compartilhada, de modo que essa trilha não identifica operadores individuais.
+
+### Produção
+
+- Prepare a configuração equivalente somente após a aprovação explícita para produção. Use um aplicativo, uma conta e uma chave separados para produção. O redirect de produção é `https://meccartplace.pages.dev/admin/oauth/callback`.
+- As credenciais sociais usam uma chave AES-GCM derivada por HKDF de `MELI_TOKEN_KEY`. Preserve a chave do ambiente para manter os vínculos existentes.

@@ -48,7 +48,7 @@ function fromBase64Url(text) {
 
 async function createSessionToken(secret) {
   const exp = Date.now() + SESSION_TTL_SECONDS * 1000;
-  const payload = toBase64Url(encoder.encode(JSON.stringify({ exp })));
+  const payload = toBase64Url(encoder.encode(JSON.stringify({ exp, id: crypto.randomUUID() })));
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(payload)));
   return payload + '.' + toBase64Url(sig);
 }
@@ -259,7 +259,7 @@ export async function onRequest({ request, env, next }) {
     headers.set('Content-Type', 'text/html; charset=utf-8');
     securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     headers.set('Referrer-Policy', 'same-origin');
-    return new Response(loginPage({ next: safeNext(path + url.search), fields, social }), { status: 401, headers });
+    return new Response(loginPage({ next: path === '/admin/oauth/callback' ? '/admin/infraestrutura' : safeNext(path + url.search), fields, social }), { status: 401, headers });
   }
 
   const response = await next();

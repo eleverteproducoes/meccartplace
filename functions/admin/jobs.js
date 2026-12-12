@@ -1,3 +1,4 @@
+import { canReadMarketplace } from '../../lib/meli-oauth.js';
 import { jobStatus, setRule, runJob, validRule, jobs } from '../../lib/jobs.js';
 import { automationHealth } from '../../lib/ai-team.js';
 
@@ -12,7 +13,7 @@ export async function onRequestGet({ env }) {
     return Response.json({
       ...statusData,
       automationHealth: health,
-      offersConfigured: !!(env.MELI_AFFILIATE_OFFERS && (env.MELI_ACCESS_TOKEN || (env.MELI_CLIENT_ID && env.MELI_CLIENT_SECRET && env.MELI_TOKEN_KEY))),
+      offersConfigured: !!(env.MELI_AFFILIATE_OFFERS && canReadMarketplace(env)),
     });
   } catch {
     return fail('Central indisponível.', 503);
