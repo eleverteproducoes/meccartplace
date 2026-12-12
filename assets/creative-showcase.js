@@ -264,7 +264,7 @@
     if (!rafId) rafId = requestAnimationFrame(tickAnimations);
   }
 
-  function renderGrid() {
+  function renderGrid({ selection } = {}) {
     if (rafId) cancelAnimationFrame(rafId);
     rafId = 0;
     players.clear();
@@ -281,6 +281,16 @@
       if (trFilter && c.reelScript?.triggerType !== trFilter) return false;
       return true;
     });
+
+    const picker = $('vit-entry');
+    const active = selection ?? picker.value;
+    const ids = filtered.map(creative => creative.id);
+    picker.replaceChildren(new Option('Todos os criativos', '*'),
+      ...filtered.map(creative => new Option(creative.title, creative.id)));
+    picker.value = active === '*' || ids.includes(active) ? active : ids[0] || '*';
+    picker.disabled = !filtered.length;
+    const selected = picker.value === '*' ? filtered : filtered.filter(creative => creative.id === picker.value);
+    grid.classList.toggle('vit-grid-single', selected.length === 1);
 
     if (!filtered.length) {
       const empty = el('div', 'admin-empty');
@@ -302,7 +312,7 @@
       return;
     }
 
-    for (const c of filtered) {
+    for (const c of selected) {
       const card = el('article', 'vit-card');
       const phone = el('div', 'vit-phone');
       const canvas = el('canvas', 'vit-canvas');
@@ -414,11 +424,12 @@
   $('vit-view-mode').onchange = renderGrid;
   $('vit-filter-status').onchange = renderGrid;
   $('vit-filter-trigger').onchange = renderGrid;
+  $('vit-entry').onchange = renderGrid;
 
   $('vit-play-all').onclick = () => {
-    if ($('vit-view-mode').value !== 'reel') {
+    if ($('vit-view-mode').value !== 'reel' || $('vit-entry').value !== '*') {
       $('vit-view-mode').value = 'reel';
-      renderGrid();
+      renderGrid({ selection: '*' });
     }
     const now = performance.now();
     for (const p of players.values()) {

@@ -1,4 +1,4 @@
-﻿import { sidebar } from '../../lib/admin-shell.js';
+﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -23,6 +23,8 @@ export function onRequestGet() {
     <a href="/admin/conexoes" class="btn btn-outline-secondary">Redes e Mídias</a>
   </div>
 </header>
+${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']])}
+
 <p id="pub-status" role="status"></p>
 
 <section class="card panel" style="margin-bottom:18px">
@@ -50,7 +52,7 @@ export function onRequestGet() {
   </div>
 </section>
 
-<div class="pub-layout">
+<div class="pub-layout" id="editar-criativo">
   <section class="card panel">
     <div class="panel-header">
       <div><h2>Editor ao vivo do criativo</h2><p class="hint">Edição instantânea na moldura ao lado, sem gastar cota de IA.</p></div>
@@ -191,13 +193,13 @@ export function onRequestGet() {
   </aside>
 </div>
 
-<section class="card panel" style="margin-top:20px">
+<section class="card panel" style="margin-top:20px" id="resultado-publicacao">
   <div class="panel-header">
     <div><h2>Resultado do Teste &amp; Publicação</h2><p class="hint">Validação dos campos da versão aprovada.</p></div>
   </div>
   <div id="pub-report"><p class="hint">Clique em "Simular / Testar Publicação" para conferir imagem, título e aviso de afiliado.</p></div>
 </section>
-<section class="card panel" style="margin-top:20px">
+<section class="card panel" style="margin-top:20px" id="agendamentos">
   <div class="panel-header">
     <div><h2>Histórico de agendamentos</h2><p class="hint">Agendamentos anteriores aguardam envio manual.</p></div>
   </div>

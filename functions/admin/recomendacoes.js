@@ -1,4 +1,4 @@
-import { sidebar } from '../../lib/admin-shell.js';
+import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -19,8 +19,10 @@ export function onRequestGet() {
     <button id="rec-refresh" type="button" class="btn btn-primary">Atualizar</button>
   </div>
 </header>
+${workspaceLinks([['acoes-recomendadas', 'Recomendações'], ['importar-link', 'Importar produto']])}
+
 <p id="rec-status" role="status"></p>
-<section class="card panel" style="margin-bottom:18px">
+<section class="card panel" style="margin-bottom:18px" id="importar-link">
   <div class="panel-header"><div><h2>Importar produto em 1 clique</h2><p class="hint">Cole o link do Mercado Livre ou meli.la: o ecossistema busca nome, descrição, baixa a foto em WebP e submete ao Conselho.</p></div></div>
   <form id="quick-import-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
     <input id="quick-import-url" type="url" class="form-control" style="flex:2 1 280px" required placeholder="https://meli.la/... ou https://www.mercadolivre.com.br/...">
@@ -28,8 +30,8 @@ export function onRequestGet() {
     <button id="quick-import-btn" type="submit" class="btn btn-primary">Importar e aprovar</button>
   </form>
 </section>
-<div id="rec-charts" class="team-grid"></div>
-<section class="card panel">
+<div id="rec-charts" class="team-grid" data-workspace-for="acoes-recomendadas"></div>
+<section class="card panel" id="acoes-recomendadas">
   <div class="panel-header"><div><h2>O que fazer agora (por especialista)</h2><p class="hint">Cada cartão traduz a última análise do Ecossistema de IA em uma ação simples.</p></div></div>
   <div id="rec-cards" class="team-grid"></div>
 </section>

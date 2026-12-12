@@ -1,4 +1,4 @@
-import { sidebar, sectionLinks } from '../../lib/admin-shell.js';
+import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -18,7 +18,7 @@ export function onRequestGet() {
     <button id="team-run-all" type="button" class="btn btn-primary" disabled>Executar rodada</button>
   </div>
 </header>
-${sectionLinks([['especialistas','Especialistas'],['team-proposals-panel','Propostas'],['team-conversations-panel','Conversas'],['diario','Diário']])}
+${workspaceLinks([['especialistas','Especialistas'],['team-proposals-panel','Propostas'],['team-conversations-panel','Conversas'],['diario','Diário']])}
 <section class="team-hero" aria-label="Status do Ecossistema de IA">
   <div class="team-hero-status">
     <span class="team-pill" id="team-provider-pill" data-state="idle"><span class="team-dot"></span><span id="team-provider-status">Verificando conexão…</span></span>

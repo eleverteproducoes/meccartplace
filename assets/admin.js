@@ -190,6 +190,9 @@ periods.addEventListener('change', () => {
   refresh();
 });
 document.addEventListener('control-theme-change', () => { if(lastData) render(lastData); });
+document.addEventListener('admin-workspace-change', event => {
+  if (event.detail === 'trafego' && lastData) drawActivity(lastData);
+});
 refresh();
 
 byId('refresh-now').addEventListener('click', refresh);

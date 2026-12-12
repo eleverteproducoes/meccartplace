@@ -11,7 +11,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/creative-showcase.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/creative-showcase.js" defer></script>
-</head><body>${sidebar('/admin/vitrine-criativos')}<main>
+</head><body>${sidebar('/admin/vitrine-criativos')}<main class="workspace-page">
 <header class="page-header">
   <div>
     <h1>Vitrine de Stories &amp; Reels em Tempo Real</h1>
@@ -50,6 +50,12 @@ export function onRequestGet() {
   </div>
 </section>
 
-<div id="vit-grid" class="vit-grid"></div>
+<div class="vit-workspace">
+  <div class="vit-picker">
+    <label class="form-label" for="vit-entry">Criativo</label>
+    <select id="vit-entry" class="form-select" disabled><option value="">Aguardando criativos</option></select>
+  </div>
+  <div id="vit-grid" class="vit-grid"></div>
+</div>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

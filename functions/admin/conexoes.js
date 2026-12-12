@@ -1,4 +1,4 @@
-import { sidebar, sectionLinks } from '../../lib/admin-shell.js';
+import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -17,7 +17,7 @@ export function onRequestGet() {
   <div><h1>Redes Sociais e Mídias</h1><p>Acompanhe publicações, organize comentários e prepare respostas para revisão.</p></div>
   <a href="/admin/marketing#oferta-instagram" class="btn btn-outline-secondary">Preparar oferta no Marketing</a>
 </header>
-${sectionLinks([['instagram','Instagram'],['canais','Canais e conexões']])}
+${workspaceLinks([['instagram','Instagram'],['canais','Canais e conexões']])}
 <section id="instagram" class="card panel social-inbox" aria-labelledby="ig-inbox-title">
   <div class="panel-header">
     <h2 id="ig-inbox-title">Instagram</h2>

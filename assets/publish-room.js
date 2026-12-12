@@ -54,14 +54,10 @@
   }
 
   function ensureImage(url) {
-    if (!url) {
-      state.loadedImg = null;
-      state.loadedImgUrl = '';
-      drawPreview();
-      return;
-    }
-    if (state.loadedImgUrl === url && state.loadedImg) return;
+    if (state.loadedImgUrl === url) return;
     state.loadedImgUrl = url;
+    state.loadedImg = null;
+    if (!url) return;
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -398,7 +394,7 @@
   }
 
   function updateAffiliateBioLink(productId, explicitLink = '') {
-    const elLink = pub-bio-link;
+    const elLink = $('pub-bio-link');
     if (!elLink) return;
     const prod = state.catalog.find((p) => p.id === productId);
     const raw = String(explicitLink || prod?.link || '').trim();
@@ -680,6 +676,7 @@
       try {
         const out = await apiPost({ action: 'creative_test_publish', creative: getFormCreative() });
         renderReport(out);
+        window.adminWorkspace?.show('resultado-publicacao', { scroll: true });
         window.adminFeedback.set('pub-status', out.testResult?.readyToPublish
           ? 'Simulação concluída. O material aprovado pode ser enviado manualmente.'
           : 'Simulação concluída. Confira as pendências no relatório.', 'info');
@@ -741,6 +738,9 @@
     }
   }
 
+  document.addEventListener('admin-workspace-change', event => {
+    if (event.detail !== 'editar-criativo' && state.reelPlaying) stopReelLoop();
+  });
   init().catch(() => {
     window.adminFeedback.set('pub-status', 'Não foi possível carregar a Sala de Publicação.');
   });

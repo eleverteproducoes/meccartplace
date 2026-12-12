@@ -1,4 +1,4 @@
-import { sidebar } from '../../lib/admin-shell.js';
+import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -20,10 +20,12 @@ export function onRequestGet() {
     <a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação</a>
   </div>
 </header>
+${workspaceLinks([['criar-criativo', 'Criar'], ['cr-requests-panel', 'Pedidos dos agentes'], ['criativos-salvos', 'Criativos'], ['referencias', 'Referências']])}
+
 <p id="cr-status" role="status"></p>
 <div id="cr-epc-bar" class="agent-actions" style="flex-wrap:wrap;gap:8px;margin-bottom:14px"></div>
 
-<section class="card panel" style="margin-bottom:18px">
+<section class="card panel" style="margin-bottom:18px" id="criar-criativo">
   <div class="panel-header"><div><h2>Ferramentas Visuais &amp; Criação por Agente</h2><p class="hint">Escolha quem pede o criativo ou ajuste duração, gatilho e cor abaixo.</p></div></div>
   <div class="role-toolbar" style="margin-bottom:10px">
     <button type="button" class="btn btn-outline-primary cr-req-btn" data-req="researcher">Lívia → Reel (interesse)</button>
@@ -67,7 +69,7 @@ export function onRequestGet() {
   <input id="cr-hypothesis" type="text" class="form-control" maxlength="200" placeholder="Hipótese opcional (ex.: Testar gancho focado em fixação prolongada no Lattafa Asad)">
 </section>
 
-<section class="card panel" style="margin-bottom:18px">
+<section class="card panel" style="margin-bottom:18px" id="referencias">
   <div class="panel-header"><div><h2>Memória de Aprendizado da Maya (Dentro &amp; Fora do Site)</h2><p class="hint">Salve posts virais de fora ou marque os melhores do site para a Maya repetir o padrão.</p></div></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:10px">
     <input id="bm-title" type="text" class="form-control" maxlength="120" placeholder="Título do post vencedor (ex.: Reel viral perfume árabe)">
@@ -93,6 +95,6 @@ export function onRequestGet() {
   <div id="cr-requests" class="team-grid"></div>
 </section>
 
-<div id="cr-list" class="team-grid"></div>
+<section id="criativos-salvos" aria-label="Criativos salvos"><div id="cr-list" class="team-grid"></div></section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

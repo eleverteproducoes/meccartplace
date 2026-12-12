@@ -1,4 +1,4 @@
-import { sidebar } from '../../lib/admin-shell.js';
+import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -19,6 +19,8 @@ export function onRequestGet() {
     <a href="/admin/equipe" class="btn btn-outline-secondary">Ecossistema de IA</a>
   </div>
 </header>
+${workspaceLinks([['conversa-conselho', 'Conversar'], ['mudancas-vitrine', 'Mudanças aplicadas'], ['deliberacoes', 'Deliberações']])}
+
 <p id="chat-status" role="status"></p>
 <section class="card panel" aria-labelledby="council-filters-title">
  <div class="panel-header"><div><h2 id="council-filters-title">Filtrar deliberações</h2><p id="chat-count"></p></div></div>
@@ -41,11 +43,11 @@ export function onRequestGet() {
  <option value="voting">Em votação</option><option value="debate">Apenas debate</option><option value="review">Aguarda revisão</option>
  <option value="draft">Rascunho criado</option><option value="manual">Liberada para uso manual</option><option value="closed">Encerrada</option></select></label></div>
 </section>
-<section class="card panel" aria-labelledby="council-applied-title">
+<section class="card panel" id="mudancas-vitrine" aria-labelledby="council-applied-title">
  <div class="panel-header"><div><h2 id="council-applied-title">Mudanças aplicadas na vitrine</h2><p>Publicações aprovadas pela administração.</p></div></div>
  <div id="chat-applied" class="decision-feed"></div>
 </section>
-<div class="chatroom-layout">
+<div class="chatroom-layout" id="conversa-conselho">
   <aside id="presidencia" class="card panel chatroom-side">
     <div class="panel-header" style="margin-top:18px"><div><h2>Membros presentes</h2></div></div>
     <div id="chat-members" class="chat-members"></div>
@@ -62,7 +64,7 @@ export function onRequestGet() {
     </form>
   </section>
 </div>
-<section class="card panel" style="margin-top:18px">
+<section class="card panel" style="margin-top:18px" id="deliberacoes">
   <div class="panel-header"><div><h2>Histórico de deliberações</h2><p class="hint">Votos, pareceres e encaminhamentos.</p></div></div>
   <div id="chat-decisions" class="decision-feed"></div>
 </section>

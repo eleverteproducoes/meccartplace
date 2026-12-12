@@ -53,9 +53,90 @@
     };
   }
 
+  function setupWorkspace() {
+    const nav = document.querySelector('[data-workspace-nav]');
+    if (!nav) return;
+    const workspace = nav.closest('main');
+    const entries = Array.from(nav.querySelectorAll('a[href^="#"]'), link => ({
+      link, section: document.getElementById(link.hash.slice(1)),
+    })).filter(({ section }) => workspace.contains(section));
+    if (entries.length < 2) return;
+
+    const related = Array.from(workspace.querySelectorAll('[data-workspace-for]'));
+    for (const entry of entries) {
+      entry.panels = [entry.section, ...related.filter(panel => panel.dataset.workspaceFor === entry.section.id)];
+    }
+    workspace.classList.add('workspace-page');
+
+    let selected;
+    function activate(entry) {
+      if (selected === entry) return;
+      selected = entry;
+      for (const { link, panels } of entries) {
+        const active = link === entry.link;
+        if (active) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+        for (const panel of panels) panel.toggleAttribute('data-workspace-inactive', !active);
+      }
+      if (entry.section instanceof HTMLDetailsElement) entry.section.open = true;
+      document.dispatchEvent(new CustomEvent('admin-workspace-change', { detail: entry.section.id }));
+    }
+
+    function findTarget(hash) {
+      try { return document.getElementById(decodeURIComponent(hash.slice(1))); }
+      catch { return null; }
+    }
+
+    function followLocation() {
+      const target = findTarget(location.hash);
+      const entry = target && entries.find(item => item.panels.some(panel => panel.contains(target)));
+      activate(entry || entries[0]);
+      if (entry) target.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+
+    function show(id, { scroll = false } = {}) {
+      const entry = entries.find(item => item.section.id === id);
+      if (!entry) return;
+      if (location.hash !== entry.link.hash) history.pushState(null, '', entry.link.hash);
+      const focusWasInPanel = selected?.panels.some(panel => panel.contains(document.activeElement));
+      activate(entry);
+      if (scroll) {
+        entry.section.setAttribute('tabindex', '-1');
+        entry.section.focus({ preventScroll: true });
+        entry.section.scrollIntoView({ block: 'nearest' });
+      } else if (focusWasInPanel) {
+        entry.link.focus({ preventScroll: true });
+      }
+    }
+
+    nav.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const entry = entries.find(item => item.link === event.target.closest('a'));
+      if (!entry) return;
+      event.preventDefault();
+      show(entry.section.id);
+    });
+    nav.addEventListener('keydown', event => {
+      const index = entries.findIndex(entry => entry.link === event.target);
+      if (index < 0) return;
+      const next = { ArrowLeft: (index + entries.length - 1) % entries.length, ArrowRight: (index + 1) % entries.length,
+        Home: 0, End: entries.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const entry = entries[next];
+      show(entry.section.id);
+      entry.link.focus();
+    });
+    window.adminWorkspace = { show };
+    followLocation();
+    window.addEventListener('hashchange', followLocation);
+    window.addEventListener('popstate', followLocation);
+  }
+
   window.adminFeedback = { set: setFeedback, skeleton: showSkeleton };
   apply();
   document.addEventListener('DOMContentLoaded',()=>{
+    setupWorkspace();
     const control=document.getElementById('control-theme');
     if(control){control.value=preference;control.addEventListener('change',()=>{preference=control.value;try{localStorage.setItem(key,preference)}catch{}apply()})}
     function highlight(){

@@ -1,4 +1,4 @@
-import { sectionLinks, sidebar } from '../../lib/admin-shell.js';
+import { workspaceLinks, sidebar } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plataformas &amp; Estoque | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/partners.js" defer></script><script src="/assets/admin-theme.js"></script></head><body>${sidebar('/admin/parceiros')}<main>
@@ -9,7 +9,7 @@ export function onRequestGet() {
   </div>
   <button id="evaluate-bestsellers" class="btn btn-primary" type="button">Avaliar mais vendidos com a Pesquisadora (IA)</button>
 </div>
-${sectionLinks([['plataformas', 'Plataformas & Mídias'], ['estoque', 'Catálogo & Estoque Futuro'], ['interacoes', 'Interações dos Agentes']])}
+${workspaceLinks([['plataformas', 'Plataformas & Mídias'], ['estoque', 'Catálogo & Estoque Futuro'], ['interacoes', 'Interações dos Agentes']])}
 
 <section id="partner-kpis" class="partner-kpis" aria-label="Resumo do ecossistema"></section>
 

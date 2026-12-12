@@ -1,4 +1,4 @@
-import { sidebar } from '../../lib/admin-shell.js';
+import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet() {
   return new Response(`<!doctype html>
 <html lang="pt-BR" data-bs-theme="light">
@@ -27,6 +27,8 @@ ${sidebar('/admin')}
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
+${workspaceLinks([['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
+
   <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Gerenciar catálogo</a><a class="btn btn-outline-secondary" href="/admin/ofertas">Ver ofertas verificadas</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
   <section id="visao-operacional" class="card panel" style="margin-bottom:18px">
     <div class="panel-header">
@@ -52,7 +54,7 @@ ${sidebar('/admin')}
     </div>
     <p id="empty-chart" hidden>Nenhuma atividade registrada neste período.</p>
   </section>
-  <div class="distribution">
+  <div class="distribution" data-workspace-for="produtos">
     <section class="card panel"><h2>Cliques por produto</h2><div id="product-pie" class="pie"></div></section>
     <section class="card panel"><h2>Cliques por categoria</h2><div id="category-pie" class="pie"></div></section>
   </div>

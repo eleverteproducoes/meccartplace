@@ -221,6 +221,7 @@
       if (!r.ok) throw Error(data.error || 'Falha ao gerar criativo.');
       busy = false;
       render(data);
+      window.adminWorkspace?.show('criativos-salvos', { scroll: true });
       window.adminFeedback.set('cr-status', data.creativeResult?.reused
         ? `Rascunho atualizado: ${data.creativeResult.title}`
         : `Criado para revisão: ${data.creativeResult?.title || 'pronto'}`, 'success');
