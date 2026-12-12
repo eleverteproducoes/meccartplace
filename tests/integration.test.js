@@ -842,3 +842,67 @@ test('experiment scopes clicks and reconciled amounts to its dates and cannot ac
   assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(campaign).first()).status,'planned');
  }finally{d.close();}
 });
+
+test('Maya reuses campaign drafts and only exports material after administrative review',async()=>{
+ const d=db(),env={TRAFFIC_DB:d};
+ const {requestCreative,approvedCreative}=await import('../lib/social-creative.js');
+ const api=await import('../functions/admin/creative-data.js');
+ const campaign='c-'+'a'.repeat(24),origin='https://preview.example.test';
+ const row={id:campaign,name:'Asad',channel:'instagram',medium:'social',status:'planned',
+  date:'2026-12-13',caption:'',target:'lattafa-asad'};
+ const request=source=>api.onRequestPost({env,request:new Request(origin+'/admin/creative-data',{
+  method:'POST',headers:{Origin:source,'Content-Type':'application/json','Content-Length':String(JSON.stringify({campaign}).length)},
+  body:JSON.stringify({campaign}),
+ })});
+ try{
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  assert.ok(await saveCampaign(d,row,0));
+  assert.equal((await request('https://external.example.test')).status,403);
+  const result=await (await request(origin)).json();
+  assert.equal(result.status,'created');
+  const duplicate=await requestCreative(d,{campaignId:campaign,requester:'researcher'});
+  assert.deepEqual(duplicate,{id:result.id,status:'existing'});
+  assert.equal(await approvedCreative(d,result.id,origin),null);
+  const {proposals}=await teamStatus(d);
+  assert.equal(proposals[0].status,'awaiting_review');
+  assert.equal(proposals[0].payload.scenes.length,3);
+  assert.match(proposals[0].payload.caption,/Publicidade/);
+  assert.doesNotMatch(proposals[0].payload.caption,/R\$/);
+  assert.ok(await reviewAgentUpdate(env,result.id,true));
+  const asset=await approvedCreative(d,result.id,origin);
+  const url=new URL(asset.shareUrl);
+  assert.equal(url.searchParams.get('mc_campaign'),campaign);
+  assert.equal(url.hash,'#lattafa-asad');
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(campaign).first()).status,'planned');
+  await d.prepare("UPDATE marketing_campaigns SET status='paused' WHERE id=?").bind(campaign).run();
+  assert.equal(await approvedCreative(d,result.id,origin),null);
+ }finally{d.close();}
+});
+
+test('Lucas routes a verified offer to Maya and a repeated experiment can request a new version',async()=>{
+ const d=db(),env={TRAFFIC_DB:d},campaign='c-'+'b'.repeat(24);
+ const {requestCreative}=await import('../lib/social-creative.js');
+ try{
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+  assert.ok(await saveCampaign(d,{id:campaign,name:'Asad',channel:'instagram',medium:'social',status:'planned',
+   date:'2026-12-13',caption:'',target:product.id},0));
+  await runAgent(env,'priceintel');
+  assert.equal((await teamStatus(d)).proposals.length,0);
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:12990});
+  await runAgent(env,'priceintel');
+  const [first]=(await teamStatus(d)).proposals;
+  assert.equal(first.kind,'social_creative');
+  assert.match(first.payload.source,/Lucas/);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id='copywriter'").run();
+  const input={campaignId:campaign,requester:'experiment',reference:crypto.randomUUID()};
+  assert.equal((await requestCreative(d,input)).status,'paused');
+  await d.prepare("UPDATE ai_agents SET enabled=1 WHERE id='copywriter'").run();
+  const variant=await requestCreative(d,input);
+  assert.equal(variant.status,'created');
+  assert.notEqual(variant.id,first.id);
+  assert.equal((await requestCreative(d,input)).status,'existing');
+ }finally{d.close();}
+});
