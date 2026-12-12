@@ -1057,8 +1057,18 @@ test('review previews show live images and SEO, and prevent applying a stale com
   const proposal = d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'publisher',?,?,?,'awaiting_review')");
   await proposal.bind('photo','update_image','Foto do produto',JSON.stringify({productId:product.id,sourceLink:product.link,imageUrl:image})).run();
   await proposal.bind('seo','update_seo','Título global',JSON.stringify({fields:{seoTitle:'Novo título para aprovação'}})).run();
+  const imported = {name:'Colônia do anúncio',description:'Descrição fornecida pelo vendedor',category:'Perfumes',image,link:'https://meli.la/Proposta123',visible:true};
+  await proposal.bind('new-product','create_product','Importação',JSON.stringify({
+    product:imported, source:{title:imported.name,description:imported.description,imageOrigin:'listing'},
+  })).run();
+  await proposal.bind('historic-product','create_product','Importação anterior',JSON.stringify({
+    product:{...imported,image:current.fields.banner,link:'https://mercadolivre.com.br.example.invalid/oferta'},
+  })).run();
+  const checked = Date.now();
+  await d.prepare("UPDATE automation_state SET offers=?,finished=?,enabled=1,status='ok' WHERE id=1")
+    .bind(JSON.stringify({[product.id]:{price:145.9,link:product.link}}),checked).run();
   await proposal.bind('unsupported-price','update_product','Sugestão de preço',JSON.stringify({productId:product.id,changes:{price:'R$ 99,90'}})).run();
-  for(const id of ['photo','seo','unsupported-price'])
+  for(const id of ['photo','seo','unsupported-price','new-product','historic-product'])
    await d.prepare("INSERT INTO ai_executive_decisions VALUES(?,'support','Apoiado','Lição','{}',1)").bind(id).run();
 
   const list = await (await onRequestGet({env,request:new Request(url)})).json();
@@ -1066,6 +1076,19 @@ test('review previews show live images and SEO, and prevent applying a stale com
   assert.equal(photo.preview.siteUrl,'/#lattafa-asad');
   assert.deepEqual(photo.preview.changes[0].before,[product.image]);
   assert.deepEqual(photo.preview.changes[0].after,[image]);
+  assert.equal(photo.preview.product.title,product.name);
+  assert.equal(photo.preview.product.image,image);
+  assert.equal(photo.preview.product.listing,product.link);
+  assert.equal(photo.preview.product.price?.checkedAt,checked);
+  const proposed = list.items.find(item=>item.id==='new-product').preview.product;
+  assert.equal(proposed.title,imported.name);
+  assert.equal(proposed.source.description,imported.description);
+  assert.equal(proposed.image,imported.image);
+  assert.equal(proposed.price,null);
+  const historical = list.items.find(item=>item.id==='historic-product').preview.product;
+  assert.equal(historical.image,null);
+  assert.equal(historical.listing,null);
+  assert.match(historical.imageNote,/ilustrativa/);
   assert.equal(list.items.find(item=>item.id==='seo').preview.changes[0].before,current.fields.seoTitle);
   assert.equal(list.items.find(item=>item.id==='unsupported-price').actionable,false);
   assert.equal((await review({id:'unsupported-price',approve:true,revision:0})).status,409);
@@ -1081,6 +1104,17 @@ test('review previews show live images and SEO, and prevent applying a stale com
   assert.equal(final.revision,2);
   assert.equal(final.fields.seoTitle,'Novo título para aprovação');
   assert.equal(final.fields.seoDescription,'Descrição alterada no editor');
+ } finally { d.close(); }
+});
+
+test('link import does not propose catalogue placeholders when the listing provides no image', async t => {
+ const d = db();
+ try {
+  const { importProductFromLink } = await import('../lib/ai-team.js');
+  const fetch = t.mock.method(globalThis,'fetch',async () => new Response('<meta property="og:title" content="Produto do anúncio">'));
+  await assert.rejects(importProductFromLink({TRAFFIC_DB:d,GEMINI_API_KEY:'test'},'https://meli.la/Ficticio123'), /não forneceu título e foto/);
+  assert.equal(fetch.mock.callCount(),1);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS total FROM ai_proposals WHERE kind='create_product'").first()).total,0);
  } finally { d.close(); }
 });
 

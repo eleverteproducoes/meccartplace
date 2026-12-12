@@ -4,7 +4,7 @@ export function onRequestGet(){
  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1"><title>Revisões dos agentes | MECCARTPLACE</title>
  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-theme.js"></script>
- <link rel="stylesheet" href="/assets/social-creative.css"><script src="/assets/agent-reviews.js" type="module"></script></head><body>${sidebar('/admin/revisoes')}
+ <link rel="stylesheet" href="/assets/social-creative.css"><link rel="stylesheet" href="/assets/team.css"><script src="/assets/agent-reviews.js" type="module"></script></head><body>${sidebar('/admin/revisoes')}
  <main id="admin-content" tabindex="-1"><header class="page-header"><div><h1>Revisões dos agentes</h1>
  <p>Revise as propostas antes de liberar mudanças. Responsável pela decisão: administrador do painel.</p></div></header>
 ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências']])}
@@ -13,6 +13,7 @@ ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências'
  <div class="panel-header"><div><h2>Propostas para revisão</h2><p id="review-count"></p></div>
  <button id="review-refresh" class="btn btn-outline-secondary" type="button">Atualizar fila</button></div>
  <div class="decision-filters">
+ <label>Buscar proposta<input id="review-search" type="search" class="form-control" placeholder="Produto ou proposta"></label>
  <label>Agente<select id="review-agent" class="form-select"><option value="">Todos</option><option value="researcher">Lívia</option><option value="copywriter">Maya</option>
  <option value="siteeditor">Sofia</option><option value="analyst">Rafaela</option><option value="producthunter">Caio</option>
  <option value="priceintel">Lucas</option><option value="publisher">Beatriz</option><option value="partnerhunter">Gabriel</option>
@@ -23,5 +24,8 @@ ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências'
  <label>Situação<select id="review-state" class="form-select"><option value="">Todas</option><option value="review">Aguarda revisão</option>
  <option value="manual">Liberadas para uso manual</option></select></label></div>
  <p id="review-status" role="status">Buscando propostas…</p>
- <div id="review-items"></div></section></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+ <div id="review-items" class="team-feed-layout review-workspace">
+   <div id="review-list" class="team-feed team-entry-list" role="group" aria-label="Escolher proposta"></div>
+   <div id="review-detail" class="review-detail" hidden></div>
+ </div></section></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }

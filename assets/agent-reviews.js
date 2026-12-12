@@ -6,6 +6,9 @@ const requested = new URLSearchParams(location.search).get('id');
 const clock = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 const filters = ['review-agent', 'review-impact', 'review-state'];
 let focusPending = Boolean(requested);
+let selectedId = requested;
+let loading = false;
+const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 let queue = [];
 let reviewing = false;
 
@@ -22,6 +25,63 @@ function link(label, href) {
   return node;
 }
 
+function previewImage(src, alt) {
+  const frame = element('div', undefined, 'review-photo');
+  const image = element('img');
+  const missing = element('p', 'Imagem indisponível', 'review-photo-empty');
+  missing.hidden = true;
+  image.alt = alt;
+  image.loading = 'lazy';
+  image.decoding = 'async';
+  image.referrerPolicy = 'no-referrer';
+  image.addEventListener('error', () => {
+    image.hidden = true;
+    missing.hidden = false;
+  }, { once: true });
+  image.src = src;
+  frame.append(image, missing);
+  return frame;
+}
+
+function productPreview(product) {
+  const card = element('section', undefined, 'review-product');
+  const figure = element('figure');
+  figure.append(product.image ? previewImage(product.image, product.title || 'Produto em revisão') :
+    element('div', 'Sem foto de produto', 'review-photo review-photo-empty'),
+    element('figcaption', product.imageNote));
+  const info = element('div', undefined, 'review-product-info');
+  info.append(element('h4', product.title || 'Produto sem título'), element('p', product.description || 'Descrição ainda não informada.', 'feed-detail'));
+
+  const facts = element('dl', undefined, 'review-product-facts');
+  const price = product.price;
+  for (const [label, value] of [
+    ['Categoria', product.category || 'Não informada'],
+    ['Vitrine', product.visibility],
+    ['Preço', price?.label || 'Sem preço confirmado'],
+  ]) {
+    const field = element('div');
+    field.append(element('dt', label), element('dd', value));
+    facts.append(field);
+  }
+  info.append(facts);
+  if (price) info.append(element('p', `Conferido em ${clock.format(price.checkedAt)} · ${price.source === 'official' ? 'Monitor de ofertas' : 'Conferência registrada'}`, 'hint'));
+  if (product.listing) {
+    const external = link('Abrir anúncio de origem', product.listing);
+    external.target = '_blank';
+    external.rel = 'noopener noreferrer';
+    info.append(external);
+  }
+  if (product.source && (product.source.title || product.source.description)) {
+    const source = element('details', undefined, 'decision-votes review-source');
+    source.append(element('summary', 'Dados lidos no anúncio'));
+    if (product.source.title) source.append(element('p', product.source.title));
+    if (product.source.description) source.append(element('p', product.source.description, 'feed-detail'));
+    info.append(source);
+  }
+  card.append(figure, info);
+  return card;
+}
+
 function comparison(change, appliesToSite) {
   const row = element('section', undefined, 'review-change');
   row.append(element('h4', change.label));
@@ -33,12 +93,7 @@ function comparison(change, appliesToSite) {
     if (change.type === 'images' && value.length) {
       const gallery = element('div', undefined, 'review-gallery');
       for (const [index, src] of value.entries()) {
-        const img = element('img');
-        img.src = src;
-        img.alt = change.label + ' · ' + label + ' ' + (index + 1);
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        gallery.append(img);
+        gallery.append(previewImage(src, change.label + ' · ' + label + ' ' + (index + 1)));
       }
       side.append(gallery);
     } else {
@@ -64,8 +119,9 @@ function votesBlock(item) {
 }
 
 async function submit(item, approve, actions) {
-  if (reviewing) return;
+  if (reviewing || loading) return;
   reviewing = true;
+  $('review-refresh').disabled = true;
   const buttons = actions.querySelectorAll('button');
   buttons.forEach(button => { button.disabled = true; });
   window.adminFeedback.set('review-status', 'Registrando decisão…', 'loading');
@@ -86,6 +142,7 @@ async function submit(item, approve, actions) {
     window.adminFeedback.set('review-status', error.message, 'error');
   } finally {
     reviewing = false;
+    $('review-refresh').disabled = false;
     buttons.forEach(button => { button.disabled = false; });
   }
 }
@@ -100,7 +157,9 @@ function render(item) {
     element('span', impactNames[preview.impact], 'decision-pill'),
     element('span', preview.result.label, 'decision-pill decision-status'));
   if (item.created_at > 0) meta.append(element('time', clock.format(item.created_at)));
-  section.append(meta, element('h3', item.title), element('p', decisionNames[item.kind] + ' · ' + item.detail, 'feed-detail'));
+  section.append(meta, element('h3', item.title));
+  if (preview.product) section.append(productPreview(preview.product));
+  section.append(element('p', [decisionNames[item.kind], item.detail].filter(Boolean).join(' · '), 'feed-detail'));
 
   const path = element('ol', undefined, 'review-path');
   path.setAttribute('aria-label', 'Caminho da alteração');
@@ -122,9 +181,10 @@ function render(item) {
   section.append(links);
   for (const alert of preview.alerts) section.append(element('p', alert, 'review-alert'));
   if (item.kind === 'social_reply' && item.payload.comment) section.append(element('p', 'Comentário original: ' + item.payload.comment));
-  if (preview.changes.length) {
-    const compare = element('div', undefined, 'review-comparison');
-    compare.append(element('h4', 'Antes e depois'));
+  if (preview.changes.length && (item.kind !== 'create_product' || !preview.product)) {
+    const compare = element('details', undefined, 'review-comparison');
+    compare.open = catalogChangeKinds.includes(item.kind);
+    compare.append(element('summary', 'Antes e depois'));
     for (const change of preview.changes) compare.append(comparison(change, catalogChangeKinds.includes(item.kind)));
     section.append(compare);
   }
@@ -153,17 +213,52 @@ function render(item) {
 
 function renderFiltered() {
   const [agent, impact, status] = filters.map(id => $(id).value);
-  const visible = queue.filter(item => matchesDecision(item, { agent, impact, status }));
+  const term = normalize($('review-search').value.trim());
+  const visible = queue.filter(item => matchesDecision(item, { agent, impact, status }) &&
+    normalize([item.title, item.preview.product?.title, item.preview.product?.category].join(' ')).includes(term));
   $('review-count').textContent = `${visible.length} de ${queue.length} propostas`;
-  $('review-items').replaceChildren(...(visible.length ? visible.map(render) :
-    [element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : 'Nenhuma proposta pendente.', 'admin-empty')]));
+
+  const list = $('review-list');
+  const detail = $('review-detail');
+  list.replaceChildren();
+  detail.hidden = !visible.length;
+  if (!visible.length) {
+    list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : 'Nenhuma proposta pendente.', 'admin-empty'));
+    detail.replaceChildren();
+    return;
+  }
+  const buttons = new Map();
+  function select(item, reveal = false) {
+    selectedId = item.id;
+    for (const [id, button] of buttons) button.setAttribute('aria-pressed', String(id === selectedId));
+    const card = render(item);
+    detail.replaceChildren(card);
+    if (reveal && detail.getBoundingClientRect().top > innerHeight - 100) {
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: 'start' });
+    }
+  }
+  for (const item of visible) {
+    const button = element('button', undefined, 'team-entry');
+    button.type = 'button';
+    button.setAttribute('aria-controls', 'review-detail');
+    button.append(element('strong', item.preview.product?.title || item.title),
+      element('span', [decisionNames[item.kind], item.preview.result.label].filter(Boolean).join(' · ')));
+    button.onclick = () => select(item, true);
+    buttons.set(item.id, button);
+    list.append(button);
+  }
+  select(visible.find(item => item.id === selectedId) || visible[0]);
 }
 
 async function load(message, tone) {
+  if (loading) return;
+  loading = true;
+  $('review-refresh').disabled = true;
   window.adminFeedback.set('review-status', 'Buscando propostas…', 'loading');
   try {
     const params = new URLSearchParams({ scope: 'reviews' });
-    if (requested) params.set('id', requested);
+    if (selectedId) params.set('id', selectedId);
     const response = await fetch('/admin/team-data?' + params, { cache: 'no-store' });
     if (!response.ok) throw Error('Fila de revisão indisponível.');
     const data = await response.json();
@@ -181,9 +276,13 @@ async function load(message, tone) {
     window.adminFeedback.set('review-status', message || '', tone);
   } catch (error) {
     window.adminFeedback.set('review-status', error.message, 'error');
+  } finally {
+    loading = false;
+    $('review-refresh').disabled = reviewing;
   }
 }
 
 for (const id of filters) $(id).addEventListener('change', renderFiltered);
+$('review-search').addEventListener('input', renderFiltered);
 $('review-refresh').onclick = () => load();
 load();
