@@ -61,7 +61,9 @@ export async function onRequestPost({ request, env }) {
   }
   if (body.action === 'run') {
     const ids = body.id === 'all' ? AGENT_DEFS.map((a) => a.id) : [body.id];
-    await Promise.allSettled(ids.map((id) => runAgent(env, id, 'manual')));
+    for (let i = 0; i < ids.length; i += 3) {
+      await Promise.allSettled(ids.slice(i, i + 3).map((id) => runAgent(env, id, 'manual')));
+    }
     const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
     return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
   }
