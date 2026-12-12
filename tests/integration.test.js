@@ -1108,3 +1108,77 @@ test('offer link audit reuses fresh successful inspections and rechecks expired 
   assert.equal(calls,count+2);
  } finally { d.close(); }
 });
+
+test('automation health separates manual triggers from scheduled Worker runs', async () => {
+ const d = db();
+ const { automationHealth, runTeamRound } = await import('../lib/ai-team.js');
+ try {
+  await ensureTeam(d);
+  await d.prepare('UPDATE ai_agents SET enabled=0').run();
+  await runTeamRound({ TRAFFIC_DB: d }, 'manual');
+  const afterManual = await automationHealth(d);
+  assert.equal(afterManual.lastScheduled.status, 'never');
+  assert.ok(afterManual.lastManual);
+  await d.prepare("INSERT INTO ai_worker_runs(id,started_at,finished_at,source,status,detail,outcomes_json) VALUES('sched-1',1000,2000,'scheduled','empty','Nenhuma tarefa elegível','[]')").run();
+  const afterSched = await automationHealth(d, 2500);
+  assert.equal(afterSched.lastScheduled.status, 'empty');
+  assert.equal(afterSched.lastScheduled.at, 2000);
+ } finally { d.close(); }
+});
+
+test('Maya request queue groups concurrent agent recommendations while preserving A/B variants', async () => {
+ const d = db();
+ const { enqueueCreativeRequest, listCreativeRequests } = await import('../lib/ai-team.js');
+ try {
+  await ensureTeam(d);
+  const [r1, r2, rA, rB] = await Promise.all([
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'researcher', evidence: '12 cliques em 7d', channel: 'instagram', goal: 'conversao' }),
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'priceintel', evidence: 'Oferta conferida R$ 189,90', channel: 'instagram', goal: 'conversao' }),
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'analyst', evidence: 'Piloto Gancho A', channel: 'instagram', goal: 'conversao', abVariant: 'A', hypothesis: 'Gancho fixação' }),
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'analyst', evidence: 'Piloto Gancho B', channel: 'instagram', goal: 'conversao', abVariant: 'B', hypothesis: 'Gancho custo-benefício' }),
+  ]);
+  assert.equal(r1.id, r2.id);
+  assert.notEqual(rA.id, rB.id);
+  assert.notEqual(rA.id, r1.id);
+  const queue = await listCreativeRequests(d);
+  const grouped = queue.find(q => q.id === r1.id);
+  assert.equal(grouped.contributors.length, 2);
+  assert.deepEqual(grouped.contributorAgents.sort(), ['priceintel', 'researcher']);
+ } finally { d.close(); }
+});
+
+test('Lattafa Asad 7-day A/B pilot tracks two links separately without altering official affiliate link', async () => {
+ const d = db();
+ const { createLattafaAsadPilot, experiments } = await import('../lib/experiments.js');
+ const { recordCampaign } = await import('../lib/marketing.js');
+ try {
+  await ensureTeam(d);
+  const siteBefore = await readSite(d);
+  const lattafaBefore = siteBefore.products.find(p => p.id === 'lattafa-asad');
+  const pilot = await createLattafaAsadPilot(d);
+  assert.equal(pilot.campaigns.length, 2);
+  assert.equal(pilot.creatives.length, 2);
+  await d.prepare("UPDATE marketing_campaigns SET status='active' WHERE id IN (?,?)").bind(...pilot.campaigns).run();
+  await recordCampaign(d, pilot.campaigns[0], 'lattafa-asad');
+  await recordCampaign(d, pilot.campaigns[0], 'lattafa-asad');
+  await recordCampaign(d, pilot.campaigns[1], 'lattafa-asad');
+  const rows = await experiments(d);
+  const exp = rows.find(r => r.id === pilot.id);
+  assert.equal(exp.attributionAvailable, false);
+  assert.equal(exp.variants[0].clicks, 2);
+  assert.equal(exp.variants[1].clicks, 1);
+  const siteAfter = await readSite(d);
+  assert.equal(siteAfter.products.find(p => p.id === 'lattafa-asad').link, lattafaBefore.link);
+ } finally { d.close(); }
+});
+
+test('dailyQueue exposes 5-stage operational pipeline', async () => {
+ const d = db();
+ const { dailyQueue } = await import('../lib/operator-queue.js');
+ try {
+  await ensureTeam(d);
+  const q = await dailyQueue(d);
+  assert.equal(q.pipeline.length, 5);
+  assert.deepEqual(q.pipeline.map(s => s.key), ['verified_offers', 'maya_requests', 'creative_review', 'active_campaigns', 'results']);
+ } finally { d.close(); }
+});

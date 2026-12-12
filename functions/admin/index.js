@@ -10,6 +10,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <script src="/assets/admin.js" defer></script>
+<script src="/assets/operator-queue.js" defer></script>
 <script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
 ${sidebar('/admin')}
@@ -26,7 +27,16 @@ ${sidebar('/admin')}
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
-  <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Gerenciar catálogo</a><a class="btn btn-outline-secondary" href="/admin/ofertas">Ver ofertas verificadas</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div><div class="metrics">
+  <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Gerenciar catálogo</a><a class="btn btn-outline-secondary" href="/admin/ofertas">Ver ofertas verificadas</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
+  <section id="visao-operacional" class="card panel" style="margin-bottom:18px">
+    <div class="panel-header">
+      <div><h2>Visão operacional</h2><p id="operator-status" class="hint" role="status">Carregando sequência operacional…</p></div>
+      <button type="button" id="operator-refresh" class="btn btn-outline-secondary btn-sm">Atualizar operação</button>
+    </div>
+    <div id="operator-pipeline" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:14px"></div>
+    <div id="operator-queue" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"></div>
+  </section>
+  <div class="metrics">
     <section class="card"><h2>Visualizações</h2><strong id="views">—</strong><p id="view-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques em ofertas</h2><strong id="clicks">—</strong><p id="click-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques por 100 visualizações</h2><strong id="click-rate">—</strong><p>Pode incluir cliques repetidos</p></section>

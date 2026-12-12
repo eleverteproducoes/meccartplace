@@ -1,6 +1,6 @@
 import { institutional } from '../lib/brand-render.js';
 export function publicPath(path){
- return path==='/'||path==='/links'||path==='/admin'||path.startsWith('/admin/')||path==='/api/offers'||path==='/api/traffic'||/^\/media\/[a-f0-9]{64}\.webp$/.test(path)||['/privacidade','/termos','/privacidade.html','/termos.html','/index.html','/index'].includes(path);
+ return path==='/'||path==='/links'||path==='/guia'||path==='/admin'||path.startsWith('/admin/')||path==='/api/offers'||path==='/api/traffic'||path==='/api/price-alert'||/^\/media\/[a-f0-9]{64}\.webp$/.test(path)||['/privacidade','/termos','/privacidade.html','/termos.html','/index.html','/index'].includes(path);
 }
 export async function onRequest(context){
  const {request,next}=context,url=new URL(request.url),path=url.pathname;

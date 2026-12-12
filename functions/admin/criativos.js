@@ -88,6 +88,11 @@ export function onRequestGet() {
   <div id="bm-list" class="agent-actions" style="flex-wrap:wrap;gap:8px"></div>
 </section>
 
+<section id="cr-requests-panel" class="card panel" style="margin-bottom:18px">
+  <div class="panel-header"><div><h2>Fila de Pedidos à Maya</h2><p class="hint">Recomendações agrupadas por oferta, objetivo e canal, preservando autoria, evidência e alertas de preço expirado.</p></div></div>
+  <div id="cr-requests" class="team-grid"></div>
+</section>
+
 <div id="cr-list" class="team-grid"></div>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

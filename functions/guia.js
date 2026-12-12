@@ -1,3 +1,10 @@
+function sanitizeHtml(html) {
+  return String(html || '')
+    .replace(/<\s*script\b[^>]*>[\s\S]*?<\/\s*script\s*>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, '')
+    .replace(/javascript:/gi, '');
+}
+
 function esc(v) {
   return String(v || '')
     .replaceAll('&', '&amp;')
@@ -43,7 +50,7 @@ export async function onRequestGet({ env, request }) {
           name: f.q,
           acceptedAnswer: { '@type': 'Answer', text: f.a },
         })),
-      })}</script>`;
+      }).replace(/</g, '\\u003c')}</script>`;
     }
   }
 
@@ -74,9 +81,9 @@ details{background:#12141b;border:1px solid #272c38;border-radius:10px;padding:1
   <a href="/" style="font-weight:800;font-size:18px;text-decoration:none;color:#f8fafc">MECCARTPLACE · Guias</a>
   <a class="btn" href="/?mc_campaign=seo-guia">Abrir Vitrine ↗</a>
 </header>
-${guide ? `<article class="card"><h1>${esc(guide.title)}</h1><p style="color:#94a3b8">${esc(guide.summary)}</p>${guide.body_html}${faqHtml}</article>` : '<div class="card"><h1>Guias Comparativos MECCARTPLACE</h1><p>Nenhum guia publicado ainda. Gere o primeiro no painel administrativo.</p></div>'}
+${guide ? `<article class="card"><h1>${esc(guide.title)}</h1><p style="color:#94a3b8">${esc(guide.summary)}</p>${sanitizeHtml(guide.body_html)}${faqHtml}</article>` : '<div class="card"><h1>Guias Comparativos MECCARTPLACE</h1><p>Nenhum guia publicado ainda. Gere o primeiro no painel administrativo.</p></div>'}
 ${allGuides.length ? `<section><h2>Outros Guias</h2><div class="list">${allGuides.map((g) => `<a class="mini" href="/guia?slug=${encodeURIComponent(g.slug)}"><strong>${esc(g.title)}</strong><p style="margin:6px 0 0;color:#94a3b8;font-size:13px">${esc(g.summary)}</p></a>`).join('')}</div></section>` : ''}
 </main></body></html>`;
 
-  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" } });
 }
