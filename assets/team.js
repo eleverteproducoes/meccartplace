@@ -256,6 +256,62 @@
     return box;
   }
 
+  function productivity(data, id) {
+    const base = data.activity;
+    const days = base.byAgent[id]?.days || base.days.map(date => ({ date, ok: 0, warning: 0, failed: 0, other: 0 }));
+    const series = [['ok','Concluídas'], ['warning','Com alerta'], ['failed','Falhas ou bloqueios'], ['other','Outros registros']];
+    const sum = day => series.reduce((total,[key]) => total + day[key], 0);
+    const total = days.reduce((count,day) => count + sum(day), 0);
+    const max = Math.max(1, ...days.map(sum));
+    const panel = el('section','agent-productivity');
+    panel.append(el('h3','','Produtividade · últimos 7 dias'),
+      el('p','hint',total ? total + ' registros de execução no período' : 'Nenhuma execução registrada no período.'));
+
+    if (total) {
+      const chart = el('div','productivity-chart');
+      chart.setAttribute('role','group');
+      chart.setAttribute('aria-label','Execuções diárias por resultado, em horário de São Paulo');
+      const detail = el('p','productivity-day');
+      detail.setAttribute('role','status');
+      const describe = day => day.date.slice(5).split('-').reverse().join('/')+': '+
+        series.map(([key,label]) => day[key]+' '+label.toLowerCase()).join(' · ');
+      const buttons = [];
+      function select(button, day) {
+        for(const item of buttons)item.setAttribute('aria-pressed',String(item===button));
+        detail.textContent=describe(day);
+      }
+      for(const day of days){
+        const label=day.date.slice(5).split('-').reverse().join('/');
+        const button=el('button','productivity-column');
+        button.type='button';
+        button.setAttribute('aria-label',describe(day));
+        const track=el('span','productivity-track');
+        track.setAttribute('aria-hidden','true');
+        for(const [key] of series){
+          if(!day[key])continue;
+          const segment=el('span','productivity-segment');
+          segment.dataset.result=key;
+          segment.style.height=(day[key]/max*100)+'%';
+          track.append(segment);
+        }
+        button.append(el('strong','',String(sum(day))),track,el('small','',label));
+        button.onclick=()=>select(button,day);
+        buttons.push(button);
+        chart.append(button);
+      }
+      const legend=el('ul','productivity-legend');
+      for(const [key,label] of series){
+        const item=el('li','',label);
+        item.dataset.result=key;
+        legend.append(item);
+      }
+      panel.append(chart,legend,detail);
+      select(buttons.at(-1),days.at(-1));
+    }
+    panel.append(el('p','hint','Histórico disponível em horário de São Paulo. Registros descartados antes desta atualização não podem ser recuperados pelo gráfico.'));
+    return panel;
+  }
+
   function renderInspector(data) {
     const box = $('agent-inspector');
     const agent = data.agents.find((a) => a.id === selectedAgent);
@@ -271,7 +327,7 @@
     const head = el('div', 'inspector-head');
     const profile = el('div', 'inspector-profile');
     const titleBox = el('div');
-    const lastTime = agent.last_run ? new Date(agent.last_run).toLocaleString('pt-BR') : 'Ainda não executou';
+    const lastTime = agent.last_run ? new Date(agent.last_run).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}) : 'Ainda não executou';
     titleBox.append(
       el('h2', '', `${p.nick} · ${agent.name}`),
       el('p', '', `${agent.role} · Última execução: ${lastTime}`)
@@ -318,11 +374,23 @@
     }
 
     const grid = el('div', 'inspector-grid');
-    const pie = buildPieChart(chartForAgent(data, agent.id));
+    const context = chartForAgent(data, agent.id);
+    const recent = data.activity.byAgent[agent.id]?.logs || [];
+    const facts = el('dl','agent-facts');
+    for(const [label,value] of [
+      ['Responsabilidade',agent.description],
+      ['Situação',agent.enabled ? statusLabel[agent.status] || 'Ativo · sem execução registrada' : 'Pausado'],
+      ['Rotina',agent.trigger==='event' ? 'Por evento' : intervals.find(([minutes])=>minutes===agent.interval_minutes)?.[1] || agent.interval_minutes+' min'],
+      ['Último resultado',agent.last_summary || 'Sem registro'],
+    ]){
+      const row=el('div');
+      row.append(el('dt','',label),el('dd','',value));
+      facts.append(row);
+    }
 
     const logsBox = el('div', 'inspector-logs');
     logsBox.append(el('h3', '', `Últimas entregas de ${p.nick}`));
-    const myLogs = (data.logs || []).filter((l) => l.agent_id === agent.id).slice(0, 4);
+    const myLogs = recent.slice(0,4);
     if (!myLogs.length) {
       logsBox.append(el('p', 'hint', `${p.nick} ainda não registrou entregas.`));
     } else {
@@ -343,9 +411,21 @@
 
     const chartsCol = el('div', '');
     chartsCol.style.cssText = 'display:grid;gap:14px';
-    chartsCol.append(pie, buildResponseChart(agent, data.logs));
+    if(context.unit!=='ações')chartsCol.append(buildPieChart(context));
+    chartsCol.append(buildResponseChart(agent,recent));
     grid.append(chartsCol, logsBox);
-    box.append(head, roleBar, grid);
+    const proposals=(data.proposals||[]).filter(item=>item.author_id===agent.id||Object.hasOwn(item.votes||{},agent.id)).slice(0,4);
+    if(proposals.length){
+      logsBox.append(el('h3','','Propostas recentes com participação do agente'));
+      const list=el('ul','agent-related');
+      for(const item of proposals)list.append(el('li','',item.title));
+      const review=el('a','btn btn-outline-secondary','Abrir fila de revisão');
+      review.href='/admin/revisoes#propostas';
+      logsBox.append(list,review);
+    }
+    box.append(head,facts);
+    if(rt)box.append(roleBar);
+    box.append(productivity(data,agent.id),grid);
   }
 
   function renderProposals(proposals) {
@@ -493,6 +573,14 @@
     }
   }
 
+  function openAgent(id,data) {
+    selectedAgent=id;
+    renderCards(data);
+    renderInspector(data);
+    $('agent-inspector').focus({preventScroll:true});
+    $('agent-inspector').scrollIntoView({block:'start'});
+  }
+
   function renderCards(data) {
     const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
     const term = normalize($('team-search').value.trim());
@@ -517,15 +605,24 @@
 
       const head = el('div', 'agent-head');
       const titleBox = el('div', 'agent-title');
-      const h2 = el('h2', '', p.nick);
-      h2.append(el('span', 'agent-persona', `· ${agent.name}`));
-      titleBox.append(h2, el('span', 'agent-role', agent.role));
+      const h2 = el('h2');
+      const details = el('button','agent-open',p.nick);
+      details.type='button';
+      details.dataset.agent=agent.id;
+      details.setAttribute('aria-expanded',String(isSelected));
+      details.setAttribute('aria-controls','agent-inspector');
+      details.append(el('span','agent-persona',agent.name));
+      details.onclick=()=>openAgent(agent.id,data);
+      h2.append(details);
+      titleBox.append(h2,el('span','agent-role',agent.role));
       const badge = el('span', agent.enabled ? 'agent-badge active' : 'agent-badge', agent.enabled ? (agent.trigger==='event'?'Por evento':'Agendado') : 'Pausado');
       const state = el('span', 'feed-status', isWorking ? 'Em execução' : statusLabel[agent.status] || 'Sem execução registrada');
       state.dataset.status = isWorking ? 'running' : agent.status;
       const indicators = el('div', 'agent-indicators');
       indicators.append(badge, state);
-      head.append(avatarNode('agent-avatar', agent.id), titleBox, indicators);
+      const avatar=avatarNode('agent-avatar',agent.id);
+      avatar.addEventListener('click',()=>openAgent(agent.id,data));
+      head.append(avatar,titleBox,indicators);
 
       const desc = el('p', 'agent-desc', agent.description);
       const last = el('div', 'agent-last');
@@ -557,19 +654,6 @@
 
       if(agent.trigger!=='event')controls.append(select);
       controls.append(toggleBtn, runBtn);
-      const details = el('button', 'btn btn-outline-secondary', isSelected ? 'Detalhes abertos' : 'Abrir detalhes');
-      details.type = 'button';
-      details.dataset.agent = agent.id;
-      details.setAttribute('aria-expanded', String(isSelected));
-      details.setAttribute('aria-controls', 'agent-inspector');
-      details.onclick = () => {
-        selectedAgent = agent.id;
-        renderCards(data);
-        renderInspector(data);
-        $('agent-inspector').focus({ preventScroll: true });
-        $('agent-inspector').scrollIntoView({ block: 'start' });
-      };
-      controls.prepend(details);
       card.append(head, desc, last, controls);
       cards.append(card);
     }

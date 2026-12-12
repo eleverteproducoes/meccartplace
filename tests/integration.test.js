@@ -631,3 +631,63 @@ test('Instagram inbox keeps tokens private and queues a reply to a verified comm
   host==='https://graph.facebook.com' && !method &&
   auth===(path.endsWith('/me/accounts')?'test-user-token':'test-page-token')));
 });
+
+test('weekly operation separates attributed clicks, confirmed commissions and cash dates',async()=>{
+ const d=db();
+ const {reconcileCommission}=await import('../lib/finance.js');
+ const {weeklyOperation}=await import('../lib/weekly-operation.js');
+ const now=Date.parse('2026-12-12T02:30:00Z');
+ const id=crypto.randomUUID(), duplicate=crypto.randomUUID(), unlinked=crypto.randomUUID(), forecast=crypto.randomUUID();
+ const campaign='c-'+'a'.repeat(24);
+ const income={kind:'commission',category:'Mercado Livre',description:'Comissão reportada',
+  amount:1850,status:'approved',event_date:'2026-12-01',cash_date:null};
+ try{
+  await ensureFinance(d);
+  await ensureMarketing(d);
+  assert.ok(await saveCampaign(d,{id:campaign,name:'Instagram',channel:'instagram',medium:'social',status:'active',date:'2026-12-10',caption:'',target:'catalog'},0));
+  for(const rowId of [id,duplicate,unlinked])assert.ok(await createEntry(d,income,rowId));
+  assert.ok(await createEntry(d,{...income,amount:700,status:'estimated',event_date:'2026-12-09'},forecast));
+  assert.equal(await reconcileCommission(d,id,1,'ML-100','c-'+'b'.repeat(24)),false);
+  assert.equal(await reconcileCommission(d,id,1,'ML-100',campaign),true);
+  assert.equal(await reconcileCommission(d,id,1,'ML-101',campaign,1),true);
+  assert.equal(await reconcileCommission(d,id,1,'ML-102',campaign,1),false);
+  assert.equal(await reconcileCommission(d,duplicate,1,'ML-101',null),false);
+  assert.equal(await reconcileCommission(d,forecast,1,'ML-200',null),true);
+  assert.equal(await reconcileCommission(d,unlinked,1,'ML-300',null),true);
+  for(const rowId of [id,duplicate,unlinked])await d.prepare(
+   "UPDATE finance_entries SET status='received',cash_date='2026-12-11' WHERE id=?"
+  ).bind(rowId).run();
+  await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind('2026-12-12',campaign,'lattafa-asad',7).run();
+  await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind('2026-12-13',campaign,'lattafa-asad',9).run();
+  const week=await weeklyOperation(d,{products:initialSite.products},now);
+  assert.equal(week.day,'2026-12-11');
+  assert.equal(week.utc,'2026-12-12');
+  assert.equal(week.campaigns[0].clicks,7);
+  assert.deepEqual(week.finance,{estimated:700,approved:0,received:3700,unattributed:1850,byCampaign:{[campaign]:1850}});
+  assert.ok(week.offers.some(p=>p.id==='lattafa-asad'));
+  assert.equal((await financeData(d,'2026-12')).entries.find(e=>e.id===id).campaign_id,campaign);
+ }finally{d.close()}
+});
+
+test('per-agent productivity survives log pruning and groups days in São Paulo',async()=>{
+ const d=db();
+ const {agentActivity}=await import('../lib/agent-productivity.js');
+ try{
+  await ensureTeam(d);
+  const now=new Date();
+  now.setUTCHours(4,0,0,0);
+  if(+now>Date.now())now.setUTCDate(now.getUTCDate()-1);
+  const insert=(id,agent,time,status)=>d.prepare('INSERT INTO ai_logs VALUES(?,?,?,?,?,?,?)')
+   .bind(id,agent,+time,status,'Atividade','',200).run();
+  await insert('first','researcher',+now-2*3600000,'ok');
+  await insert('second','researcher',now,'blocked');
+  await insert('third','analyst',now,'warning');
+  await ensureTeam(d);
+  await d.prepare("DELETE FROM ai_logs WHERE id='first'").run();
+  const data=await agentActivity(d,+now);
+  assert.equal(data.byAgent.researcher.days.at(-2).ok,1);
+  assert.equal(data.byAgent.researcher.days.at(-1).failed,1);
+  assert.equal(data.byAgent.analyst.days.at(-1).warning,1);
+  assert.deepEqual(data.byAgent.researcher.logs.map(log=>log.id),['second']);
+ }finally{d.close()}
+});

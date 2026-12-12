@@ -160,3 +160,27 @@
   .specialists-toolbar .actions { width: 100%; }
   #team-cards .agent-indicators { max-width: 85px; }
 }
+
+.agent-open { border:0; background:transparent; padding:0; color:var(--accent); text-align:left; font-weight:750; line-height:1.25; }
+.agent-open:hover { text-decoration:underline; }
+#team-cards .agent-avatar { cursor:pointer; }
+.agent-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:10px; }
+.agent-facts > div { padding:9px 11px; background:var(--hover); border-radius:8px; overflow-wrap:anywhere; }
+.agent-facts dt { font-size:12px; color:var(--muted); }
+.agent-facts dd { margin:3px 0 0; }
+.agent-productivity { border:1px solid var(--line); padding:14px; border-radius:12px; margin-bottom:16px; }
+.agent-productivity h3 { font-size:16px; }
+.agent-productivity .hint { margin-bottom:8px; }
+.productivity-chart { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; }
+.productivity-column { display:grid; justify-items:center; grid-template-rows:auto 86px auto; gap:4px; padding:4px 0; border:1px solid transparent; background:transparent; border-radius:6px; min-width:0; }
+.productivity-column[aria-pressed=true], .productivity-column:hover { background:var(--hover); border-color:var(--line); }
+.productivity-column small { font-size:10px; }
+.productivity-track { width:min(22px,80%); display:flex; flex-direction:column-reverse; height:100%; border-radius:4px; overflow:hidden; background:var(--hover); }
+.productivity-segment { flex:none; background:var(--result); }
+.agent-productivity [data-result=ok] { --result:var(--chart-clicks); }
+.agent-productivity [data-result=warning] { --result:#bf7800; }
+.agent-productivity [data-result=failed] { --result:var(--error); }
+.agent-productivity [data-result=other] { --result:var(--muted); }
+.productivity-legend { display:flex; flex-wrap:wrap; gap:5px 14px; padding:0; margin:10px 0; list-style:none; font-size:12px; }
+.productivity-legend li::before { content:""; width:9px; height:9px; display:inline-block; margin-right:5px; border-radius:2px; background:var(--result); }
+.productivity-day { min-height:2em; font-size:13px; }
