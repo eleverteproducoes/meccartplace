@@ -1,0 +1,82 @@
+function esc(v) {
+  return String(v || '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+export async function onRequestGet({ env, request }) {
+  const db = env.TRAFFIC_DB;
+  const slug = new URL(request.url).searchParams.get('slug') || '';
+  let guide = null;
+  let allGuides = [];
+
+  if (db) {
+    try {
+      await db.prepare(
+        "CREATE TABLE IF NOT EXISTS seo_guides (id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, body_html TEXT NOT NULL, product_ids_json TEXT NOT NULL DEFAULT '[]', faq_json TEXT NOT NULL DEFAULT '[]', updated_at INTEGER NOT NULL)"
+      ).run();
+      if (slug) {
+        guide = await db.prepare('SELECT * FROM seo_guides WHERE slug = ? LIMIT 1').bind(slug).first();
+      }
+      const rows = await db.prepare('SELECT id, slug, title, summary, updated_at FROM seo_guides ORDER BY updated_at DESC LIMIT 20').all();
+      allGuides = rows.results || [];
+      if (!guide && !slug && allGuides[0]) {
+        guide = await db.prepare('SELECT * FROM seo_guides WHERE slug = ? LIMIT 1').bind(allGuides[0].slug).first();
+      }
+    } catch {}
+  }
+
+  let faqHtml = '';
+  let jsonLd = '';
+  if (guide) {
+    let faq = [];
+    try { faq = JSON.parse(guide.faq_json || '[]'); } catch {}
+    if (faq.length) {
+      faqHtml = `<section><h2>Perguntas Frequentes</h2>${faq.map((f) => `<details open><summary><strong>${esc(f.q)}</strong></summary><p>${esc(f.a)}</p></details>`).join('')}</section>`;
+      jsonLd = `<script type="application/ld+json">${JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: faq.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: { '@type': 'Answer', text: f.a },
+        })),
+      })}</script>`;
+    }
+  }
+
+  const html = `<!doctype html><html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${guide ? esc(guide.title) : 'Guias & Comparativos'} | MECCARTPLACE</title>
+<meta name="description" content="${guide ? esc(guide.summary) : 'Guias comparativos e reviews de ofertas verificadas MECCARTPLACE.'}">
+<link rel="icon" href="/assets/favicon.svg">
+${jsonLd}
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0e1015;color:#f8fafc;font:16px/1.6 system-ui,-apple-system,sans-serif;padding:28px 16px 56px}
+.wrap{max-width:860px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px;flex-wrap:wrap}
+.btn{display:inline-block;padding:10px 16px;border-radius:10px;background:#d6b66b;color:#171719;font-weight:700;text-decoration:none;font-size:14px}
+.card{background:#171a22;border:1px solid #272c38;border-radius:18px;padding:24px;margin-bottom:20px}
+h1{margin:0 0 8px;font-size:clamp(24px,4vw,34px);line-height:1.15}
+h2{margin:24px 0 10px;font-size:20px;color:#d6b66b}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{padding:10px 8px;border-bottom:1px solid #272c38;text-align:left}
+a{color:#d6b66b}
+details{background:#12141b;border:1px solid #272c38;border-radius:10px;padding:12px 14px;margin-bottom:8px}
+.list{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.mini{background:#171a22;border:1px solid #272c38;border-radius:12px;padding:14px;text-decoration:none;color:inherit;display:block}
+.mini:hover{border-color:#d6b66b}
+</style></head><body><main class="wrap">
+<header>
+  <a href="/" style="font-weight:800;font-size:18px;text-decoration:none;color:#f8fafc">MECCARTPLACE · Guias</a>
+  <a class="btn" href="/?mc_campaign=seo-guia">Abrir Vitrine ↗</a>
+</header>
+${guide ? `<article class="card"><h1>${esc(guide.title)}</h1><p style="color:#94a3b8">${esc(guide.summary)}</p>${guide.body_html}${faqHtml}</article>` : '<div class="card"><h1>Guias Comparativos MECCARTPLACE</h1><p>Nenhum guia publicado ainda. Gere o primeiro no painel administrativo.</p></div>'}
+${allGuides.length ? `<section><h2>Outros Guias</h2><div class="list">${allGuides.map((g) => `<a class="mini" href="/guia?slug=${encodeURIComponent(g.slug)}"><strong>${esc(g.title)}</strong><p style="margin:6px 0 0;color:#94a3b8;font-size:13px">${esc(g.summary)}</p></a>`).join('')}</div></section>` : ''}
+</main></body></html>`;
+
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}

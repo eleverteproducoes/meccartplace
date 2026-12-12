@@ -261,7 +261,24 @@
     }
   }
 
+  function renderEpcBar(data) {
+    const bar = $('cr-epc-bar');
+    if (!bar) return;
+    bar.replaceChildren();
+    const epc = data.epc || {};
+    const epcStr = `R$ ${((epc.overallEpcCents || 0) / 100).toFixed(2).replace('.', ',')}`;
+    const revStr = `R$ ${((epc.totalIncomeCents || 0) / 100).toFixed(2).replace('.', ',')}`;
+    bar.append(
+      el('span', 'council-badge', `Cliques 30d: ${epc.totalClicks || 0}`),
+      el('span', 'council-badge', `Receita: ${revStr}`),
+      el('span', 'council-badge', `EPC Médio: ${epcStr}/clique`),
+      el('span', 'council-badge', `Alertas de Preço (Leads): ${data.priceAlertsCount || 0}`),
+      el('span', 'council-badge', `Guias SEO (/guia): ${(data.seoGuides || []).length}`)
+    );
+  }
+
   function render(data) {
+    renderEpcBar(data);
     renderBenchmarks(data);
     const list = $('cr-list');
     list.replaceChildren();
@@ -435,6 +452,28 @@
   }
 
   $('cr-pilot').onclick = () => requestCreative('researcher', true);
+  if ($('cr-seo-btn')) {
+    $('cr-seo-btn').onclick = async () => {
+      if (busy) return;
+      busy = true;
+      $('cr-status').textContent = 'Beatriz & Lívia estão gerando Guia Comparativo SEO…';
+      try {
+        const r = await fetch('/admin/team-data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'seo_guide_generate' }),
+        });
+        const data = await r.json();
+        if (!r.ok) throw Error(data.error || 'Falha ao gerar guia SEO.');
+        render(data);
+        $('cr-status').textContent = `Guia SEO publicado em /guia?slug=${data.guide?.slug || ''}`;
+      } catch (e) {
+        $('cr-status').textContent = e.message;
+      } finally {
+        busy = false;
+      }
+    };
+  }
   if ($('cr-ab-btn')) {
     $('cr-ab-btn').onclick = () => requestCreative('analyst', false);
   }

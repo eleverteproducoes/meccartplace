@@ -76,5 +76,56 @@
     mainImg.src = btn.dataset.src;
     box.querySelectorAll('.product-thumb').forEach(b => b.classList.toggle('is-active', b === btn));
   }));
+  // Teste A/B na Vitrine (foto principal quando há 2+ fotos) + Alerta de preço
+  let abVariant = 'A';
+  try {
+    abVariant = sessionStorage.getItem('mc_ab_variant') || (Math.random() < 0.5 ? 'A' : 'B');
+    sessionStorage.setItem('mc_ab_variant', abVariant);
+  } catch {}
+  for (const card of cards) {
+    const thumbs = card.querySelectorAll('.product-thumb');
+    if (abVariant === 'B' && thumbs.length > 1) {
+      const mainImg = card.querySelector('.product-image > img');
+      const altSrc = thumbs[1]?.dataset?.src;
+      if (mainImg && altSrc) {
+        mainImg.src = altSrc;
+        thumbs.forEach((b, idx) => b.classList.toggle('is-active', idx === 1));
+      }
+    }
+    const offerBtn = card.querySelector('.product-button');
+    if (offerBtn && offerBtn.href) {
+      try {
+        const u = new URL(offerBtn.href);
+        if (!u.searchParams.has('utm_content')) u.searchParams.set('utm_content', abVariant === 'B' ? 'ab_b' : 'ab_a');
+        offerBtn.href = u.toString();
+      } catch {}
+    }
+    const infoBox = card.querySelector('.product-info');
+    if (infoBox) {
+      const alertBtn = document.createElement('button');
+      alertBtn.type = 'button';
+      alertBtn.className = 'product-alert-btn';
+      alertBtn.textContent = 'Avise-me se baixar';
+      alertBtn.style.cssText = 'margin-top:8px;width:100%;padding:7px 10px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-size:12px;cursor:pointer;opacity:.82';
+      alertBtn.addEventListener('click', async () => {
+        const contact = window.prompt('Digite seu WhatsApp ou e-mail para receber alerta se o preço baixar:');
+        if (!contact || contact.trim().length < 5) return;
+        alertBtn.disabled = true;
+        alertBtn.textContent = 'Salvando alerta…';
+        try {
+          const r = await fetch('/api/price-alert', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ productId: card.dataset.product, contact: contact.trim() }),
+          });
+          const res = await r.json().catch(() => ({}));
+          alertBtn.textContent = r.ok ? 'Alerta ativado ✓' : (res.error || 'Tente novamente');
+        } catch {
+          alertBtn.textContent = 'Erro ao salvar alerta';
+        }
+      });
+      infoBox.append(alertBtn);
+    }
+  }
   render(); controls.hidden = false;
 })();

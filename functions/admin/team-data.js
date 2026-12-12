@@ -4,6 +4,7 @@ import {
   cancelScheduledPublication,
   scheduleCreativePublication,
   createCreativeDemand,
+  generateSeoGuide,
   importProductFromLink,
   publishCreativeToSocial,
   runAgent,
@@ -195,6 +196,15 @@ export async function onRequestPost({ request, env }) {
       return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, debateResult });
     } catch (err) {
       return Response.json({ error: err?.message || 'Falha ao iniciar debate no Conselho.' }, { status: 400 });
+    }
+  }
+  if (body.action === 'seo_guide_generate') {
+    try {
+      const guide = await generateSeoGuide(env, body.productId || '');
+      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, guide });
+    } catch (err) {
+      return Response.json({ error: err?.message || 'Falha ao gerar guia SEO.' }, { status: 400 });
     }
   }
   if (body.action === 'import_link') {

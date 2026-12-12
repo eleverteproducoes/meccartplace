@@ -16,10 +16,12 @@ export function onRequestGet() {
   <div class="actions">
     <button id="cr-pilot" type="button" class="btn btn-primary">Piloto Lattafa Asad (Reel + Story)</button>
     <a href="/admin/vitrine-criativos" class="btn btn-outline-primary">Vitrine 9:16</a>
+    <button id="cr-seo-btn" type="button" class="btn btn-outline-secondary">Gerar Guia SEO (/guia)</button>
     <a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação</a>
   </div>
 </header>
 <p id="cr-status" role="status"></p>
+<div id="cr-epc-bar" class="agent-actions" style="flex-wrap:wrap;gap:8px;margin-bottom:14px"></div>
 
 <section class="card panel" style="margin-bottom:18px">
   <div class="panel-header"><div><h2>Ferramentas Visuais &amp; Criação por Agente</h2><p class="hint">Defina duração, gatilho mental, paleta visual e objetivo de marketing para a Maya produzir.</p></div></div>
