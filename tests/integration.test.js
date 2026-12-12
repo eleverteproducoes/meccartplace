@@ -160,7 +160,7 @@ test('job rules, backup and executive report integrate with D1 schema',async()=>
 });
 test('every administrative module renders one active route and valid navigation destinations',async()=>{
  const pages=['index','inteligencia','editor','ofertas','equipe','revisoes','recomendacoes','sala',
-  'marketing','conexoes','financeiro','automacoes','seguranca','infraestrutura','criativos','publicacao','vitrine-criativos'];
+  'marketing','conexoes','financeiro','automacoes','seguranca','infraestrutura','criativos','publicacao','vitrine-criativos','parceiros'];
  const rendered=new Map();
  for(const name of pages){
   const {onRequestGet}=await import('../functions/admin/'+name+'.js');
@@ -1223,5 +1223,37 @@ test('dynamic sitemap.xml includes published SEO guides', async () => {
   assert.equal(res.status, 200);
   const xml = await res.text();
   assert.match(xml, /guia\?slug=lattafa-asad/);
+ } finally { d.close(); }
+});
+
+test('partner ecosystem manages affiliate platforms, multi-source prices and bestseller stock queue', async () => {
+ const d = db();
+ const { listPlatforms, upsertPlatform, saveBestsellerEvaluation, listBestsellers } = await import('../lib/partner-ecosystem.js');
+ const { comparePricesBySource } = await import('../lib/offer-history.js');
+ try {
+  const initialPlatforms = await listPlatforms(d);
+  assert.ok(initialPlatforms.some(p => p.id === 'magalu' && p.status === 'active'));
+  assert.ok(initialPlatforms.some(p => p.id === 'facebook' && p.status === 'active'));
+  assert.ok((await upsertPlatform(d, { id: 'shopee', name: 'Shopee Afiliados', kind: 'marketplace', status: 'active', assigned_agent: 'partnerhunter' })).ok);
+  const product = initialSite.products.find(p => p.id === 'lattafa-asad');
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 18990, source: 'magalu', referenceUrl: 'https://www.magazinevoce.com.br/exemplo' }));
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 17990, source: 'facebook', referenceUrl: 'https://www.facebook.com/exemplo' }));
+  const cmp = await comparePricesBySource(d, product);
+  assert.equal(cmp.bestSource, 'facebook');
+  assert.equal(cmp.spreadCents, 1000);
+  const bs = await saveBestsellerEvaluation(d, {
+   product_name: 'Lattafa Asad 100ml',
+   category: 'Perfumes',
+   platform_id: 'magalu',
+   avg_price_cents: 18500,
+   demand_score: 92,
+   margin_score: 78,
+   stock_readiness: 'priority_stock',
+   evaluation_summary: 'Alta demanda na vitrine e bom giro para estoque próprio.',
+   status: 'stock_queue',
+  });
+  assert.ok(bs.ok);
+  const saved = await listBestsellers(d);
+  assert.equal(saved[0].stock_readiness, 'priority_stock');
  } finally { d.close(); }
 });
