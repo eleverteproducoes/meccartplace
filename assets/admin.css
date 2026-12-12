@@ -167,6 +167,7 @@ main{animation:adminFadeIn .22s ease-out}
 .sidebar::-webkit-scrollbar-thumb{background:var(--line);border-radius:999px}
 @media(prefers-reduced-motion:reduce){main{animation:none}.btn:active:not(:disabled){transform:none}}
 
+/* Otimização da barra lateral com grupos recolhíveis e rolagem interna */
 .sidebar{overflow-y:auto;overscroll-behavior:contain;padding:18px 14px}
 .sidebar nav{margin-top:16px;gap:6px}
 .sidebar .nav-group{display:block}

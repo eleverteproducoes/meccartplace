@@ -15,6 +15,8 @@
     previewTab: 'story',
     loadedImg: null,
     loadedImgUrl: '',
+    galleryImgs: [],
+    accentColor: '#d6b66b',
     reelPlaying: false,
     reelElapsedMs: 0,
     reelLastTs: 0,
@@ -151,59 +153,166 @@
   function drawReelFrame(ctx, w, h, c, elapsedMs) {
     const scale = w / 720;
     const totalMs = (c.durationSeconds || 15) * 1000;
-    const scenes = c.scenes.filter((s) => s.screenText || s.voice);
+    const accent = state.accentColor || '#d6b66b';
+    const scenes = c.scenes.filter((sc) => sc.screenText || sc.voice);
     const activeList = scenes.length ? scenes : [{ screenText: c.storyHeadline, voice: c.storyCta }];
-    const idx = Math.min(activeList.length - 1, Math.floor((elapsedMs / totalMs) * activeList.length));
+    const tNorm = (elapsedMs % totalMs) / totalMs;
+    const rawIdx = tNorm * activeList.length;
+    const idx = Math.min(activeList.length - 1, Math.floor(rawIdx));
+    const sceneP = Math.min(1, Math.max(0, rawIdx - idx));
+    const ease = 1 - Math.pow(1 - sceneP, 3);
     const sc = activeList[idx];
-    const zoom = 1 + ((elapsedMs % 5000) / 5000) * 0.09;
 
-    ctx.fillStyle = '#121318';
+    const pool = state.galleryImgs.length ? state.galleryImgs : (state.loadedImg ? [state.loadedImg] : []);
+    const sceneImg = pool.length ? pool[idx % pool.length] : null;
+
+    // 1. Dynamic dark gradient + ambient backdrop
+    ctx.fillStyle = '#0e1015';
     ctx.fillRect(0, 0, w, h);
 
-    if (state.loadedImg) {
+    if (sceneImg) {
       ctx.save();
-      ctx.translate(360 * scale, 460 * scale);
-      ctx.scale(zoom, zoom);
-      ctx.drawImage(state.loadedImg, -270 * scale, -270 * scale, 540 * scale, 540 * scale);
+      ctx.globalAlpha = 0.22;
+      ctx.translate(w / 2, h / 2);
+      ctx.scale(1.65, 1.65);
+      ctx.drawImage(sceneImg, -w / 2, -w / 2, w, w);
       ctx.restore();
-    } else {
-      ctx.fillStyle = '#1d2029';
-      ctx.fillRect(90 * scale, 190 * scale, 540 * scale, 540 * scale);
     }
 
-    ctx.fillStyle = 'rgba(18,19,24,0.84)';
-    ctx.beginPath();
-    ctx.roundRect(36 * scale, 800 * scale, 600 * scale, 240 * scale, 20 * scale);
-    ctx.fill();
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, 'rgba(12,14,19,0.72)');
+    grad.addColorStop(0.5, 'rgba(12,14,19,0.35)');
+    grad.addColorStop(1, 'rgba(12,14,19,0.92)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = '#d6b66b';
-    ctx.font = `bold ${Math.round(22 * scale)}px sans-serif`;
-    ctx.fillText(`MECCARTPLACE · CENA ${idx + 1}/${activeList.length}`, 64 * scale, 846 * scale);
+    // Moving accent glow
+    const glowX = w * (0.5 + 0.25 * Math.sin(elapsedMs / 1400));
+    const glowY = h * (0.34 + 0.08 * Math.cos(elapsedMs / 1100));
+    const rad = ctx.createRadialGradient(glowX, glowY, 10 * scale, glowX, glowY, 340 * scale);
+    rad.addColorStop(0, accent + '44');
+    rad.addColorStop(1, 'transparent');
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Top segmented progress bars
+    const barGap = 8 * scale;
+    const barW = (w - 64 * scale - barGap * (activeList.length - 1)) / activeList.length;
+    for (let i = 0; i < activeList.length; i++) {
+      const bx = 32 * scale + i * (barW + barGap);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.roundRect(bx, 24 * scale, barW, 6 * scale, 3 * scale);
+      ctx.fill();
+      const fillRatio = i < idx ? 1 : i === idx ? sceneP : 0;
+      if (fillRatio > 0) {
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.roundRect(bx, 24 * scale, barW * fillRatio, 6 * scale, 3 * scale);
+        ctx.fill();
+      }
+    }
+
+    // 3. Dynamic product card with per-scene motion
+    const motions = ['zoom_out', 'pan_right', 'zoom_in', 'pan_left'];
+    const motion = sc.motion || motions[idx % motions.length];
+    let imgScale = 1 + ease * 0.1;
+    let panX = 0;
+    let panY = Math.sin(elapsedMs / 650) * 6 * scale;
+    if (motion === 'zoom_out') imgScale = 1.16 - ease * 0.12;
+    else if (motion === 'pan_left') panX = (0.5 - ease) * 28 * scale;
+    else if (motion === 'pan_right') panX = (ease - 0.5) * 28 * scale;
+
+    if (sceneImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(70 * scale, 150 * scale, 580 * scale, 580 * scale, 34 * scale);
+      ctx.clip();
+      ctx.translate(360 * scale + panX, 440 * scale + panY);
+      ctx.scale(imgScale, imgScale);
+      ctx.drawImage(sceneImg, -290 * scale, -290 * scale, 580 * scale, 580 * scale);
+      ctx.restore();
+
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3 * scale;
+      ctx.beginPath();
+      ctx.roundRect(70 * scale, 150 * scale, 580 * scale, 580 * scale, 34 * scale);
+      ctx.stroke();
+    }
+
+    // 4. Slide-up & fade-in animated caption card
+    const enterP = Math.min(1, sceneP * 4.2);
+    const slideY = (1 - enterP) * 26 * scale;
+
+    ctx.save();
+    ctx.globalAlpha = enterP;
+    ctx.fillStyle = 'rgba(16,18,24,0.86)';
+    ctx.beginPath();
+    ctx.roundRect(36 * scale, 770 * scale + slideY, 648 * scale, 275 * scale, 24 * scale);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 1.5 * scale;
+    ctx.stroke();
+
+    // Trigger/Scene pill
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(62 * scale, 796 * scale + slideY, 240 * scale, 34 * scale, 17 * scale);
+    ctx.fill();
+    ctx.fillStyle = '#14151a';
+    ctx.font = `bold ${Math.round(18 * scale)}px sans-serif`;
+    ctx.fillText(`MECCARTPLACE · CENA ${idx + 1}/${activeList.length}`, 78 * scale, 819 * scale + slideY);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = `bold ${Math.round(32 * scale)}px sans-serif`;
-    const tLines = wrapLines(ctx, sc.screenText || c.storyHeadline, 540 * scale).slice(0, 2);
-    let ty = 898 * scale;
+    ctx.font = `bold ${Math.round(34 * scale)}px sans-serif`;
+    const tLines = wrapLines(ctx, sc.screenText || c.storyHeadline, 590 * scale).slice(0, 2);
+    let ty = 874 * scale + slideY;
     for (const ln of tLines) {
-      ctx.fillText(ln, 64 * scale, ty);
-      ty += 40 * scale;
+      ctx.fillText(ln, 62 * scale, ty);
+      ty += 42 * scale;
     }
 
     if (sc.voice) {
       ctx.fillStyle = '#cbd5e1';
       ctx.font = `${Math.round(21 * scale)}px sans-serif`;
-      ctx.fillText(sc.voice.slice(0, 48), 64 * scale, ty + 6 * scale);
+      ctx.fillText(sc.voice.slice(0, 48), 62 * scale, ty + 6 * scale);
     }
 
     if (c.priceLabel) {
+      const pop = 0.85 + 0.15 * Math.min(1, sceneP * 5);
+      ctx.save();
+      ctx.translate(62 * scale, 982 * scale + slideY);
+      ctx.scale(pop, pop);
       ctx.fillStyle = '#10b981';
-      ctx.font = `bold ${Math.round(26 * scale)}px sans-serif`;
-      ctx.fillText(c.priceLabel, 64 * scale, 1018 * scale);
+      ctx.beginPath();
+      ctx.roundRect(0, 0, 230 * scale, 46 * scale, 23 * scale);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${Math.round(25 * scale)}px sans-serif`;
+      ctx.fillText(c.priceLabel, 22 * scale, 31 * scale);
+      ctx.restore();
     }
+
+    // Pulsing CTA on last scene
+    if (idx === activeList.length - 1) {
+      const pulse = 1 + 0.03 * Math.sin(elapsedMs / 180);
+      ctx.save();
+      ctx.translate(360 * scale, 1118 * scale);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.roundRect(-270 * scale, -32 * scale, 540 * scale, 64 * scale, 32 * scale);
+      ctx.fill();
+      ctx.fillStyle = '#14151a';
+      ctx.font = `bold ${Math.round(25 * scale)}px sans-serif`;
+      ctx.fillText((c.storyCta || 'Confira na vitrine ↗').slice(0, 34), -220 * scale, 8 * scale);
+      ctx.restore();
+    }
+    ctx.restore();
 
     ctx.fillStyle = '#a1a7b3';
     ctx.font = `${Math.round(18 * scale)}px sans-serif`;
-    ctx.fillText('Divulgação de link de afiliado · Confira no Story/Vitrine', 40 * scale, 1210 * scale);
+    ctx.fillText('Divulgação de link de afiliado · Confira no Story/Vitrine', 40 * scale, 1222 * scale);
   }
 
   function drawPreview() {
@@ -257,7 +366,18 @@
     drawPreview();
   }
 
+  function preloadGallery(urls) {
+    state.galleryImgs = [];
+    for (const u of urls || []) {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onload = () => { if (!state.galleryImgs.includes(im)) state.galleryImgs.push(im); };
+      im.src = u;
+    }
+  }
+
   function renderThumbs(urls, activeUrl) {
+    preloadGallery(urls);
     const box = $('pub-thumbs');
     box.replaceChildren();
     for (const u of urls) {
@@ -278,6 +398,7 @@
     state.currentProductId = c.product_id || '';
     $('pub-duration').value = String(c.reelScript?.durationSeconds || 15);
     $('pub-trigger').value = c.reelScript?.triggerType || 'custo_beneficio';
+    state.accentColor = c.reelScript?.accentColor || '#d6b66b';
     $('pub-title').value = c.title || '';
     $('pub-campaign').value = c.campaign_id || 'story-preview';
     $('pub-headline').value = c.story_headline || c.title || '';
