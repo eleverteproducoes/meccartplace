@@ -78,6 +78,7 @@
     try {
       const data = await api({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       render(data);
+      if (payload.action === "disconnect") window.dispatchEvent(new Event("social-connection-changed"));
       $('social-message').textContent = msg;
     } catch (e) {
       $('social-message').textContent = e.message;

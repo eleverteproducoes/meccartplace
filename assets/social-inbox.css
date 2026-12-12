@@ -1,0 +1,15 @@
+.social-inbox { margin-bottom: 16px; }
+.social-inbox [hidden] { display: none !important; }
+.ig-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; margin-top: 20px; }
+.ig-columns > section { min-width: 0; }
+.ig-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ig-list { display: grid; gap: 8px; margin: 10px 0; max-height: 65vh; overflow: auto; }
+.ig-row { border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+.ig-row p { margin: 6px 0; white-space: pre-wrap; }
+.ig-row[data-selected="true"] { border-color: var(--tblr-primary); }
+.ig-row .actions { flex-wrap: wrap; margin-top: 8px; }
+#ig-editor { width: min(520px, calc(100% - 32px)); max-height: 85vh; overflow: auto; margin: auto; }
+#ig-editor:not([open]) { display: none; }
+#ig-editor::backdrop { background: rgb(0 0 0 / 55%); }
+#ig-editor-comment { overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 900px) { .ig-columns { grid-template-columns: minmax(0, 1fr); } }

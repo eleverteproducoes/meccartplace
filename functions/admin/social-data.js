@@ -1,3 +1,4 @@
+import { instagramInbox } from '../../lib/instagram-inbox.js';
 import { disconnectSocial, listSocial, saveOAuthToken, saveSocialLink } from '../../lib/social-oauth.js';
 
 function readCookie(request, name) {
@@ -15,6 +16,10 @@ export async function onRequestGet({ request, env }) {
   const action = url.searchParams.get('action');
   const callbackUrl = new URL('/admin/social-data?action=callback', url.origin).href;
   const metaConfigured = Boolean(env.META_APP_ID && env.META_APP_SECRET);
+
+  if (['accounts', 'media', 'comments'].includes(action)) {
+    return instagramInbox(env, action, Object.fromEntries(url.searchParams));
+  }
 
   if (action === 'start') {
     if (!metaConfigured) {
@@ -81,6 +86,8 @@ export async function onRequestPost({ request, env }) {
   if (!env.TRAFFIC_DB) return Response.json({ error: 'Banco indisponível.' }, { status: 503 });
   const body = await request.json().catch(() => null);
   if (!body || typeof body.action !== 'string') return Response.json({ error: 'Ação inválida.' }, { status: 400 });
+
+  if (body.action === 'draft') return instagramInbox(env, 'draft', body);
 
   if (body.action === 'save') {
     const ok = await saveSocialLink(env.TRAFFIC_DB, body.id, body.handle, body.url);

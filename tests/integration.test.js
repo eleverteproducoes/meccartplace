@@ -554,3 +554,49 @@ test('review API highlights enabled blocked agents and rejects a cross-origin de
   assert.equal((await approval('https://preview.example.test')).status,409);
  }finally{d.close()}
 });
+
+test('Instagram inbox keeps tokens private and queues a reply to a verified comment for manual review', async t=>{
+ const d=db();
+ const env={TRAFFIC_DB:d,MELI_TOKEN_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')};
+ t.after(()=>d.close());
+ await saveOAuthToken(d,'instagram','Test account','test-user-token',env);
+ const origin='https://preview.example.test';
+ const api=await import('../functions/admin/social-data.js');
+ const get=query=>api.onRequestGet({env,request:new Request(origin+'/admin/social-data?'+query)});
+ const draft=(comment,from=origin)=>api.onRequestPost({env,request:new Request(origin+'/admin/social-data',{
+  method:'POST',headers:{Origin:from,'Content-Type':'application/json'},
+  body:JSON.stringify({action:'draft',account:'10',media:'20',comment,reply:'Resposta preparada no painel.'}),
+ })});
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(href,options)=>{
+  const url=new URL(href);
+  calls.push([url.origin,url.pathname,options.method,options.headers.Authorization]);
+  const data={
+   '/v27.0/me/accounts':{data:[{name:'Page',access_token:'test-page-token',instagram_business_account:{id:'10',username:'store'}}]},
+   '/v27.0/10/media':{data:[{id:'20',media_type:'IMAGE',caption:'Produto',permalink:'https://www.instagram.com/p/sample/'}],
+    paging:{next:'https://graph.facebook.com/?access_token=test-page-token',cursors:{after:'cursor-only'}}},
+   '/v27.0/20':{id:'20',owner:{id:'10'},permalink:'https://www.instagram.com/p/sample/'},
+   '/v27.0/20/comments':{data:[{id:'30',text:'Qual o preço?',username:'visitor'}]},
+   '/v27.0/30':{id:'30',text:'Qual o preço?',media:{id:'20'}},
+   '/v27.0/31':{id:'31',text:'Outra publicação',media:{id:'22'}},
+  }[url.pathname];
+  return Response.json(data || {error:true},{status:data?200:404});
+ });
+ assert.deepEqual((await (await get('action=accounts')).json()).accounts,[{id:'10',name:'@store'}]);
+ const media=await (await get('action=media&account=10')).json();
+ assert.equal(media.next,'cursor-only');
+ assert.equal(media.items[0].url,'https://www.instagram.com/p/sample/');
+ assert.equal((await get('action=comments&account=11&media=20')).status,404);
+ const thread=()=>get('action=comments&account=10&media=20').then(r=>r.json());
+ assert.equal((await thread()).items[0].status,'');
+ assert.equal((await draft('30','https://external.example.test')).status,403);
+ assert.equal((await draft('31')).status,404);
+ assert.equal((await draft('30')).status,201);
+ assert.equal((await draft('30')).status,409);
+ assert.equal((await thread()).items[0].status,'awaiting_review');
+ assert.equal(await reviewAgentUpdate(env,'ig-reply-30',true),true);
+ assert.equal((await thread()).items[0].status,'reviewed');
+ assert.ok(calls.every(([host,path,method,auth])=>
+  host==='https://graph.facebook.com' && !method &&
+  auth===(path.endsWith('/me/accounts')?'Bearer test-user-token':'Bearer test-page-token')));
+});

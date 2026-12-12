@@ -18,7 +18,19 @@ function render(item){
   const lines=[p.productId,p.product?.name,p.product?.description,p.link||p.sourceLink||p.product?.link,
     p.imageUrl||p.product?.image,...(p.imageUrls||[]),p.caption,p.comment,p.reply].filter(Boolean);
   for(const line of lines)section.append(element('p',line));
-  if(item.kind==='social_reply'&&item.detail==='Liberada para envio manual no Instagram.')return section;
+  if(item.kind==='social_reply'){
+    try{
+      const url=new URL(p.url);
+      if(['https://www.instagram.com','https://instagram.com'].includes(url.origin)){
+        const link=element('a','Abrir publicação no Instagram');
+        link.href=url.origin+url.pathname;
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+        section.append(link);
+      }
+    }catch{}
+    if(item.detail==='Liberada para envio manual no Instagram.')return section;
+  }
   const actions=document.createElement('div');
   actions.className='actions';
   for(const approve of [true,false]){
