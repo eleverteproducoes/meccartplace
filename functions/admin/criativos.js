@@ -15,6 +15,7 @@ export function onRequestGet() {
   <div><h1>Estúdio de Stories &amp; Reels (Maya)</h1><p>A Maya produz Story em PNG + roteiro de Reel de 15s sob demanda dos agentes, vinculados à oferta e campanha para sua revisão manual.</p></div>
   <div class="actions">
     <button id="cr-pilot" type="button" class="btn btn-primary">Piloto Lattafa Asad (Reel + Story)</button>
+    <a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação (Preview)</a>
     <a href="/admin/equipe" class="btn btn-outline-secondary">Ecossistema de IA</a>
   </div>
 </header>

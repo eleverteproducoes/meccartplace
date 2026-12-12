@@ -4,8 +4,3 @@
 #offer-draft-status{margin:10px 0}
 #offer-draft-result .actions{flex-wrap:wrap;margin:12px 0}
 @media(max-width:560px){.offer-draft-fields{grid-template-columns:1fr}}
-#experiment-dialog { width:min(550px,calc(100% - 28px)); padding:20px; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:12px; }
-#experiment-dialog::backdrop { background:#111827a0; }
-#experiment-dialog .fields { grid-template-columns:minmax(0,1fr); }
-#experiment-error { color:var(--error); }
-#experiment-list h3 { font-size:16px; }

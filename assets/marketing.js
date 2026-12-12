@@ -5,7 +5,7 @@ import {cents,today} from './finance-model.js';
  const num=v=>v.toLocaleString('pt-BR'),date=v=>v.split('-').reverse().join('/');
  let data=null,busy=false,editing=null,newCampaignId=null;
  const draftProduct=$('offer-draft-product'),draftPrice=$('offer-draft-price'),draftStatus=$('offer-draft-status');
- let offerDraft=null, linkedProduct=new URLSearchParams(location.search).get('product');
+ let offerDraft=null;
  const historyStatus=$('offer-history-status'),historyList=$('offer-history-list'),historySave=$('offer-history-save');
  const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
  const checkedAt=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
@@ -21,15 +21,11 @@ import {cents,today} from './finance-model.js';
  function stat(label,value){const e=n('section','card');e.append(n('h2','',label),n('strong','',value));return e}
  function render(){
   const selectedProduct=draftProduct.value;
-  const linked=linkedProduct;
-  linkedProduct=null;
   draftProduct.replaceChildren();
   for(const [id,name] of [['','Selecione um produto'],...data.products.map(p=>[p.id,p.name])]){
    const option=n('option','',name);option.value=id;draftProduct.append(option);
   }
-  const target=selectedProduct||linked;
-  draftProduct.value=data.products.some(p=>p.id===target)?target:'';
-  if(linked&&draftProduct.value===linked)draftProduct.onchange();
+  draftProduct.value=data.products.some(p=>p.id===selectedProduct)?selectedProduct:'';
   draftProduct.disabled=$('offer-draft-generate').disabled=!data.products.length;
   if(offerDraft&&!data.products.some(p=>p.id===offerDraft.product.id&&p.name===offerDraft.product.name))clearOfferDraft();
   $('marketing-metrics').replaceChildren(stat('Campanhas ativas',num(data.items.filter(c=>c.status==='active').length)),stat('Visualizações atribuídas',num(data.views)),stat('Cliques em ofertas',num(data.clicks)),stat('Cliques por 100 visualizações',data.views?(data.clicks/data.views*100).toFixed(1).replace('.',','):'—'));
@@ -47,23 +43,6 @@ import {cents,today} from './finance-model.js';
   const card=n('article','marketing-campaign'),head=n('div','marketing-campaign-head');head.append(n('strong','',c.name),n('span','marketing-tag',campaignStates[c.status]));
   const link=campaignLink(location.origin,c),info=n('div','marketing-stat');info.append(n('span','',channels[c.channel]+' · '+mediums[c.medium]),n('span','',date(c.date)),n('span','',num(c.views)+' visualizações'),n('span','',num(c.clicks)+' cliques'));
   const actions=n('div','actions');actions.append(button('Copiar link',()=>copy(link)),button('Editar',()=>open(c)));
-  if(c.channel==='instagram'&&c.target!=='catalog'&&['planned','active'].includes(c.status)){
-   const ask=button('Pedir Story e Reel à Maya',async()=>{
-    ask.disabled=true;$('marketing-message').textContent='Preparando material…';
-    try{
-     const r=await fetch('/admin/creative-data',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({campaign:c.id}),cache:'no-store'});
-     const result=await r.json();
-     if(!r.ok)throw Error(result.error||'Material indisponível.');
-     const review=n('a','btn btn-outline-secondary','Abrir material nas revisões');
-     review.href='/admin/revisoes?id='+encodeURIComponent(result.id)+'#propostas';
-     actions.append(review);
-     $('marketing-message').textContent=result.status==='created'?'Material enviado para revisão.':'Esta campanha já tem um material registrado.';
-     review.focus();
-    }catch(error){$('marketing-message').textContent=error.message;ask.disabled=false;}
-   });
-   actions.append(ask);
-  }
   if(c.caption){actions.append(button('Copiar legenda + link',()=>copy(c.caption+'\n\n'+link)));card.append(head,info,n('p','marketing-link',link),n('p','',c.caption),actions)}else card.append(head,info,n('p','marketing-link',link),actions);
   root.append(card);
  }if(!root.children.length)root.append(n('p','hint','Nenhuma campanha encontrada. Crie uma campanha para começar.'))}
@@ -77,7 +56,7 @@ import {cents,today} from './finance-model.js';
  if(c){for(const k of ['channel','medium','target'])inputs[k].disabled=true;$('marketing-fields').append(n('p','hint','Canal, tipo e destino ficam fixos para preservar a atribuição dos links. Crie outra campanha para alterá-los.'))}
  $('marketing-dialog').showModal();
  }
- $('marketing-form').onsubmit=async e=>{e.preventDefault();if(busy)return;const campaign={id:newCampaignId};for(const [k,v] of Object.entries(inputs))campaign[k]=v.value;if(await load({campaign,version:editing?.version||0})){$('marketing-dialog').close();document.dispatchEvent(new Event('marketing-saved'))}};
+ $('marketing-form').onsubmit=async e=>{e.preventDefault();if(busy)return;const campaign={id:newCampaignId};for(const [k,v] of Object.entries(inputs))campaign[k]=v.value;if(await load({campaign,version:editing?.version||0}))$('marketing-dialog').close()};
  $('marketing-cancel').onclick=()=>{if(!busy)$('marketing-dialog').close()};$('marketing-dialog').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  function clearOfferDraft(){
   offerDraft=null;

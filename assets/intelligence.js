@@ -7,48 +7,8 @@
  for(const a of data.alerts.filter(a=>f==='all'||f===a.level)){const row=n('article','intel-alert'),head=n('div','intel-alert-head'),badge=n('span','intel-badge',labels[a.level]);badge.dataset.level=a.level;head.append(badge,n('small','',a.area));const link=n('a','btn btn-outline-secondary',a.action);link.href=a.href;row.append(head,n('h3','',a.title),n('p','hint',a.detail),link);root.append(row)}
  if(!root.children.length)root.append(n('p','hint',f==='all'?'Nenhum alerta segundo as regras atuais. Isso não garante ausência de problemas.':'Nenhum alerta desta prioridade.'));
  }
- function renderWeek(w){
-  const date=value=>value.split('-').reverse().join('/');
-  $('weekly-period').textContent='Financeiro: '+date(w.start)+' a '+date(w.day)+' (São Paulo). Cliques: '+date(w.utcStart)+' a '+date(w.utc)+' (UTC).';
-  const f=w.finance;
-  $('weekly-metrics').replaceChildren(...[
-   ['Estimadas com origem no período',f?.estimated],
-   ['Aprovadas com origem no período',f?.approved],
-   ['Recebidas no período',f?.received],
-   ['Recebidas sem campanha confirmada',f?.unattributed],
-  ].map(([label,value])=>stat(label,Number.isFinite(value)?money(value):'Indisponível')));
-  const campaigns=$('weekly-campaigns');
-  campaigns.replaceChildren();
-  if(w.campaigns){
-   const list=w.campaigns.filter(c=>c.views||c.clicks||f?.byCampaign[c.id]).sort((a,b)=>b.clicks-a.clicks);
-   if(list.length){
-    const table=n('table','table weekly-table'),header=n('thead'),titles=n('tr');
-    for(const title of ['Campanha','Cliques','Comissão recebida']){const th=n('th','',title);th.scope='col';titles.append(th)}
-    header.append(titles);table.append(header);
-    const body=n('tbody');
-    for(const c of list){
-     const row=n('tr'),name=n('th','',c.name);
-     name.scope='row';
-     row.append(name,n('td','',num(c.clicks)),n('td','',f?money(f.byCampaign[c.id]||0):'Indisponível'));
-     body.append(row);
-    }
-    table.append(body);campaigns.append(table);
-   }else campaigns.append(n('p','hint','Nenhuma campanha com atividade no período.'));
-  }else campaigns.append(n('p','hint','Métricas de campanhas indisponíveis.'));
-  campaigns.append(n('p','hint','Comissões incluem lançamentos conciliados. As aprovadas incluem as já recebidas. Cliques e recebimentos usam datas distintas.'));
-  const offers=$('weekly-offers');
-  offers.replaceChildren();
-  if(w.offers?.length){
-   offers.append(n('p','hint',num(w.offers.length)+' sem confirmação oficial recente.'));
-   const list=n('ul','weekly-offers');
-   for(const item of w.offers.slice(0,8)){
-    const row=n('li');row.append(n('strong','',item.name),n('small','',item.manual?'Preço conferido manualmente':'Aguardando verificação'));list.append(row);
-   }
-   offers.append(list);
-  }else offers.append(n('p','hint',w.offers?'Nenhuma oferta visível pendente de confirmação oficial.':'Situação das ofertas indisponível.'));
- }
  function render(){
- const d=data;renderWeek(d.weekly);$('intel-metrics').replaceChildren(...Object.keys(labels).map(k=>stat(labels[k],d.alerts.filter(a=>a.level===k).length)));alerts();
+ const d=data;$('intel-metrics').replaceChildren(...Object.keys(labels).map(k=>stat(labels[k],d.alerts.filter(a=>a.level===k).length)));alerts();
  const summary=$('intel-summary');summary.replaceChildren();
  for(const [label,value,detail] of [
  ['Catálogo',d.catalog?num(d.catalog.visible)+' visíveis':'Indisponível',d.catalog?num(d.catalog.hidden)+' ocultos · versão '+d.catalog.revision:''],

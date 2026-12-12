@@ -249,7 +249,10 @@
       appBtn.disabled = busy || c.status === 'published';
       appBtn.onclick = () => updateStatus(c.id, c.status === 'approved' ? 'published' : 'approved');
 
-      actions.append(dlBtn, vidBtn, copyBtn, appBtn);
+      const pubLink = el('a', 'btn btn-outline-primary', 'Testar / Preview 9:16');
+      pubLink.href = `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
+
+      actions.append(pubLink, dlBtn, vidBtn, copyBtn, appBtn);
       card.append(head, title, info, scriptBox, capBox, actions);
       list.append(card);
     }
