@@ -25,6 +25,8 @@ import { instagramOffer } from '../assets/marketing-model.js';
 import { priceHistory, recordPrice } from '../lib/offer-history.js';
 import { oauthRedirect } from '../lib/meli-oauth.js';
 import { onRequestGet as startOAuth } from '../functions/admin/oauth/start.js';
+import { ensureSocial, listSocial, saveOAuthToken, socialAccessToken } from '../lib/social-oauth.js';
+import { onRequestGet as startSocialOAuth } from '../functions/admin/social-data.js';
 
 function db(){
  const sqlite=new DatabaseSync(':memory:');
@@ -496,6 +498,39 @@ test('admin login sends same-origin policy and rejects a foreign login origin', 
  const signedIn=await post(origin,env.ADMIN_PASSWORD);
  assert.equal(signedIn.status,303);
  assert.equal(signedIn.headers.get('Location'),origin+'/admin/ofertas');
+});
+
+test('social OAuth encrypts tokens, migrates legacy rows and requests only read scopes',async()=>{
+ const d=db(),secret=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+ const env={TRAFFIC_DB:d,MELI_TOKEN_KEY:secret};
+ try{
+  await ensureSocial(d);
+  await saveOAuthToken(d,'instagram','MECCARTPLACE','meta-token-secret',env);
+  const stored=await d.prepare("SELECT access_token FROM social_connections WHERE id='instagram'").first();
+  assert.match(stored.access_token,/^v1\./);
+  assert.ok(!stored.access_token.includes('meta-token-secret'));
+  assert.equal(await socialAccessToken(env,'instagram'),'meta-token-secret');
+  assert.equal((await listSocial(d)).find(row=>row.id==='instagram').has_token,true);
+
+  await d.prepare("UPDATE social_connections SET access_token='legacy-meta-token' WHERE id='instagram'").run();
+  assert.equal(await socialAccessToken(env,'instagram'),'legacy-meta-token');
+  const migrated=await d.prepare("SELECT access_token FROM social_connections WHERE id='instagram'").first();
+  assert.match(migrated.access_token,/^v1\./);
+  assert.ok(!migrated.access_token.includes('legacy-meta-token'));
+
+  const start=await startSocialOAuth({
+   request:new Request('https://preview.example.test/admin/social-data?action=start'),
+   env:{...env,META_APP_ID:'123456789',META_APP_SECRET:'unused-test-secret'},
+  });
+  const scopes=new URL(start.headers.get('Location')).searchParams.get('scope').split(',');
+  assert.deepEqual(scopes,['pages_show_list','pages_read_engagement','instagram_basic','instagram_manage_comments']);
+  assert.ok(!scopes.includes('pages_manage_posts'));
+  assert.ok(!scopes.includes('instagram_content_publish'));
+
+  await assert.rejects(()=>saveOAuthToken(d,'tiktok','MECCARTPLACE','must-not-persist',{TRAFFIC_DB:d}),/SOCIAL_TOKEN_KEY_UNAVAILABLE/);
+  assert.equal((await d.prepare("SELECT access_token FROM social_connections WHERE id='tiktok'").first()).access_token,'');
+  await assert.rejects(()=>socialAccessToken({TRAFFIC_DB:d},'instagram'),/SOCIAL_TOKEN_KEY_UNAVAILABLE/);
+ }finally{d.close()}
 });
 
 test('review API highlights enabled blocked agents and rejects a cross-origin decision',async()=>{

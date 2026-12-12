@@ -30,3 +30,4 @@
 - Tokens ficam cifrados no D1; renovação ocorre sob o lock da automação quando a validade estiver próxima do fim. Remova MELI_ACCESS_TOKEN estático, caso exista, para usar o fluxo novo.
 - MELI_AFFILIATE_OFFERS continua necessário nos dois ambientes para comparar ofertas previamente aprovadas. Valide permissões e anúncios efetivos antes de uso comercial.
 - Testes pendentes: autorização real, PKCE, persistência, renovação, expiração e cron no ambiente Cloudflare. Não considerar o fluxo validado apenas com o código publicado.
+- O token OAuth Meta/Instagram também é cifrado no D1, com uma chave AES-GCM derivada por HKDF de `MELI_TOKEN_KEY`. Mantenha o mesmo segredo em Pages e Worker dentro de cada ambiente. Em Preview, use somente uma chave do Preview. Os tokens sociais antigos são migrados na primeira leitura pelo Worker quando a chave válida está disponível; sem ela, o fluxo falha fechado e pede reconexão.

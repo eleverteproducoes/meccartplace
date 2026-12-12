@@ -25,7 +25,7 @@ export async function onRequestGet({ request, env }) {
     authUrl.searchParams.set('client_id', env.META_APP_ID);
     authUrl.searchParams.set('redirect_uri', callbackUrl);
     authUrl.searchParams.set('state', state);
-    authUrl.searchParams.set('scope', 'pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish,instagram_manage_comments');
+    authUrl.searchParams.set('scope', 'pages_show_list,pages_read_engagement,instagram_basic,instagram_manage_comments');
     return new Response(null, {
       status: 302,
       headers: {
@@ -53,7 +53,7 @@ export async function onRequestGet({ request, env }) {
       if (!tokenRes.ok || !tokenData.access_token) throw Error('token');
       const meRes = await fetch(`https://graph.facebook.com/v21.0/me?fields=name&access_token=${encodeURIComponent(tokenData.access_token)}`, { signal: AbortSignal.timeout(10000) });
       const meData = await meRes.json().catch(() => ({}));
-      await saveOAuthToken(env.TRAFFIC_DB, 'instagram', meData.name || 'Conta Meta conectada', tokenData.access_token);
+      await saveOAuthToken(env.TRAFFIC_DB, 'instagram', meData.name || 'Conta Meta conectada', tokenData.access_token, env);
       return new Response(null, {
         status: 302,
         headers: {
