@@ -8,7 +8,6 @@
   };
 
   const personas = {
-    ceo: { nick: 'CEO', role: 'Presidência do Conselho', color: '#8a671f' },
     owner: { nick: 'Você (Admin)', role: 'Direção', color: '#385bc9' },
     researcher: { nick: 'Lívia', role: 'Curadoria', color: '#6366f1' },
     producthunter: { nick: 'Caio', role: 'Produtos e Fotos', color: '#0ea5e9' },
@@ -26,8 +25,8 @@
     const p = personas[agentId] || personas.researcher;
     const box = el('div', 'feed-avatar');
     box.style.setProperty('--agent-color', p.color);
-    if (agentId === 'owner'||agentId==='ceo') {
-      box.textContent = agentId==='ceo'?'CEO':'ADM';
+    if (agentId === 'owner') {
+      box.textContent = 'ADM';
       box.style.fontWeight = '700';
       box.style.fontSize = '11px';
       return box;
@@ -40,11 +39,6 @@
   }
 
   function render(data) {
-    const executiveLabels={support:'Apoio do CEO',veto:'Veto do CEO',council_rejected:'Quórum não atingido'};
-    const executive=(data.proposals||[]).find(item=>item.executive_outcome);
-    $('chat-executive').textContent=executive
-      ? executiveLabels[executive.executive_outcome]+' · '+executive.title+' · '+executive.executive_rationale
-      : 'Nenhuma deliberação executiva registrada.';
     const members = $('chat-members');
     members.replaceChildren();
     for (const a of data.agents || []) {
@@ -89,15 +83,11 @@
       item.style.setProperty('--agent-color', '#f59e0b');
       const body = el('div');
       const meta = el('div', 'feed-meta');
-      const st = el('span', 'feed-status', ({approved:'Apoiada',applied:'Aplicada',rejected:'Recusada',vetoed:'Vetada',executive_review:'Aguardando CEO',awaiting_review:'Aguardando administração',reviewed:'Revisada',unchanged:'Sem alteração'})[d.status]||'Em votação');
-      st.dataset.status = ['rejected','vetoed'].includes(d.status) ? 'error' : ['voting','executive_review','awaiting_review'].includes(d.status)?'warning':'ok';
+      const st = el('span', 'feed-status', d.status === 'approved' || d.status === 'applied' ? 'Aprovada' : d.status === 'rejected' ? 'Recusada' : 'Em votação');
+      st.dataset.status = d.status === 'rejected' ? 'error' : 'ok';
       meta.append(el('strong', '', d.kind === 'council_decision' ? 'Decisão de Debate' : d.kind === 'update_image' ? 'Conselho Unânime de Fotos' : 'Consenso'), st, el('span', '', new Date(d.created_at).toLocaleString('pt-BR')));
       body.append(meta, el('h3', 'feed-title', d.title));
       if (d.detail) body.append(el('p', 'feed-detail', d.detail));
-      if(d.executive_outcome)body.append(el('strong','',executiveLabels[d.executive_outcome]),
-        el('p','feed-detail',d.executive_rationale),el('p','feed-detail','Lição registrada: '+d.executive_lesson));
-      for(const [id,reason] of Object.entries(d.executiveArguments?.advisers||{}))
-        body.append(el('p','feed-detail',(personas[id]?.nick||id)+' · Parecer: '+reason));
       const votes = Object.entries(d.votes || {});
       if (votes.length) {
         const vlist = el('div', 'proposal-votes');
@@ -119,12 +109,6 @@
     } catch {}
   }
 
-  function debateStatus(result){
-    const outcomes={support:'Apoio do CEO',veto:'Veto do CEO',council_rejected:'Sem maioria do Conselho'};
-    return (outcomes[result.outcome]||'Decisão registrada')+' · '+result.decisionTitle+
-      ' ('+result.approvals+'/'+result.totalVotes+' votos favoráveis)';
-  }
-
   async function discuss(topic) {
     if (busy) return;
     busy = true;
@@ -141,7 +125,7 @@
       $('chat-input').value = '';
       render(data);
       $('chat-status').textContent = data.debateResult
-        ? debateStatus(data.debateResult)
+        ? `Conselho decidiu: ${data.debateResult.decisionTitle} (${data.debateResult.approvals}/${data.debateResult.totalVotes} votos)`
         : 'Debate concluído.';
     } catch (e) {
       $('chat-status').textContent = e.message;
@@ -175,7 +159,7 @@
         if (!r.ok) throw Error(data.error || 'Erro ao auditar operação.');
         render(data);
         $('chat-status').textContent = data.debateResult
-          ? debateStatus(data.debateResult)
+          ? `Resolução do Conselho: ${data.debateResult.decisionTitle} (${data.debateResult.approvals}/${data.debateResult.totalVotes} votos)`
           : 'Auditoria concluída.';
       } catch (e) {
         $('chat-status').textContent = e.message;

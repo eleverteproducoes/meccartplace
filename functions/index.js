@@ -59,7 +59,7 @@ export async function onRequestGet({ env, request }) {
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
-    <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta no Mercado Livre: ${escape(item.name)} (abre em nova aba)">Ver oferta no Mercado Livre ↗</a></div>
+    <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: ${escape(item.name)} (abre em nova aba)">VER OFERTA ↗</a></div>
   </article>`;}).join('');
   const options = [...categories.keys()].map(name => `<option value="${escape(name)}">${escape(name)}</option>`).join('');
   const links = [...categories].map(([name, item]) => `<a class="category" href="#${item.id}" data-filter="${escape(name)}">
@@ -69,18 +69,7 @@ export async function onRequestGet({ env, request }) {
   const attribute = (name, value) => ({ element(element) { element.setAttribute(name, value); } });
   const sections = new Set(fields.sections.split(','));
   const visibility = name => ({ element(element) { if (!sections.has(name)) element.remove(); } });
-  const rewriter=applyBrand(new HTMLRewriter(),fields,nonce);
-  if(new URL(request.url).hostname==='feature-control-theme.meccartplace.pages.dev'){
-    rewriter.on('#categorias .affiliate-disclosure',{
-      element(element){
-        element.after(
-          '<p class="affiliate-disclosure"><a class="catalog-button" href="https://www.magazinevoce.com.br/magazinemeccartplace/" target="_blank" rel="noopener sponsored" aria-label="Visitar nossa vitrine parceira (abre em nova aba)">Visitar nossa vitrine parceira <span aria-hidden="true">↗</span></a></p>',
-          {html:true}
-        );
-      },
-    });
-  }
-  return rewriter
+  return applyBrand(new HTMLRewriter(),fields,nonce)
     .on('body', attribute('data-site-revision', String(site.revision)))
     .on('title', text(fields.seoTitle))
     .on('meta[name="description"]', attribute('content', fields.seoDescription))
