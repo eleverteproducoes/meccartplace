@@ -547,6 +547,7 @@
     const data = await res.json().catch(() => ({}));
     state.creatives = data.creatives || [];
     state.catalog = data.insights?.catalog || [];
+    renderQueue(data.publishQueue || []);
 
     const crSel = $('pub-creative-select');
     for (const c of state.creatives) {
@@ -648,8 +649,60 @@
       }
     };
 
+    if ($('pub-schedule-btn')) {
+      $('pub-schedule-btn').onclick = async () => {
+        const val = $('pub-schedule-at')?.value;
+        if (!val) {
+          $('pub-status').textContent = 'Escolha a data e hora para agendar.';
+          return;
+        }
+        const ts = new Date(val).getTime();
+        $('pub-status').textContent = 'Agendando publicação na fila automática…';
+        try {
+          const out = await apiPost({ action: 'creative_schedule', creative: getFormCreative(), scheduledAt: ts });
+          renderQueue(out.publishQueue || []);
+          $('pub-status').textContent = `Agendado para ${new Date(ts).toLocaleString('pt-BR')}!`;
+        } catch (e) {
+          $('pub-status').textContent = e.message;
+        }
+      };
+    }
+
     $('pub-dl-story').onclick = downloadStoryPng;
     $('pub-dl-reel').onclick = downloadReelWebm;
+  }
+
+  function renderQueue(items) {
+    const qBox = $('pub-queue');
+    if (!qBox) return;
+    qBox.replaceChildren();
+    if (!items.length) {
+      qBox.append(el('p', 'hint', 'Nenhuma publicação agendada na fila.'));
+      return;
+    }
+    for (const item of items) {
+      const row = el('div', 'pub-check-item');
+      const stClass = item.status === 'published' ? 'ok' : item.status === 'error' ? 'fail' : 'ok';
+      const stLabel = item.status === 'published' ? 'PUBLICADO' : item.status === 'error' ? 'ERRO' : 'AGENDADO';
+      const badge = el('span', `pub-check-badge ${stClass}`, stLabel);
+      const info = el('div');
+      info.style.flex = '1';
+      info.append(
+        el('strong', '', `${item.title} · ${item.target}`),
+        el('p', 'feed-detail', `${new Date(item.scheduled_at).toLocaleString('pt-BR')}${item.result_note ? ` — ${item.result_note}` : ''}`)
+      );
+      row.append(badge, info);
+      if (item.status === 'scheduled') {
+        const cancelBtn = el('button', 'btn btn-outline-secondary btn-sm', 'Cancelar');
+        cancelBtn.type = 'button';
+        cancelBtn.onclick = async () => {
+          const out = await apiPost({ action: 'creative_schedule_cancel', id: item.id });
+          renderQueue(out.publishQueue || []);
+        };
+        row.append(cancelBtn);
+      }
+      qBox.append(row);
+    }
   }
 
   init().catch(() => {

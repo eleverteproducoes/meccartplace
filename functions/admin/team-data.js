@@ -1,6 +1,8 @@
 import {
   AGENT_DEFS,
   addCreativeBenchmark,
+  cancelScheduledPublication,
+  scheduleCreativePublication,
   createCreativeDemand,
   importProductFromLink,
   publishCreativeToSocial,
@@ -137,6 +139,21 @@ export async function onRequestPost({ request, env }) {
     } catch (err) {
       return Response.json({ error: err?.message || 'Falha ao simular publicação.' }, { status: 400 });
     }
+  }
+  if (body.action === 'creative_schedule') {
+    try {
+      const scheduled = await scheduleCreativePublication(env.TRAFFIC_DB, body.creative || {}, body.scheduledAt);
+      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, scheduled });
+    } catch (err) {
+      return Response.json({ error: err?.message || 'Falha ao agendar publicação.' }, { status: 400 });
+    }
+  }
+  if (body.action === 'creative_schedule_cancel') {
+    const ok = await cancelScheduledPublication(env.TRAFFIC_DB, body.id);
+    if (!ok) return Response.json({ error: 'Agendamento não encontrado.' }, { status: 400 });
+    const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+    return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
   }
   if (body.action === 'creative_publish_social') {
     try {

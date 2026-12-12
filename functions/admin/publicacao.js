@@ -19,6 +19,7 @@ export function onRequestGet() {
   </div>
   <div class="actions">
     <a href="/admin/criativos" class="btn btn-outline-secondary">Estúdio da Maya</a>
+    <a href="/links" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Link na Bio (/links) ↗</a>
     <a href="/admin/conexoes" class="btn btn-outline-secondary">Redes e Mídias</a>
   </div>
 </header>
@@ -158,6 +159,11 @@ export function onRequestGet() {
       <button id="pub-dl-story" type="button" class="btn btn-outline-primary">Baixar Story PNG</button>
       <button id="pub-dl-reel" type="button" class="btn btn-outline-primary">Baixar Vídeo Reel</button>
     </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--tblr-border-color,#e2e8f0)">
+      <label for="pub-schedule-at" style="font-size:12px;font-weight:600">Agendar para:</label>
+      <input id="pub-schedule-at" type="datetime-local" class="form-control" style="width:auto">
+      <button id="pub-schedule-btn" type="button" class="btn btn-outline-primary">Agendar na Fila Automática</button>
+    </div>
   </section>
 
   <aside class="phone-stage">
@@ -202,6 +208,12 @@ export function onRequestGet() {
     <div><h2>Resultado do Teste &amp; Publicação</h2><p class="hint">Checklist de validação da Meta Graph API, status da conexão e payload simulado/enviado.</p></div>
   </div>
   <div id="pub-report"><p class="hint">Clique em "Simular / Testar Publicação" para validar imagem, token e legenda antes de publicar.</p></div>
+</section>
+<section class="card panel" style="margin-top:20px">
+  <div class="panel-header">
+    <div><h2>Fila de Publicações Agendadas</h2><p class="hint">O Worker verifica a cada 5 minutos e publica automaticamente no horário marcado.</p></div>
+  </div>
+  <div id="pub-queue"></div>
 </section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
