@@ -1,3 +1,4 @@
+import { requestCreative } from '../../lib/social-creative.js';
 import { experiments,saveExperiment } from '../../lib/experiments.js';
 import { productId } from '../../assets/marketing-model.js';
 
@@ -23,6 +24,10 @@ export async function onRequestPost(context) {
  try{
   if(!await saveExperiment(env.TRAFFIC_DB,body))
    return json({error:'Confira a campanha, as datas e o limite de 100 testes. Testes da mesma campanha não podem se sobrepor. Antes do fim do período, só é possível encerrar como inconclusivo.'},409);
+  if(body.action==='close'&&['repeat','adjust'].includes(body.decision)){
+   const row=await env.TRAFFIC_DB.prepare('SELECT campaign_id FROM marketing_experiments WHERE id=?').bind(body.id).first();
+   if(row)await requestCreative(env.TRAFFIC_DB,{campaignId:row.campaign_id,requester:'experiment',reference:body.id}).catch(()=>{});
+  }
   return onRequestGet(context);
  }catch{return json({error:'Não foi possível registrar o teste.'},503);}
 }

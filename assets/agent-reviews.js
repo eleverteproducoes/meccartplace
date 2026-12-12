@@ -1,3 +1,4 @@
+import { creativeReview } from './social-creative.js';
 const status=document.getElementById('review-status');
 const items=document.getElementById('review-items');
 const alerts=document.getElementById('review-alerts');
@@ -5,7 +6,7 @@ const requested=new URLSearchParams(location.search).get('id');
 const clock=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'});
 let focusPending=Boolean(requested);
 const labels={update_image:'Foto principal',add_gallery_images:'Galeria',create_product:'Novo produto',
-  campaign_draft:'Rascunho de campanha',social_reply:'Resposta de Instagram'};
+  campaign_draft:'Rascunho de campanha',social_reply:'Resposta de Instagram',social_creative:'Story e Reel da Maya'};
 
 function element(tag,text){
   const node=document.createElement(tag);
@@ -22,7 +23,11 @@ function render(item){
   if(item.created_at>0)section.append(element('small','Proposta de '+clock.format(item.created_at)));
   if(item.executive_rationale)section.append(element('p','Parecer do CEO: '+item.executive_rationale));
   const p=item.payload;
-  const lines=[p.productId,p.product?.name,p.product?.description,p.link||p.sourceLink||p.product?.link,
+  if(item.kind==='social_creative'){
+    section.append(creativeReview(item));
+    if(item.status==='reviewed')return section;
+  }
+  const lines=item.kind==='social_creative'?[]:[p.productId,p.product?.name,p.product?.description,p.link||p.sourceLink||p.product?.link,
     p.imageUrl||p.product?.image,...(p.imageUrls||[]),p.caption,p.comment,p.reply].filter(Boolean);
   for(const line of lines)section.append(element('p',line));
   if(item.kind==='social_reply'){

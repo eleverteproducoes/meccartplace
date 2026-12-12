@@ -3,7 +3,7 @@
  const refresh=document.getElementById('operator-refresh');
  const status=document.getElementById('operator-status');
  const date=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'});
- const kinds={update_image:'Foto principal',add_gallery_images:'Galeria',create_product:'Novo produto',campaign_draft:'Campanha',social_reply:'Resposta social'};
+ const kinds={update_image:'Foto principal',add_gallery_images:'Galeria',create_product:'Novo produto',campaign_draft:'Campanha',social_reply:'Resposta social',social_creative:'Story e Reel'};
  function node(tag,text,cls){
   const e=document.createElement(tag);
   if(text!==undefined)e.textContent=text;

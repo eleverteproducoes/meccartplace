@@ -87,7 +87,7 @@
     ceo: {task:'review_council',btn:'Deliberar e revisar decisões',links:[['Cadeira no Conselho','/admin/sala#presidencia'],['Caderno de Experimentos','/admin/marketing#experimentos']]},
     priceintel: { task: 'audit_all_links', btn: 'Auditar todos os links', links: [['Monitor de Ofertas', '/admin/ofertas']] },
     siteeditor: { task: 'convene_council', btn: 'Convocar Conselho agora', links: [['Editor do Site', '/admin/editor#conteudo']] },
-    copywriter: { task: 'distribute_latest', btn: 'Preparar oferta conferida', extra: { task: 'reply_comments', btn: 'Preparar respostas do Instagram' }, links: [['Rascunhos de marketing', '/admin/marketing#oferta-instagram'], ['Comentários do Instagram', '/admin/conexoes#instagram']] },
+    copywriter: { task: 'distribute_latest', btn: 'Preparar oferta conferida', extra: { task: 'reply_comments', btn: 'Preparar respostas do Instagram' }, links: [['Rascunhos de marketing', '/admin/marketing#oferta-instagram'], ['Comentários do Instagram', '/admin/conexoes#instagram'], ['Pedir Story e Reel', '/admin/marketing#campanhas']] },
     publisher: { task: 'optimize_seo', btn: 'Conferir SEO da revisão', links: [['SEO da Vitrine', '/admin/editor#seo']] },
     analyst: { task: 'supervise_team', btn: 'Supervisionar prazos (SLA)', extra: { task: 'daily_digest', btn: 'Gerar resumo diário' }, links: [['Financeiro', '/admin/financeiro'], ['Sala do Conselho', '/admin/sala']] },
     partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },

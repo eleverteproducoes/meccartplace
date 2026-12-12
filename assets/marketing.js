@@ -47,6 +47,23 @@ import {cents,today} from './finance-model.js';
   const card=n('article','marketing-campaign'),head=n('div','marketing-campaign-head');head.append(n('strong','',c.name),n('span','marketing-tag',campaignStates[c.status]));
   const link=campaignLink(location.origin,c),info=n('div','marketing-stat');info.append(n('span','',channels[c.channel]+' · '+mediums[c.medium]),n('span','',date(c.date)),n('span','',num(c.views)+' visualizações'),n('span','',num(c.clicks)+' cliques'));
   const actions=n('div','actions');actions.append(button('Copiar link',()=>copy(link)),button('Editar',()=>open(c)));
+  if(c.channel==='instagram'&&c.target!=='catalog'&&['planned','active'].includes(c.status)){
+   const ask=button('Pedir Story e Reel à Maya',async()=>{
+    ask.disabled=true;$('marketing-message').textContent='Preparando material…';
+    try{
+     const r=await fetch('/admin/creative-data',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({campaign:c.id}),cache:'no-store'});
+     const result=await r.json();
+     if(!r.ok)throw Error(result.error||'Material indisponível.');
+     const review=n('a','btn btn-outline-secondary','Abrir material nas revisões');
+     review.href='/admin/revisoes?id='+encodeURIComponent(result.id)+'#propostas';
+     actions.append(review);
+     $('marketing-message').textContent=result.status==='created'?'Material enviado para revisão.':'Esta campanha já tem um material registrado.';
+     review.focus();
+    }catch(error){$('marketing-message').textContent=error.message;ask.disabled=false;}
+   });
+   actions.append(ask);
+  }
   if(c.caption){actions.append(button('Copiar legenda + link',()=>copy(c.caption+'\n\n'+link)));card.append(head,info,n('p','marketing-link',link),n('p','',c.caption),actions)}else card.append(head,info,n('p','marketing-link',link),actions);
   root.append(card);
  }if(!root.children.length)root.append(n('p','hint','Nenhuma campanha encontrada. Crie uma campanha para começar.'))}
