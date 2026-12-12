@@ -12,7 +12,7 @@ export function onRequestGet() {
 <script src="/assets/creatives.js" defer></script>
 </head><body>${sidebar('/admin/criativos')}<main>
 <header class="page-header">
-  <div><h1>Estúdio da Maya · Marketing &amp; Produção Visual</h1><p>Ferramentas visuais, gatilhos de conversão e aprendizado contínuo com postagens bem-sucedidas dentro e fora do site.</p></div>
+  <div><h1>Estúdio da Maya · Marketing &amp; Produção Visual</h1><p>Crie Stories e Reels com duração, gatilho e memória do que mais converte.</p></div>
   <div class="actions">
     <button id="cr-pilot" type="button" class="btn btn-primary">Piloto Lattafa Asad (Reel + Story)</button>
     <a href="/admin/vitrine-criativos" class="btn btn-outline-primary">Vitrine 9:16</a>
@@ -24,7 +24,7 @@ export function onRequestGet() {
 <div id="cr-epc-bar" class="agent-actions" style="flex-wrap:wrap;gap:8px;margin-bottom:14px"></div>
 
 <section class="card panel" style="margin-bottom:18px">
-  <div class="panel-header"><div><h2>Ferramentas Visuais &amp; Criação por Agente</h2><p class="hint">Defina duração, gatilho mental, paleta visual e objetivo de marketing para a Maya produzir.</p></div></div>
+  <div class="panel-header"><div><h2>Ferramentas Visuais &amp; Criação por Agente</h2><p class="hint">Escolha quem pede o criativo ou ajuste duração, gatilho e cor abaixo.</p></div></div>
   <div class="role-toolbar" style="margin-bottom:10px">
     <button type="button" class="btn btn-outline-primary cr-req-btn" data-req="researcher">Lívia → Reel (interesse)</button>
     <button type="button" class="btn btn-outline-primary cr-req-btn" data-req="priceintel">Lucas → Story com preço verificado</button>
@@ -68,7 +68,7 @@ export function onRequestGet() {
 </section>
 
 <section class="card panel" style="margin-bottom:18px">
-  <div class="panel-header"><div><h2>Memória de Aprendizado da Maya (Dentro &amp; Fora do Site)</h2><p class="hint">A Maya usa automaticamente os criativos publicados no site e as referências externas que você salvar abaixo.</p></div></div>
+  <div class="panel-header"><div><h2>Memória de Aprendizado da Maya (Dentro &amp; Fora do Site)</h2><p class="hint">Salve posts virais de fora ou marque os melhores do site para a Maya repetir o padrão.</p></div></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:10px">
     <input id="bm-title" type="text" class="form-control" maxlength="120" placeholder="Título do post vencedor (ex.: Reel viral perfume árabe)">
     <input id="bm-hook" type="text" class="form-control" maxlength="160" placeholder="Gancho que funcionou (ex.: 3 motivos para não comprar antes de ver isso)">

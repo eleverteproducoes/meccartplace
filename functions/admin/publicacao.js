@@ -15,7 +15,7 @@ export function onRequestGet() {
 <header class="page-header">
   <div>
     <h1>Sala de Teste &amp; Publicação (Story &amp; Reel)</h1>
-    <p>Pré-visualize em 9:16 em tempo real, simule a publicação (Modo Teste) sem postar nas redes ou publique direto no Instagram/Facebook.</p>
+    <p>1. Escolha o criativo · 2. Veja em 9:16 ao vivo · 3. Teste, agende ou publique.</p>
   </div>
   <div class="actions">
     <a href="/admin/criativos" class="btn btn-outline-secondary">Estúdio da Maya</a>
@@ -61,7 +61,7 @@ export function onRequestGet() {
 <div class="pub-layout">
   <section class="card panel">
     <div class="panel-header">
-      <div><h2>Editor ao vivo do criativo</h2><p class="hint">Qualquer alteração atualiza imediatamente a pré-visualização 9:16 ao lado (sem gastar cota de IA).</p></div>
+      <div><h2>Editor ao vivo do criativo</h2><p class="hint">Edição instantânea na moldura ao lado, sem gastar cota de IA.</p></div>
     </div>
 
     <div class="pub-grid-2" style="margin-bottom:12px">
@@ -205,7 +205,7 @@ export function onRequestGet() {
 
 <section class="card panel" style="margin-top:20px">
   <div class="panel-header">
-    <div><h2>Resultado do Teste &amp; Publicação</h2><p class="hint">Checklist de validação da Meta Graph API, status da conexão e payload simulado/enviado.</p></div>
+    <div><h2>Resultado do Teste &amp; Publicação</h2><p class="hint">Validação automática de imagem, token e legenda antes de postar.</p></div>
   </div>
   <div id="pub-report"><p class="hint">Clique em "Simular / Testar Publicação" para validar imagem, token e legenda antes de publicar.</p></div>
 </section>

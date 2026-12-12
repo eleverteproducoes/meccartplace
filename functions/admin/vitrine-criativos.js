@@ -15,7 +15,7 @@ export function onRequestGet() {
 <header class="page-header">
   <div>
     <h1>Vitrine de Stories &amp; Reels em Tempo Real</h1>
-    <p>Visualize todos os criativos produzidos pela Maya em moldura 9:16 ao vivo, filtre por gatilho ou status, reproduza os Reels e aprove ou publique com 1 clique.</p>
+    <p>Veja todos os Stories e Reels em 9:16 ao vivo, dê Play e aprove em 1 clique.</p>
   </div>
   <div class="actions">
     <a href="/admin/criativos" class="btn btn-primary">+ Pedir à Maya</a>

@@ -319,8 +319,14 @@
       const scenes = c.reelScript?.scenes || [];
       if (scenes.length) {
         for (const sc of scenes) {
-          const row = el('p', 'feed-detail', `${sc.time || ''} — Tela: "${sc.screenText || ''}" | Cena: ${sc.visual || ''} | Fala: ${sc.voice || ''}`);
-          row.style.marginTop = '4px';
+          const row = el('div', 'scene-step');
+          const t = el('span', 'scene-time', sc.time || 'Cena');
+          const body = el('div', 'scene-body');
+          body.append(
+            el('strong', '', sc.screenText || ''),
+            el('small', '', `${sc.visual ? `Visual: ${sc.visual}` : ''}${sc.voice ? ` · Fala: ${sc.voice}` : ''}`)
+          );
+          row.append(t, body);
           scriptBox.append(row);
         }
       } else {
