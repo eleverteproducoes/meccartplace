@@ -21,7 +21,7 @@ export async function onRequestGet({ request, env }) {
       return Response.redirect(new URL('/admin/conexoes?error=meta_unconfigured', url.origin).href, 302);
     }
     const state = crypto.randomUUID();
-    const authUrl = new URL('https://www.facebook.com/v21.0/dialog/oauth');
+    const authUrl = new URL('https://www.facebook.com/v27.0/dialog/oauth');
     authUrl.searchParams.set('client_id', env.META_APP_ID);
     authUrl.searchParams.set('redirect_uri', callbackUrl);
     authUrl.searchParams.set('state', state);
@@ -43,7 +43,7 @@ export async function onRequestGet({ request, env }) {
       return Response.redirect(new URL('/admin/conexoes?error=oauth_failed', url.origin).href, 302);
     }
     try {
-      const tokenUrl = new URL('https://graph.facebook.com/v21.0/oauth/access_token');
+      const tokenUrl = new URL('https://graph.facebook.com/v27.0/oauth/access_token');
       tokenUrl.searchParams.set('client_id', env.META_APP_ID);
       tokenUrl.searchParams.set('redirect_uri', callbackUrl);
       tokenUrl.searchParams.set('client_secret', env.META_APP_SECRET);
@@ -51,7 +51,7 @@ export async function onRequestGet({ request, env }) {
       const tokenRes = await fetch(tokenUrl.href, { signal: AbortSignal.timeout(15000) });
       const tokenData = await tokenRes.json();
       if (!tokenRes.ok || !tokenData.access_token) throw Error('token');
-      const meRes = await fetch(`https://graph.facebook.com/v21.0/me?fields=name&access_token=${encodeURIComponent(tokenData.access_token)}`, { signal: AbortSignal.timeout(10000) });
+      const meRes = await fetch(`https://graph.facebook.com/v27.0/me?fields=name&access_token=${encodeURIComponent(tokenData.access_token)}`, { signal: AbortSignal.timeout(10000) });
       const meData = await meRes.json().catch(() => ({}));
       await saveOAuthToken(env.TRAFFIC_DB, 'instagram', meData.name || 'Conta Meta conectada', tokenData.access_token, env);
       return new Response(null, {

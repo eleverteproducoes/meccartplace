@@ -522,7 +522,10 @@ test('social OAuth encrypts tokens, migrates legacy rows and requests only read 
    request:new Request('https://preview.example.test/admin/social-data?action=start'),
    env:{...env,META_APP_ID:'123456789',META_APP_SECRET:'unused-test-secret'},
   });
-  const scopes=new URL(start.headers.get('Location')).searchParams.get('scope').split(',');
+  const authUrl=new URL(start.headers.get('Location'));
+  assert.equal(authUrl.hostname,'www.facebook.com');
+  assert.equal(authUrl.pathname,'/v27.0/dialog/oauth');
+  const scopes=authUrl.searchParams.get('scope').split(',');
   assert.deepEqual(scopes,['pages_show_list','pages_read_engagement','instagram_basic','instagram_manage_comments']);
   assert.ok(!scopes.includes('pages_manage_posts'));
   assert.ok(!scopes.includes('instagram_content_publish'));
