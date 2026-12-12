@@ -1,5 +1,6 @@
 import {
   AGENT_DEFS,
+  addCreativeBenchmark,
   createCreativeDemand,
   importProductFromLink,
   publishCreativeToSocial,
@@ -110,6 +111,8 @@ export async function onRequestPost({ request, env }) {
         pilot: Boolean(body.pilot),
         durationSeconds: Number(body.durationSeconds || 0),
         triggerType: body.triggerType || '',
+        accentColor: body.accentColor || '',
+        marketingGoal: body.marketingGoal || '',
       });
       const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
       return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, creativeResult });
@@ -142,6 +145,15 @@ export async function onRequestPost({ request, env }) {
       return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, publishResult });
     } catch (err) {
       return Response.json({ error: err?.message || 'Falha ao publicar nas redes.' }, { status: 400 });
+    }
+  }
+  if (body.action === 'creative_benchmark_add') {
+    try {
+      const benchmark = await addCreativeBenchmark(env.TRAFFIC_DB, body.benchmark || {});
+      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, benchmark });
+    } catch (err) {
+      return Response.json({ error: err?.message || 'Falha ao salvar referência de aprendizado.' }, { status: 400 });
     }
   }
   if (body.action === 'creative_status') {

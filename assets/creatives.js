@@ -246,7 +246,23 @@
     }
   }
 
+  function renderBenchmarks(data) {
+    const bmBox = $('bm-list');
+    if (!bmBox) return;
+    bmBox.replaceChildren();
+    const bms = data.benchmarks || [];
+    if (!bms.length) {
+      bmBox.append(el('span', 'hint', 'Nenhuma referência salva ainda. Adicione acima ou marque um criativo como sucesso.'));
+      return;
+    }
+    for (const b of bms.slice(0, 10)) {
+      const badge = el('span', 'council-badge', `${b.source === 'internal' ? '★ Site' : '↗ Externo'} · ${b.title}${b.winning_hook ? ` ("${b.winning_hook.slice(0, 40)}")` : ''}`);
+      bmBox.append(badge);
+    }
+  }
+
   function render(data) {
+    renderBenchmarks(data);
     const list = $('cr-list');
     list.replaceChildren();
     const items = data.creatives || [];
@@ -321,7 +337,17 @@
       const pubLink = el('a', 'btn btn-outline-primary', 'Testar / Preview 9:16');
       pubLink.href = `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
 
-      actions.append(pubLink, dlBtn, vidBtn, copyBtn, appBtn);
+      const winBtn = el('button', 'btn btn-outline-secondary', '★ Marcar Sucesso');
+      winBtn.type = 'button';
+      winBtn.onclick = () => saveBenchmark({
+        source: 'internal',
+        title: c.title,
+        durationSeconds: c.reelScript?.durationSeconds || 15,
+        triggerType: c.reelScript?.triggerType || 'custo_beneficio',
+        winningHook: c.reelScript?.triggerHook || c.story_headline,
+      });
+
+      actions.append(pubLink, dlBtn, vidBtn, copyBtn, winBtn, appBtn);
       card.append(head, title, info, scriptBox, capBox, actions);
       list.append(card);
     }
@@ -361,6 +387,8 @@
           pilot,
           durationSeconds: Number($('cr-duration')?.value || 0),
           triggerType: $('cr-trigger')?.value || '',
+          accentColor: $('cr-color')?.value || '',
+          marketingGoal: $('cr-goal')?.value || 'conversao',
           hypothesis: $('cr-hypothesis')?.value?.trim() || '',
         }),
       });
@@ -385,7 +413,51 @@
     } catch {}
   }
 
+  async function saveBenchmark(benchmark) {
+    if (busy) return;
+    busy = true;
+    $('cr-status').textContent = 'Salvando referência na memória da Maya…';
+    try {
+      const r = await fetch('/admin/team-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'creative_benchmark_add', benchmark }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw Error(data.error || 'Falha ao salvar referência.');
+      render(data);
+      $('cr-status').textContent = `Maya aprendeu com "${data.benchmark?.title || 'referência'}"!`;
+    } catch (e) {
+      $('cr-status').textContent = e.message;
+    } finally {
+      busy = false;
+    }
+  }
+
   $('cr-pilot').onclick = () => requestCreative('researcher', true);
+  if ($('cr-ab-btn')) {
+    $('cr-ab-btn').onclick = () => requestCreative('analyst', false);
+  }
+  if ($('bm-save-btn')) {
+    $('bm-save-btn').onclick = async () => {
+      const title = $('bm-title')?.value?.trim();
+      if (!title) {
+        $('cr-status').textContent = 'Informe o título do post vencedor para ensinar à Maya.';
+        return;
+      }
+      await saveBenchmark({
+        source: 'external',
+        title,
+        winningHook: $('bm-hook')?.value?.trim() || '',
+        url: $('bm-url')?.value?.trim() || '',
+        triggerType: $('bm-trigger')?.value || 'curiosidade',
+        durationSeconds: 15,
+      });
+      if ($('bm-title')) $('bm-title').value = '';
+      if ($('bm-hook')) $('bm-hook').value = '';
+      if ($('bm-url')) $('bm-url').value = '';
+    };
+  }
   document.querySelectorAll('.cr-req-btn').forEach((b) => {
     b.onclick = () => requestCreative(b.dataset.req || 'researcher', false);
   });

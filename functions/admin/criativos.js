@@ -3,7 +3,7 @@ import { sidebar } from '../../lib/admin-shell.js';
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Stories e Reels (Maya) | MECCARTPLACE</title>
+<title>Estúdio da Maya (Marketing &amp; Produção Visual) | MECCARTPLACE</title>
 <link rel="icon" href="/assets/favicon.svg">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
@@ -12,23 +12,25 @@ export function onRequestGet() {
 <script src="/assets/creatives.js" defer></script>
 </head><body>${sidebar('/admin/criativos')}<main>
 <header class="page-header">
-  <div><h1>Estúdio de Stories &amp; Reels (Maya)</h1><p>A Maya produz Story em PNG + roteiro de Reel de 15s sob demanda dos agentes, vinculados à oferta e campanha para sua revisão manual.</p></div>
+  <div><h1>Estúdio da Maya · Marketing &amp; Produção Visual</h1><p>Ferramentas visuais, gatilhos de conversão e aprendizado contínuo com postagens bem-sucedidas dentro e fora do site.</p></div>
   <div class="actions">
     <button id="cr-pilot" type="button" class="btn btn-primary">Piloto Lattafa Asad (Reel + Story)</button>
-    <a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação (Preview)</a>
-    <a href="/admin/equipe" class="btn btn-outline-secondary">Ecossistema de IA</a>
+    <a href="/admin/vitrine-criativos" class="btn btn-outline-primary">Vitrine 9:16</a>
+    <a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação</a>
   </div>
 </header>
 <p id="cr-status" role="status"></p>
+
 <section class="card panel" style="margin-bottom:18px">
-  <div class="panel-header"><div><h2>Solicitar novo criativo por agente</h2><p class="hint">Cada agente dispara um formato específico para evitar duplicidade e aproveitar o contexto da campanha.</p></div></div>
+  <div class="panel-header"><div><h2>Ferramentas Visuais &amp; Criação por Agente</h2><p class="hint">Defina duração, gatilho mental, paleta visual e objetivo de marketing para a Maya produzir.</p></div></div>
   <div class="role-toolbar" style="margin-bottom:10px">
-    <button type="button" class="btn btn-outline-primary cr-req-btn" data-req="researcher">Lívia → Reel 15s (interesse)</button>
+    <button type="button" class="btn btn-outline-primary cr-req-btn" data-req="researcher">Lívia → Reel (interesse)</button>
     <button type="button" class="btn btn-outline-primary cr-req-btn" data-req="priceintel">Lucas → Story com preço verificado</button>
     <button type="button" class="btn btn-outline-primary cr-req-btn" data-req="producthunter">Caio → Story/Reel com foto verificada</button>
     <button type="button" class="btn btn-outline-secondary cr-req-btn" data-req="analyst">Rafaela → Repetir experimento</button>
+    <button id="cr-ab-btn" type="button" class="btn btn-outline-secondary">Gerar Variação A/B</button>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:10px">
     <select id="cr-duration" class="form-select" aria-label="Duração do criativo">
       <option value="0">Duração automática (Maya escolhe)</option>
       <option value="7">Story curto (7 segundos)</option>
@@ -45,9 +47,45 @@ export function onRequestGet() {
       <option value="custo_beneficio">Custo-Benefício &amp; Oportunidade</option>
       <option value="reteste">Experimento A/B (Novo Ângulo)</option>
     </select>
+    <select id="cr-color" class="form-select" aria-label="Paleta visual">
+      <option value="">Paleta automática (Maya escolhe)</option>
+      <option value="#d6b66b">Dourado Luxo (#d6b66b)</option>
+      <option value="#10b981">Esmeralda Oferta (#10b981)</option>
+      <option value="#38bdf8">Azul Tech (#38bdf8)</option>
+      <option value="#f59e0b">Âmbar Urgência (#f59e0b)</option>
+      <option value="#ec4899">Rosa Lifestyle (#ec4899)</option>
+    </select>
+    <select id="cr-goal" class="form-select" aria-label="Objetivo de marketing">
+      <option value="conversao">Objetivo: Conversão Direta</option>
+      <option value="alcance">Objetivo: Descoberta &amp; Alcance</option>
+      <option value="prova_social">Objetivo: Prova Social &amp; Confiança</option>
+      <option value="objecao">Objetivo: Quebra de Objeção</option>
+    </select>
   </div>
   <input id="cr-hypothesis" type="text" class="form-control" maxlength="200" placeholder="Hipótese opcional (ex.: Testar gancho focado em fixação prolongada no Lattafa Asad)">
 </section>
+
+<section class="card panel" style="margin-bottom:18px">
+  <div class="panel-header"><div><h2>Memória de Aprendizado da Maya (Dentro &amp; Fora do Site)</h2><p class="hint">A Maya usa automaticamente os criativos publicados no site e as referências externas que você salvar abaixo.</p></div></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:10px">
+    <input id="bm-title" type="text" class="form-control" maxlength="120" placeholder="Título do post vencedor (ex.: Reel viral perfume árabe)">
+    <input id="bm-hook" type="text" class="form-control" maxlength="160" placeholder="Gancho que funcionou (ex.: 3 motivos para não comprar antes de ver isso)">
+    <input id="bm-url" type="url" class="form-control" maxlength="300" placeholder="Link externo opcional (Instagram/TikTok/YouTube)">
+    <select id="bm-trigger" class="form-select" aria-label="Gatilho da referência">
+      <option value="curiosidade">Gatilho: Curiosidade</option>
+      <option value="urgencia">Gatilho: Urgência</option>
+      <option value="prova_social">Gatilho: Prova Social</option>
+      <option value="beneficio">Gatilho: Benefício Direto</option>
+      <option value="custo_beneficio">Gatilho: Custo-Benefício</option>
+    </select>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">
+    <button id="bm-save-btn" type="button" class="btn btn-outline-primary btn-sm">+ Ensinar referência externa à Maya</button>
+    <span class="hint">Você também pode clicar em "⭐ Marcar como Sucesso" em qualquer criativo abaixo.</span>
+  </div>
+  <div id="bm-list" class="agent-actions" style="flex-wrap:wrap;gap:8px"></div>
+</section>
+
 <div id="cr-list" class="team-grid"></div>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
