@@ -139,6 +139,7 @@
 .perf-chart-head strong{color:var(--text)}
 .perf-svg{width:100%;height:64px;display:block;color:var(--muted)}
 
+.team-page { grid-template-columns: minmax(0, 1fr); }
 .specialists-toolbar { margin: 12px 0; }
 .specialists-toolbar .actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .65fr); }
 .team-workspace {

@@ -10,7 +10,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/team.js" defer></script>
-</head><body>${sidebar('/admin/equipe')}<main id="admin-content" tabindex="-1">
+</head><body>${sidebar('/admin/equipe')}<main id="admin-content" class="team-page" tabindex="-1">
 <header class="page-header">
   <div><h1>Agentes de IA</h1><p>Acompanhe as entregas, ajuste as rotinas e abra as ferramentas de cada especialista.</p></div>
   <div class="actions">
