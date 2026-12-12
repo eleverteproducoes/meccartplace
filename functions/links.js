@@ -18,7 +18,7 @@ export async function onRequestGet({ env }) {
     } catch {}
     try {
       const rows = await db
-        .prepare("SELECT product_id, campaign_id, title, price_label, story_headline, image_url FROM ai_creatives WHERE status IN ('approved','published') ORDER BY updated_at DESC LIMIT 6")
+        .prepare("SELECT c.product_id, c.campaign_id, c.image_url FROM ai_creatives c JOIN ai_creative_approvals a ON a.creative_id = c.id AND a.version = c.updated_at WHERE c.status = 'published' ORDER BY c.updated_at DESC LIMIT 6")
         .all();
       creatives = rows.results || [];
     } catch {}
@@ -29,14 +29,14 @@ export async function onRequestGet({ env }) {
   const seen = new Set();
 
   for (const c of creatives) {
-    const prod = visible.find((p) => p.id === c.product_id) || visible[0];
+    const prod = visible.find((p) => p.id === c.product_id);
     if (!prod || seen.has(prod.id)) continue;
     seen.add(prod.id);
     cards.push({
-      title: c.story_headline || prod.name,
-      subtitle: c.price_label || prod.price || prod.category || 'Oferta em destaque',
+      title: prod.name,
+      subtitle: prod.category || 'Oferta em destaque',
       img: c.image_url || prod.image || '',
-      href: `/?mc_campaign=${encodeURIComponent(c.campaign_id || 'bio-links')}#prod-${encodeURIComponent(prod.id)}`,
+      href: `/?mc_campaign=${encodeURIComponent(c.campaign_id || 'bio-links')}#${encodeURIComponent(prod.id)}`,
       badge: 'Story / Reel',
     });
   }
@@ -47,9 +47,9 @@ export async function onRequestGet({ env }) {
     seen.add(prod.id);
     cards.push({
       title: prod.name,
-      subtitle: prod.price || prod.category || 'Ver na vitrine',
+      subtitle: prod.category || 'Ver na vitrine',
       img: prod.image || '',
-      href: `/?mc_campaign=bio-links#prod-${encodeURIComponent(prod.id)}`,
+      href: `/?mc_campaign=bio-links#${encodeURIComponent(prod.id)}`,
       badge: 'Vitrine',
     });
   }
@@ -84,7 +84,7 @@ body{margin:0;min-height:100vh;background:#0e1015;color:#f8fafc;font:15px/1.45 s
 <header class="hero">
   <div class="mark">M</div>
   <h1>${brandName}</h1>
-  <p>Ofertas verificadas dos nossos Stories &amp; Reels</p>
+  <p>Ofertas dos nossos Stories &amp; Reels</p>
 </header>
 ${cards.map((c) => `<a class="card" href="${c.href}">${c.img ? `<img src="${esc(c.img)}" alt="${esc(c.title)}">` : ''}<div class="info"><span class="tag">${esc(c.badge)}</span><strong>${esc(c.title)}</strong><small>${esc(c.subtitle)}</small></div><span>↗</span></a>`).join('')}
 ${waHref ? `<a class="cta-vip" href="${waHref}" target="_blank" rel="noopener noreferrer">Entrar no Grupo VIP de Ofertas (WhatsApp)</a>` : ''}
@@ -92,5 +92,5 @@ ${waHref ? `<a class="cta-vip" href="${waHref}" target="_blank" rel="noopener no
 <p class="foot">Divulgação de links de afiliado · ${brandName}</p>
 </main></body></html>`;
 
-  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" } });
 }

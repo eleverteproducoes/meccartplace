@@ -23,229 +23,6 @@
 
   let busy = false;
 
-  async function renderStoryPng(c) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1920;
-    const ctx = canvas.getContext('2d');
-
-    ctx.fillStyle = '#121318';
-    ctx.fillRect(0, 0, 1080, 1920);
-    ctx.fillStyle = '#d6b66b';
-    ctx.fillRect(0, 0, 1080, 16);
-
-    ctx.fillStyle = '#d6b66b';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText('MECCARTPLACE', 72, 110);
-
-    if (c.image_url) {
-      try {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise((resolve, reject) => {
-          img.onload = resolve;
-          img.onerror = reject;
-          img.src = c.image_url;
-        });
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(90, 180, 900, 900, 36);
-        ctx.clip();
-        ctx.drawImage(img, 90, 180, 900, 900);
-        ctx.restore();
-      } catch {}
-    }
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 58px sans-serif';
-    const words = String(c.story_headline || c.title).split(' ');
-    let line = '';
-    let y = 1200;
-    for (const w of words) {
-      const test = line ? `${line} ${w}` : w;
-      if (ctx.measureText(test).width > 920) {
-        ctx.fillText(line, 80, y);
-        line = w;
-        y += 72;
-      } else line = test;
-    }
-    if (line) ctx.fillText(line, 80, y);
-
-    if (c.price_label) {
-      ctx.fillStyle = '#10b981';
-      ctx.beginPath();
-      ctx.roundRect(80, y + 40, 360, 84, 42);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 42px sans-serif';
-      ctx.fillText(c.price_label, 120, y + 96);
-      y += 120;
-    }
-
-    ctx.fillStyle = '#d6b66b';
-    ctx.beginPath();
-    ctx.roundRect(80, 1520, 920, 110, 24);
-    ctx.fill();
-    ctx.fillStyle = '#171719';
-    ctx.font = 'bold 38px sans-serif';
-    ctx.fillText(c.story_cta || 'Confira a oferta na vitrine', 120, 1590);
-
-    ctx.fillStyle = '#a1a7b3';
-    ctx.font = '26px sans-serif';
-    ctx.fillText(`Link da campanha: /?mc_campaign=${c.campaign_id}`, 80, 1730);
-    ctx.fillText('Divulgação de link de afiliado · MECCARTPLACE', 80, 1780);
-
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = `story-${c.product_id || 'meccartplace'}.png`;
-    a.click();
-  }
-
-  async function renderReelVideo(c, btn) {
-    if (typeof MediaRecorder === 'undefined') {
-      $('cr-status').textContent = 'Seu navegador não suporta gravação de vídeo via Canvas.';
-      return;
-    }
-    btn.disabled = true;
-    $('cr-status').textContent = 'Renderizando vídeo Reel 15s (aguarde ~12s)…';
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 720;
-      canvas.height = 1280;
-      const ctx = canvas.getContext('2d');
-      let loadedImg = null;
-      if (c.image_url) {
-        try {
-          const im = new Image();
-          im.crossOrigin = 'anonymous';
-          await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = c.image_url; });
-          loadedImg = im;
-        } catch {}
-      }
-
-      const scenes = c.reelScript?.scenes?.length
-        ? c.reelScript.scenes
-        : [{ screenText: c.story_headline || c.title }, { screenText: c.story_cta || 'Confira na vitrine' }];
-      const stream = canvas.captureStream(24);
-      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
-      const rec = new MediaRecorder(stream, { mimeType: mime });
-      const chunks = [];
-      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-      const done = new Promise((resolve) => { rec.onstop = resolve; });
-
-      rec.start();
-      const totalMs = 12000;
-      const start = performance.now();
-      const accent = c.reelScript?.accentColor || '#d6b66b';
-      while (performance.now() - start < totalMs) {
-        const elapsed = performance.now() - start;
-        const rawIdx = (elapsed / totalMs) * scenes.length;
-        const idx = Math.min(scenes.length - 1, Math.floor(rawIdx));
-        const sceneP = Math.min(1, Math.max(0, rawIdx - idx));
-        const ease = 1 - Math.pow(1 - sceneP, 3);
-        const sc = scenes[idx];
-
-        ctx.fillStyle = '#0e1015';
-        ctx.fillRect(0, 0, 720, 1280);
-        if (loadedImg) {
-          ctx.save();
-          ctx.globalAlpha = 0.22;
-          ctx.translate(360, 640);
-          ctx.scale(1.65, 1.65);
-          ctx.drawImage(loadedImg, -360, -360, 720, 720);
-          ctx.restore();
-        }
-        const grad = ctx.createLinearGradient(0, 0, 0, 1280);
-        grad.addColorStop(0, 'rgba(12,14,19,0.72)');
-        grad.addColorStop(0.5, 'rgba(12,14,19,0.35)');
-        grad.addColorStop(1, 'rgba(12,14,19,0.92)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 720, 1280);
-
-        const glowX = 720 * (0.5 + 0.25 * Math.sin(elapsed / 1400));
-        const glowY = 1280 * (0.34 + 0.08 * Math.cos(elapsed / 1100));
-        const rad = ctx.createRadialGradient(glowX, glowY, 10, glowX, glowY, 340);
-        rad.addColorStop(0, accent + '44');
-        rad.addColorStop(1, 'transparent');
-        ctx.fillStyle = rad;
-        ctx.fillRect(0, 0, 720, 1280);
-
-        const motions = ['zoom_out', 'pan_right', 'zoom_in', 'pan_left'];
-        const motion = sc.motion || motions[idx % motions.length];
-        let zoom = 1 + ease * 0.1;
-        let panX = 0;
-        const panY = Math.sin(elapsed / 650) * 6;
-        if (motion === 'zoom_out') zoom = 1.16 - ease * 0.12;
-        else if (motion === 'pan_left') panX = (0.5 - ease) * 26;
-        else if (motion === 'pan_right') panX = (ease - 0.5) * 26;
-
-        if (loadedImg) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(70, 150, 580, 580, 34);
-          ctx.clip();
-          ctx.translate(360 + panX, 440 + panY);
-          ctx.scale(zoom, zoom);
-          ctx.drawImage(loadedImg, -290, -290, 580, 580);
-          ctx.restore();
-          ctx.strokeStyle = accent;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.roundRect(70, 150, 580, 580, 34);
-          ctx.stroke();
-        }
-
-        const enterP = Math.min(1, sceneP * 4.2);
-        const slideY = (1 - enterP) * 24;
-        ctx.save();
-        ctx.globalAlpha = enterP;
-        ctx.fillStyle = 'rgba(16,18,24,0.86)';
-        ctx.beginPath();
-        ctx.roundRect(36, 770 + slideY, 648, 275, 24);
-        ctx.fill();
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.roundRect(62, 796 + slideY, 220, 34, 17);
-        ctx.fill();
-        ctx.fillStyle = '#14151a';
-        ctx.font = 'bold 18px sans-serif';
-        ctx.fillText(`MECCARTPLACE · CENA ${idx + 1}/${scenes.length}`, 78, 819 + slideY);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 34px sans-serif';
-        ctx.fillText(String(sc.screenText || c.story_headline || '').slice(0, 34), 62, 874 + slideY);
-        if (sc.voice) {
-          ctx.fillStyle = '#cbd5e1';
-          ctx.font = '21px sans-serif';
-          ctx.fillText(String(sc.voice).slice(0, 48), 62, 922 + slideY);
-        }
-        if (c.price_label) {
-          ctx.fillStyle = '#10b981';
-          ctx.font = 'bold 28px sans-serif';
-          ctx.fillText(c.price_label, 62, 998 + slideY);
-        }
-        ctx.restore();
-
-        ctx.fillStyle = '#a1a7b3';
-        ctx.font = '18px sans-serif';
-        ctx.fillText('Divulgação de link de afiliado · Confira no Story/Vitrine', 70, 1210);
-        await new Promise((r) => setTimeout(r, 42));
-      }
-      rec.stop();
-      await done;
-
-      const blob = new Blob(chunks, { type: 'video/webm' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `reel-${c.product_id || 'meccartplace'}.webm`;
-      a.click();
-      $('cr-status').textContent = 'Vídeo Reel gerado e baixado!';
-    } catch (e) {
-      $('cr-status').textContent = 'Falha ao gerar vídeo Reel.';
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
   function renderBenchmarks(data) {
     const bmBox = $('bm-list');
     if (!bmBox) return;
@@ -337,27 +114,12 @@
       capBox.append(el('strong', '', 'Legenda + Aviso de Afiliado'), document.createTextNode(c.caption));
 
       const actions = el('div', 'agent-actions');
-      const dlBtn = el('button', 'btn btn-outline-primary', 'Baixar Story PNG');
-      dlBtn.type = 'button';
-      dlBtn.onclick = () => renderStoryPng(c);
-
-      const vidBtn = el('button', 'btn btn-outline-primary', 'Gerar Vídeo Reel');
-      vidBtn.type = 'button';
-      vidBtn.onclick = () => renderReelVideo(c, vidBtn);
-
-      const copyBtn = el('button', 'btn btn-outline-secondary', 'Copiar legenda');
-      copyBtn.type = 'button';
-      copyBtn.onclick = () => {
-        navigator.clipboard?.writeText(c.caption);
-        $('cr-status').textContent = 'Legenda copiada!';
-      };
-
       const appBtn = el('button', 'btn btn-primary', c.status === 'approved' ? 'Marcar publicado' : 'Aprovar');
       appBtn.type = 'button';
-      appBtn.disabled = busy || c.status === 'published';
-      appBtn.onclick = () => updateStatus(c.id, c.status === 'approved' ? 'published' : 'approved');
+      appBtn.disabled = busy || ['published', 'archived'].includes(c.status);
+      appBtn.onclick = () => updateStatus(c.id, c.updated_at, c.status === 'approved' ? 'published' : 'approved');
 
-      const pubLink = el('a', 'btn btn-outline-primary', 'Testar / Preview 9:16');
+      const pubLink = el('a', 'btn btn-outline-primary', 'Simular e exportar');
       pubLink.href = `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
 
       const winBtn = el('button', 'btn btn-outline-secondary', '★ Marcar Sucesso');
@@ -370,20 +132,20 @@
         winningHook: c.reelScript?.triggerHook || c.story_headline,
       });
 
-      actions.append(pubLink, dlBtn, vidBtn, copyBtn, winBtn, appBtn);
+      actions.append(pubLink, winBtn, appBtn);
       card.append(head, title, info, scriptBox, capBox, actions);
       list.append(card);
     }
   }
 
-  async function updateStatus(id, status) {
+  async function updateStatus(id, version, status) {
     if (busy) return;
     busy = true;
     try {
       const r = await fetch('/admin/team-data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'creative_status', id, status }),
+        body: JSON.stringify({ action: 'creative_status', id, version, status }),
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Erro ao atualizar status.');

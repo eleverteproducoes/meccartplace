@@ -15,7 +15,7 @@ export function onRequestGet() {
 <header class="page-header">
   <div>
     <h1>Sala de Teste &amp; Publicação (Story &amp; Reel)</h1>
-    <p>1. Escolha o criativo · 2. Veja em 9:16 ao vivo · 3. Teste, agende ou publique.</p>
+    <p>Edite em 9:16, simule e exporte a versão aprovada para envio manual.</p>
   </div>
   <div class="actions">
     <a href="/admin/criativos" class="btn btn-outline-secondary">Estúdio da Maya</a>
@@ -40,19 +40,11 @@ export function onRequestGet() {
       </select>
     </div>
     <div class="pub-field" style="min-width:210px">
-      <label for="pub-mode">Modo da Sala</label>
-      <select id="pub-mode" class="form-select">
-        <option value="test">Modo Teste (Simulação segura)</option>
-        <option value="live">Publicação Real (Meta API)</option>
-      </select>
-    </div>
-    <div class="pub-field" style="min-width:210px">
       <label for="pub-target">Canal de destino</label>
       <select id="pub-target" class="form-select">
         <option value="instagram_story">Instagram Story (9:16)</option>
         <option value="instagram_feed">Instagram Feed (Foto)</option>
         <option value="facebook_page">Página do Facebook</option>
-        <option value="all">Instagram + Facebook</option>
       </select>
     </div>
   </div>
@@ -112,7 +104,7 @@ export function onRequestGet() {
     <div class="pub-grid-2" style="margin-bottom:12px">
       <div class="pub-field">
         <label for="pub-price">Preço exibido</label>
-        <input id="pub-price" type="text" class="form-control" maxlength="40" placeholder="R$ 199,90">
+        <input id="pub-price" type="text" class="form-control" maxlength="40" readonly placeholder="Preço verificado pela Maya">
       </div>
       <div class="pub-field" style="justify-content:end">
         <label class="form-check" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;cursor:pointer">
@@ -155,15 +147,11 @@ export function onRequestGet() {
     <div class="agent-actions" style="flex-wrap:wrap;gap:8px">
       <button id="pub-save-btn" type="button" class="btn btn-outline-secondary">Salvar rascunho (Sem IA)</button>
       <button id="pub-test-btn" type="button" class="btn btn-primary">Simular / Testar Publicação</button>
-      <button id="pub-live-btn" type="button" class="btn btn-success" style="display:none">Publicar Agora (Real)</button>
       <button id="pub-dl-story" type="button" class="btn btn-outline-primary">Baixar Story PNG</button>
       <button id="pub-dl-reel" type="button" class="btn btn-outline-primary">Baixar Vídeo Reel</button>
+      <button id="pub-copy-caption" type="button" class="btn btn-outline-secondary">Copiar legenda aprovada</button>
     </div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--tblr-border-color,#e2e8f0)">
-      <label for="pub-schedule-at" style="font-size:12px;font-weight:600">Agendar para:</label>
-      <input id="pub-schedule-at" type="datetime-local" class="form-control" style="width:auto">
-      <button id="pub-schedule-btn" type="button" class="btn btn-outline-primary">Agendar na Fila Automática</button>
-    </div>
+    <p class="hint">Salvar uma edição exige nova aprovação no Estúdio da Maya. A exportação usa a versão salva.</p>
   </section>
 
   <aside class="phone-stage">
@@ -205,13 +193,13 @@ export function onRequestGet() {
 
 <section class="card panel" style="margin-top:20px">
   <div class="panel-header">
-    <div><h2>Resultado do Teste &amp; Publicação</h2><p class="hint">Validação automática de imagem, token e legenda antes de postar.</p></div>
+    <div><h2>Resultado do Teste &amp; Publicação</h2><p class="hint">Validação dos campos da versão aprovada.</p></div>
   </div>
-  <div id="pub-report"><p class="hint">Clique em "Simular / Testar Publicação" para validar imagem, token e legenda antes de publicar.</p></div>
+  <div id="pub-report"><p class="hint">Clique em "Simular / Testar Publicação" para conferir imagem, título e aviso de afiliado.</p></div>
 </section>
 <section class="card panel" style="margin-top:20px">
   <div class="panel-header">
-    <div><h2>Fila de Publicações Agendadas</h2><p class="hint">O Worker verifica a cada 5 minutos e publica automaticamente no horário marcado.</p></div>
+    <div><h2>Histórico de agendamentos</h2><p class="hint">Agendamentos anteriores aguardam envio manual.</p></div>
   </div>
   <div id="pub-queue"></div>
 </section>

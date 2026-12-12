@@ -160,16 +160,17 @@ test('job rules, backup and executive report integrate with D1 schema',async()=>
 });
 test('every administrative module renders one active route and valid navigation destinations',async()=>{
  const pages=['index','inteligencia','editor','ofertas','equipe','revisoes','recomendacoes','sala',
-  'marketing','conexoes','financeiro','automacoes','seguranca','infraestrutura'];
+  'marketing','conexoes','financeiro','automacoes','seguranca','infraestrutura','criativos','publicacao','vitrine-criativos'];
  const rendered=new Map();
  for(const name of pages){
   const {onRequestGet}=await import('../functions/admin/'+name+'.js');
   const html=await (await onRequestGet({env:{}})).text();
   const path=name==='index'?'/admin':'/admin/'+name;
-  assert.ok(html.includes('class="sidebar navbar"'),name);
+  assert.ok(html.includes('class="sidebar"'),name);
   assert.ok(html.includes('admin-theme.js'),name);
   assert.equal([...html.matchAll(/aria-current="page"/g)].length,1,path);
-  assert.ok(html.includes('href="'+path+'" aria-current="page"'),path);
+  const active = name === 'editor' ? path + '#catalogo' : path;
+  assert.ok(html.includes('href="'+active+'" aria-current="page"'),path);
   const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(match=>match[1]);
   assert.equal(new Set(ids).size,ids.length,'Duplicate IDs in '+path);
   rendered.set(path,{html,ids:new Set(ids)});
@@ -179,13 +180,15 @@ test('every administrative module renders one active route and valid navigation 
  }
  for(const [path,{html}] of rendered){
   const sidebar=html.match(/<nav id="admin-navigation".*?<\/nav>/s)[0];
-  assert.equal([...sidebar.matchAll(/href=/g)].length,pages.length,path);
+  const hrefs = [...sidebar.matchAll(/href="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(hrefs).size, hrefs.length, path);
+  assert.deepEqual(new Set(hrefs.map(href => href.split('#')[0])), new Set(rendered.keys()), path);
   for(const m of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)){
    const url=new URL(m[1],'https://preview.example.test'+path);
    if(url.origin!=='https://preview.example.test'||url.pathname==='/')continue;
    const target=rendered.get(url.pathname);
    if(!target){
-    if(url.pathname==='/admin/logout')continue;
+    if(['/admin/logout','/links','/guia','/privacidade','/termos'].includes(url.pathname))continue;
     assert.ok(url.pathname.startsWith('/admin/'),url.pathname);
     assert.doesNotThrow(()=>readFileSync('functions'+url.pathname+'.js'),path+' → '+m[1]);
    }
@@ -905,4 +908,59 @@ test('Lucas routes a verified offer to Maya and a repeated experiment can reques
   assert.notEqual(variant.id,first.id);
   assert.equal((await requestCreative(d,input)).status,'existing');
  }finally{d.close();}
+});
+
+test('Maya Studio exports only the approved revision and keeps scheduling and Meta writes blocked', async t => {
+ const d = db(), env = {TRAFFIC_DB:d};
+ const {onRequestPost} = await import('../functions/admin/team-data.js');
+ const request = body => onRequestPost({
+  env,
+  request: new Request('https://preview.example.test/admin/team-data', {
+   method:'POST', headers:{ Origin:'https://preview.example.test', 'Content-Type':'application/json' },
+   body: JSON.stringify(body),
+  }),
+ });
+ const external = t.mock.method(globalThis,'fetch', () => { throw Error('Unexpected network request'); });
+ try {
+  const create = await request({action:'creative_save_manual', creative:{
+   productId:'lattafa-asad', title:'Story da Maya', status:'approved',
+   imageUrl:'https://http2.mlstatic.com/test.webp', caption:'Confira a vitrine. Divulgação de afiliado.',
+   priceLabel:'R$ 1,00',
+  }});
+  assert.equal(create.status,200);
+  const initial = (await create.json()).creatives[0];
+  const id = initial.id, version = initial.updated_at;
+  const decide = (action, status, revision = version) => request({action, id, version:revision, status});
+  assert.equal(initial.status,'pending_review');
+  assert.equal(initial.price_label,'');
+  await d.prepare("UPDATE ai_creatives SET status='approved' WHERE id=?").bind(id).run();
+  assert.equal((await decide('creative_export')).status,409,'Legacy status alone must not grant export');
+  assert.equal((await decide('creative_status','approved',version-1)).status,409);
+  assert.equal((await decide('creative_status','published')).status,409);
+  assert.equal((await decide('creative_status','approved')).status,200);
+  const approved = await (await request({action:'creative_export', id, version, caption:'Cliente adulterado'})).json();
+  assert.equal(approved.creative.caption,initial.caption);
+  const dryRun = await (await request({action:'creative_test_publish', creative:{id,version,caption:'Legenda do formulário'}})).json();
+  assert.equal(dryRun.testResult.readyToPublish,true);
+  assert.equal(dryRun.testResult.payloadPreview.caption,initial.caption);
+  assert.equal((await request({action:'creative_publish_social', creative:{id,version}})).status,403);
+  assert.equal((await request({action:'creative_schedule', creative:{id,version}})).status,403);
+  await d.prepare("INSERT INTO ai_publish_queue(id,created_at,scheduled_at,target,payload_json) VALUES('legacy',1,2,'instagram_story','{}')").run();
+  assert.equal((await teamStatus(d)).publishQueue[0].status,'held');
+  assert.equal((await request({action:'creative_schedule_cancel',id:'legacy'})).status,200);
+  assert.equal((await teamStatus(d)).publishQueue[0].status,'cancelled');
+  assert.equal((await decide('creative_status','published')).status,200);
+  const change = {id,version,status:'published',title:'Story editado',imageUrl:initial.image_url};
+  const edit = await request({action:'creative_save_manual',creative:change});
+  assert.equal(edit.status,200);
+  const edited = (await edit.json()).creatives[0];
+  assert.equal(edited.status,'pending_review');
+  assert.ok(edited.updated_at > version);
+  assert.equal((await request({action:'creative_save_manual',creative:change})).status,400);
+  assert.equal((await decide('creative_export')).status,409);
+  assert.equal((await decide('creative_export',null,edited.updated_at)).status,409);
+  assert.equal((await decide('creative_status','approved',edited.updated_at)).status,200);
+  assert.equal((await decide('creative_export',null,edited.updated_at)).status,200);
+  assert.equal(external.mock.callCount(),0);
+ } finally { d.close(); }
 });

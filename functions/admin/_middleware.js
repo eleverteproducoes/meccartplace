@@ -246,6 +246,7 @@ export async function onRequest({ request, env, next }) {
     const [fields, social] = await Promise.all([loadLoginFields(env), loadLoginSocial(env)]);
     headers.set('Content-Type', 'text/html; charset=utf-8');
     securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    headers.set('Referrer-Policy', 'same-origin');
     return new Response(loginPage({ next: redirectTo, error: 'Senha incorreta. Tente novamente.', fields, social }), { status: 401, headers });
   }
 
@@ -257,12 +258,14 @@ export async function onRequest({ request, env, next }) {
     const [fields, social] = await Promise.all([loadLoginFields(env), loadLoginSocial(env)]);
     headers.set('Content-Type', 'text/html; charset=utf-8');
     securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    headers.set('Referrer-Policy', 'same-origin');
     return new Response(loginPage({ next: safeNext(path + url.search), fields, social }), { status: 401, headers });
   }
 
   const response = await next();
   securityHeaders(headers);
   if (response.headers.get('Content-Type')?.includes('text/html')) {
+    if (path === '/admin/revisoes') headers.set('Referrer-Policy', 'same-origin');
     headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   }
   for (const [name, value] of headers) response.headers.set(name, value);

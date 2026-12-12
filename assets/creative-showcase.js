@@ -347,13 +347,13 @@
       const hook = el('p', 'vit-hook', c.reelScript?.triggerHook ? `Gatilho: "${c.reelScript.triggerHook}"` : c.story_headline);
 
       const actions = el('div', 'vit-actions');
-      const editLink = el('a', 'btn btn-primary', 'Editar & Publicar');
+      const editLink = el('a', 'btn btn-primary', 'Editar e simular');
       editLink.href = `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
 
       const appBtn = el('button', 'btn btn-outline-primary', c.status === 'approved' ? 'Marcar publicado' : 'Aprovar');
       appBtn.type = 'button';
-      appBtn.disabled = c.status === 'published';
-      appBtn.onclick = () => updateStatus(c.id, c.status === 'approved' ? 'published' : 'approved');
+      appBtn.disabled = ['published', 'archived'].includes(c.status);
+      appBtn.onclick = () => updateStatus(c.id, c.updated_at, c.status === 'approved' ? 'published' : 'approved');
 
       actions.append(editLink, appBtn);
       card.append(phone, meta, title, hook, actions);
@@ -361,12 +361,12 @@
     }
   }
 
-  async function updateStatus(id, status) {
+  async function updateStatus(id, version, status) {
     try {
       const r = await fetch('/admin/team-data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'creative_status', id, status }),
+        body: JSON.stringify({ action: 'creative_status', id, version, status }),
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Falha ao atualizar status.');

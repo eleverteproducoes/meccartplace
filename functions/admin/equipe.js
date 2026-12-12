@@ -1,4 +1,4 @@
-import { sidebar } from '../../lib/admin-shell.js';
+import { sidebar, sectionLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -10,39 +10,52 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/team.js" defer></script>
-</head><body>${sidebar('/admin/equipe')}<main>
+</head><body>${sidebar('/admin/equipe')}<main id="admin-content" tabindex="-1">
 <header class="page-header">
-  <div><h1>Ecossistema de IA</h1><p>Clique em qualquer especialista para ver seus detalhes, entregas e gráfico em pizza em tempo real.</p></div>
+  <div><h1>Agentes de IA</h1><p>Acompanhe as entregas, ajuste as rotinas e abra as ferramentas de cada especialista.</p></div>
   <div class="actions">
     <button id="team-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button>
-    <button id="team-run-all" type="button" class="btn btn-primary">Executar ecossistema agora</button>
+    <button id="team-run-all" type="button" class="btn btn-primary" disabled>Executar rodada</button>
   </div>
 </header>
+${sectionLinks([['especialistas','Especialistas'],['team-proposals-panel','Propostas'],['team-conversations-panel','Conversas'],['diario','Diário']])}
 <section class="team-hero" aria-label="Status do Ecossistema de IA">
   <div class="team-hero-status">
     <span class="team-pill" id="team-provider-pill" data-state="idle"><span class="team-dot"></span><span id="team-provider-status">Verificando conexão…</span></span>
-    <span class="team-pill" id="team-active-count">0/8 ativas</span>
+    <span class="team-pill" id="team-active-count">Contando agentes…</span>
   </div>
-  <p class="hint" style="margin:0">Sincronização automática a cada 5 min via Worker · clique em uma IA abaixo para inspecionar.</p>
+  <a class="btn btn-outline-secondary" href="/admin/revisoes#propostas">Revisar propostas</a>
 </section>
 <p id="team-message" role="status"></p>
-<div id="team-cards" class="team-grid"></div>
-<section id="agent-inspector" class="agent-inspector" hidden aria-live="polite"></section>
+<section id="especialistas" aria-labelledby="specialists-title">
+  <div class="panel-header specialists-toolbar">
+    <div><h2 id="specialists-title">Especialistas</h2><p id="team-result-count" role="status"></p></div>
+    <div class="actions">
+      <input id="team-search" type="search" class="form-control" aria-label="Buscar agente por nome ou função" placeholder="Buscar agente">
+      <select id="team-state" class="form-select" aria-label="Filtrar situação dos agentes">
+        <option value="all">Todos</option><option value="enabled">Ativos</option><option value="paused">Pausados</option>
+        <option value="attention">Com alerta</option>
+      </select>
+    </div>
+  </div>
+  <section id="agent-inspector" class="agent-inspector" hidden tabindex="-1" aria-label="Detalhes do agente"></section>
+  <div id="team-cards" class="team-grid"></div>
+</section>
 <section class="card panel" id="team-proposals-panel">
   <div class="panel-header">
-    <div><h2>Conselho Unânime de Fotos &amp; Consenso</h2><p class="hint">Edições de fotos exigem unanimidade (5/5 votos) do Conselho para publicar em tempo real; novos produtos exigem maioria (3 votos).</p></div>
+    <div><h2>Propostas e votos do Conselho</h2><p class="hint">Edições de fotos exigem unanimidade (5/5 votos) do Conselho; novos produtos exigem maioria (3 votos). O CEO delibera depois dos votos e pareceres. A publicação depende da aprovação da administração.</p></div>
   </div>
   <div id="team-proposals" class="team-feed"></div>
 </section>
 <section class="card panel" id="team-conversations-panel">
   <div class="panel-header">
-    <div><h2>Ecossistema de Conversas (Agente ↔ Agente)</h2><p class="hint">Troca de recomendações, pesquisas de fotos e pareceres em tempo real entre os especialistas.</p></div>
+    <div><h2>Conversas entre agentes</h2><p class="hint">Troca de recomendações, pesquisas de fotos e pareceres em tempo real entre os especialistas.</p></div>
   </div>
   <div id="team-conversations" class="team-feed"></div>
 </section>
-<section class="card panel">
+<section id="diario" class="card panel">
   <div class="panel-header">
-    <div><h2>Diário de trabalho do ecossistema</h2><p class="hint">Entregas recentes de pesquisa, campanhas, publicações automáticas e análises.</p></div>
+    <div><h2>Diário de trabalho</h2><p class="hint">Entregas recentes de pesquisa, campanhas e análises.</p></div>
   </div>
   <div class="team-filters" id="team-filters" role="group" aria-label="Filtrar por agente"></div>
   <div id="team-logs" class="team-feed"></div>

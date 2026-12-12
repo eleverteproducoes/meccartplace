@@ -2,11 +2,10 @@ import {
   AGENT_DEFS,
   addCreativeBenchmark,
   cancelScheduledPublication,
-  scheduleCreativePublication,
+  approvedCreative,
   createCreativeDemand,
   generateSeoGuide,
   importProductFromLink,
-  publishCreativeToSocial,
   runAgent,
   runAgentTask,
   runCouncilFullAudit,
@@ -109,7 +108,6 @@ export async function onRequestPost({ request, env }) {
       const creativeResult = await createCreativeDemand(env, {
         requesterId: body.requesterId || 'researcher',
         productId: body.productId || '',
-        priceLabel: body.priceLabel || '',
         hypothesis: body.hypothesis || '',
         pilot: Boolean(body.pilot),
         durationSeconds: Number(body.durationSeconds || 0),
@@ -141,29 +139,19 @@ export async function onRequestPost({ request, env }) {
       return Response.json({ error: err?.message || 'Falha ao simular publicação.' }, { status: 400 });
     }
   }
-  if (body.action === 'creative_schedule') {
-    try {
-      const scheduled = await scheduleCreativePublication(env.TRAFFIC_DB, body.creative || {}, body.scheduledAt);
-      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
-      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, scheduled });
-    } catch (err) {
-      return Response.json({ error: err?.message || 'Falha ao agendar publicação.' }, { status: 400 });
-    }
+  if (['creative_schedule', 'creative_publish_social'].includes(body.action)) {
+    return Response.json({ error: 'Envie o material aprovado manualmente pela rede social.' }, { status: 403 });
+  }
+  if (body.action === 'creative_export') {
+    const creative = await approvedCreative(env.TRAFFIC_DB, body.id, body.version);
+    if (!creative) return Response.json({ error: 'A versão precisa de aprovação ou o preço deixou de ser válido. Recarregue o criativo.' }, { status: 409 });
+    return Response.json({ creative });
   }
   if (body.action === 'creative_schedule_cancel') {
     const ok = await cancelScheduledPublication(env.TRAFFIC_DB, body.id);
     if (!ok) return Response.json({ error: 'Agendamento não encontrado.' }, { status: 400 });
     const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
     return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
-  }
-  if (body.action === 'creative_publish_social') {
-    try {
-      const publishResult = await publishCreativeToSocial(env, body.creative || {}, origin);
-      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
-      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, publishResult });
-    } catch (err) {
-      return Response.json({ error: err?.message || 'Falha ao publicar nas redes.' }, { status: 400 });
-    }
   }
   if (body.action === 'creative_benchmark_add') {
     try {
@@ -175,8 +163,8 @@ export async function onRequestPost({ request, env }) {
     }
   }
   if (body.action === 'creative_status') {
-    const ok = await updateCreativeStatus(env.TRAFFIC_DB, body.id, body.status);
-    if (!ok) return Response.json({ error: 'Criativo ou status inválido.' }, { status: 400 });
+    const ok = await updateCreativeStatus(env.TRAFFIC_DB, body.id, body.status, body.version);
+    if (!ok) return Response.json({ error: 'A versão mudou ou a ação não está disponível. Recarregue o criativo.' }, { status: 409 });
     const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
     return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
   }

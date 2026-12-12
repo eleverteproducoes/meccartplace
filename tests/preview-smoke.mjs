@@ -10,9 +10,13 @@ for(const p of ['/','/privacidade','/termos']){
 for(const p of ['/lib/defaults.js','/wrangler.toml','/infra/001-foundation.sql','/automation-worker/wrangler.toml','/index-backup.html','/tests/integration.test.js','/.github/workflows/validate.yml']){
  const r=await get(p);assert.equal(r.status,404,'Repository path must not be public: '+p);
 }
-for(const p of ['/admin','/admin/inteligencia','/admin/editor','/admin/ofertas','/admin/equipe','/admin/revisoes','/admin/recomendacoes','/admin/sala','/admin/marketing','/admin/conexoes','/admin/financeiro','/admin/automacoes','/admin/seguranca','/admin/infraestrutura','/admin/site','/admin/jobs','/admin/finance-data','/admin/intelligence-data','/admin/marketing-data','/admin/backup']){
+for(const p of ['/admin','/admin/inteligencia','/admin/editor','/admin/ofertas','/admin/equipe','/admin/revisoes','/admin/criativos','/admin/publicacao','/admin/vitrine-criativos','/admin/team-data','/admin/recomendacoes','/admin/sala','/admin/marketing','/admin/conexoes','/admin/financeiro','/admin/automacoes','/admin/seguranca','/admin/infraestrutura','/admin/site','/admin/jobs','/admin/finance-data','/admin/intelligence-data','/admin/marketing-data','/admin/backup']){
  const r=await get(p);assert.equal(r.status,401,'Admin must challenge unauthenticated visitors: '+p);assert.match(r.headers.get('cache-control')||'',/no-store/);
 }
+const bio=await get('/links');
+assert.equal(bio.status,200);
+assert.match(bio.headers.get('content-security-policy')||'', /frame-ancestors 'none'/);
+assert.match(bio.headers.get('x-robots-tag')||'', /noindex/i);
 const old=await get('/privacidade.html');assert.ok([301,302,307,308].includes(old.status));assert.equal(new URL(old.headers.get('location'),origin).pathname,'/privacidade');
 const offers=await get('/api/offers');assert.equal(offers.status,200);assert.equal(typeof (await offers.json()).offers,'object');
 const rejected=await get('/api/traffic',{method:'POST',body:'view'});assert.equal(rejected.status,400);

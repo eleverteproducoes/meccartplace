@@ -3,6 +3,9 @@ main = "index.js"
 compatibility_date = "2026-12-10"
 keep_vars = true
 
+[vars]
+AI_TEAM_SCHEDULED = "1"
+
 [triggers]
 crons = ["*/5 * * * *"]
 

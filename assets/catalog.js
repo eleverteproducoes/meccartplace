@@ -92,14 +92,6 @@
         thumbs.forEach((b, idx) => b.classList.toggle('is-active', idx === 1));
       }
     }
-    const offerBtn = card.querySelector('.product-button');
-    if (offerBtn && offerBtn.href) {
-      try {
-        const u = new URL(offerBtn.href);
-        if (!u.searchParams.has('utm_content')) u.searchParams.set('utm_content', abVariant === 'B' ? 'ab_b' : 'ab_a');
-        offerBtn.href = u.toString();
-      } catch {}
-    }
     const infoBox = card.querySelector('.product-info');
     if (infoBox) {
       const alertBtn = document.createElement('button');
