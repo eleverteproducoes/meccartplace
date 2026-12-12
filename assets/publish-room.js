@@ -30,6 +30,8 @@
       title: $('pub-title').value.trim() || 'Criativo Story/Reel',
       campaignId: $('pub-campaign').value.trim() || 'story-preview',
       format: state.previewTab === 'reel' ? 'reel' : 'both',
+      durationSeconds: Number($('pub-duration')?.value || 15),
+      triggerType: $('pub-trigger')?.value || 'custo_beneficio',
       storyHeadline: $('pub-headline').value.trim() || $('pub-title').value.trim() || 'Oferta em destaque',
       storyCta: $('pub-cta').value.trim() || 'Confira a oferta na vitrine',
       priceLabel,
@@ -148,7 +150,7 @@
 
   function drawReelFrame(ctx, w, h, c, elapsedMs) {
     const scale = w / 720;
-    const totalMs = 15000;
+    const totalMs = (c.durationSeconds || 15) * 1000;
     const scenes = c.scenes.filter((s) => s.screenText || s.voice);
     const activeList = scenes.length ? scenes : [{ screenText: c.storyHeadline, voice: c.storyCta }];
     const idx = Math.min(activeList.length - 1, Math.floor((elapsedMs / totalMs) * activeList.length));
@@ -213,9 +215,11 @@
     if (state.previewTab === 'story') {
       drawStoryOnCanvas(ctx, canvas.width, canvas.height, c);
     } else {
+      const durSec = c.durationSeconds || 15;
+      const durMs = durSec * 1000;
       drawReelFrame(ctx, canvas.width, canvas.height, c, state.reelElapsedMs);
-      $('reel-progress-bar').style.width = `${Math.min(100, (state.reelElapsedMs / 15000) * 100)}%`;
-      $('reel-time-label').textContent = `${(state.reelElapsedMs / 1000).toFixed(1)}s / 15s`;
+      $('reel-progress-bar').style.width = `${Math.min(100, (state.reelElapsedMs / durMs) * 100)}%`;
+      $('reel-time-label').textContent = `${(state.reelElapsedMs / 1000).toFixed(1)}s / ${durSec}s`;
     }
   }
 
@@ -232,7 +236,8 @@
     $('reel-play-btn').textContent = '⏸ Pausar';
     const step = (ts) => {
       if (!state.reelPlaying || state.previewTab !== 'reel') return;
-      state.reelElapsedMs = (state.reelElapsedMs + (ts - state.reelLastTs)) % 15000;
+      const durMs = (Number($('pub-duration')?.value || 15)) * 1000;
+      state.reelElapsedMs = (state.reelElapsedMs + (ts - state.reelLastTs)) % durMs;
       state.reelLastTs = ts;
       drawPreview();
       state.rafId = requestAnimationFrame(step);
@@ -271,6 +276,8 @@
   function loadCreative(c) {
     state.currentCreativeId = c.id || '';
     state.currentProductId = c.product_id || '';
+    $('pub-duration').value = String(c.reelScript?.durationSeconds || 15);
+    $('pub-trigger').value = c.reelScript?.triggerType || 'custo_beneficio';
     $('pub-title').value = c.title || '';
     $('pub-campaign').value = c.campaign_id || 'story-preview';
     $('pub-headline').value = c.story_headline || c.title || '';
@@ -476,7 +483,7 @@
       if (!state.reelPlaying) startReelLoop();
     };
 
-    const liveIds = ['pub-title', 'pub-campaign', 'pub-headline', 'pub-cta', 'pub-price', 'pub-show-price', 'pub-image-url', 'pub-caption', 'pub-s1-time', 'pub-s1-text', 'pub-s1-voice', 'pub-s2-time', 'pub-s2-text', 'pub-s2-voice', 'pub-s3-time', 'pub-s3-text', 'pub-s3-voice'];
+    const liveIds = ['pub-duration', 'pub-trigger', 'pub-title', 'pub-campaign', 'pub-headline', 'pub-cta', 'pub-price', 'pub-show-price', 'pub-image-url', 'pub-caption', 'pub-s1-time', 'pub-s1-text', 'pub-s1-voice', 'pub-s2-time', 'pub-s2-text', 'pub-s2-voice', 'pub-s3-time', 'pub-s3-text', 'pub-s3-voice'];
     for (const id of liveIds) {
       $(id).addEventListener('input', drawPreview);
       $(id).addEventListener('change', drawPreview);

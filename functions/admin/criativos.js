@@ -28,6 +28,24 @@ export function onRequestGet() {
     <button type="button" class="btn btn-outline-primary cr-req-btn" data-req="producthunter">Caio → Story/Reel com foto verificada</button>
     <button type="button" class="btn btn-outline-secondary cr-req-btn" data-req="analyst">Rafaela → Repetir experimento</button>
   </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px">
+    <select id="cr-duration" class="form-select" aria-label="Duração do criativo">
+      <option value="0">Duração automática (Maya escolhe)</option>
+      <option value="7">Story curto (7 segundos)</option>
+      <option value="15">Reel rápido (15 segundos)</option>
+      <option value="30">Reel review / prova social (30 segundos)</option>
+      <option value="45">Reel completo (45 segundos)</option>
+    </select>
+    <select id="cr-trigger" class="form-select" aria-label="Gatilho mental da postagem">
+      <option value="">Gatilho automático (Maya escolhe)</option>
+      <option value="urgencia">Urgência &amp; Escassez</option>
+      <option value="prova_social">Prova Social &amp; Autoridade</option>
+      <option value="curiosidade">Curiosidade &amp; Gancho</option>
+      <option value="beneficio">Benefício Direto &amp; Transformação</option>
+      <option value="custo_beneficio">Custo-Benefício &amp; Oportunidade</option>
+      <option value="reteste">Experimento A/B (Novo Ângulo)</option>
+    </select>
+  </div>
   <input id="cr-hypothesis" type="text" class="form-control" maxlength="200" placeholder="Hipótese opcional (ex.: Testar gancho focado em fixação prolongada no Lattafa Asad)">
 </section>
 <div id="cr-list" class="team-grid"></div>

@@ -76,6 +76,29 @@ export function onRequestGet() {
 
     <div class="pub-grid-2" style="margin-bottom:12px">
       <div class="pub-field">
+        <label for="pub-duration">Duração do Story / Reel</label>
+        <select id="pub-duration" class="form-select">
+          <option value="7">Story curto (7s)</option>
+          <option value="15" selected>Reel rápido (15s)</option>
+          <option value="30">Reel review / prova social (30s)</option>
+          <option value="45">Reel completo (45s)</option>
+        </select>
+      </div>
+      <div class="pub-field">
+        <label for="pub-trigger">Gatilho mental da postagem</label>
+        <select id="pub-trigger" class="form-select">
+          <option value="urgencia">Urgência &amp; Escassez</option>
+          <option value="prova_social">Prova Social &amp; Autoridade</option>
+          <option value="curiosidade">Curiosidade &amp; Gancho</option>
+          <option value="beneficio">Benefício Direto &amp; Transformação</option>
+          <option value="custo_beneficio" selected>Custo-Benefício &amp; Oportunidade</option>
+          <option value="reteste">Experimento A/B (Novo Ângulo)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="pub-grid-2" style="margin-bottom:12px">
+      <div class="pub-field">
         <label for="pub-headline">Headline do Story</label>
         <input id="pub-headline" type="text" class="form-control" maxlength="90" placeholder="Chamada principal na tela">
       </div>

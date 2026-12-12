@@ -108,6 +108,8 @@ export async function onRequestPost({ request, env }) {
         priceLabel: body.priceLabel || '',
         hypothesis: body.hypothesis || '',
         pilot: Boolean(body.pilot),
+        durationSeconds: Number(body.durationSeconds || 0),
+        triggerType: body.triggerType || '',
       });
       const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
       return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, creativeResult });
