@@ -964,3 +964,37 @@ test('Maya Studio exports only the approved revision and keeps scheduling and Me
   assert.equal(external.mock.callCount(),0);
  } finally { d.close(); }
 });
+
+test('Rafaela receives weekly campaign clicks and reconciled receipts through the agent entry point', async t => {
+ const d = db();
+ const prompts = [];
+ t.mock.method(globalThis, 'fetch', async (url, options) => {
+  assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com');
+  prompts.push(JSON.parse(JSON.parse(options.body).contents[0].parts[0].text));
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({
+   title:'Resumo da Rafaela',briefing:'Revisar resultados da campanha.',
+  })}]}}]});
+ });
+ try {
+  const day = today();
+  const utc = new Date().toISOString().slice(0, 10);
+  const campaign = 'c-' + 'a'.repeat(24);
+  const entry = crypto.randomUUID();
+  const {reconcileCommission} = await import('../lib/finance.js');
+  await ensureMarketing(d);
+  await ensureFinance(d);
+  assert.ok(await saveCampaign(d,{id:campaign,name:'Instagram',channel:'instagram',medium:'social',status:'active',date:day,caption:'',target:'catalog'},0));
+  await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind(utc,campaign,'lattafa-asad',7).run();
+  assert.ok(await createEntry(d,{kind:'commission',category:'Mercado Livre',description:'Comissão reportada',amount:1850,status:'approved',event_date:day,cash_date:null},entry));
+  assert.ok(await reconcileCommission(d,entry,1,'ML-RAFAELA',campaign));
+  await d.prepare("UPDATE finance_entries SET status='received', cash_date=? WHERE id=?").bind(day,entry).run();
+
+  assert.equal((await runAgent({TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'}, 'analyst')).status, 'ok');
+  assert.deepEqual(prompts[0].campaigns,[{channel:'instagram',clicks:7}]);
+  assert.equal(prompts[0].reconciledReceived,1850);
+  const message = await d.prepare("SELECT message FROM ai_messages WHERE from_agent='analyst' AND topic='Resumo Diário'").first();
+  assert.match(message.message,/Revisar resultados da campanha/);
+ } finally {
+  d.close();
+ }
+});
