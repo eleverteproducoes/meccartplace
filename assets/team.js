@@ -96,6 +96,9 @@
   let busy = false;
   let workingId = null;
   let activeFilter = 'all';
+  const selectedEntries = new Map();
+  const clock = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
+  const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
   let selectedAgent = 'researcher';
   let selectedView = 'performance';
   let latestData = null;
@@ -438,153 +441,214 @@
     ]);
   }
 
-  function renderProposals(proposals) {
-    const box = $('team-proposals');
-    if (!box) return;
-    box.replaceChildren();
-    if (!proposals.length) {
-      box.append(el('p', 'hint', 'Nenhuma proposta de produto ou imagem em votação no momento.'));
+  function renderTeamFeed(id, entries, summary, detail, emptyMessage) {
+    const list = $(id);
+    const panel = $(id + '-detail');
+    const offset = { top: list.scrollTop, left: list.scrollLeft };
+    list.replaceChildren();
+    panel.hidden = !entries.length;
+    if (!entries.length) {
+      panel.replaceChildren();
+      list.append(el('p', 'hint', emptyMessage));
       return;
     }
-    const propLabels = { voting: 'Em votação', executive_review:'Aguardando CEO', vetoed:'Vetada pelo CEO', approved: 'Aprovada pelo Conselho', awaiting_review: 'Aguardando responsável', reviewed: 'Liberada pela administração', applied: 'Aplicada', rejected: 'Recusada', unchanged: 'Imagem já em uso' };
-    const propStatus = { voting: 'warning', executive_review:'warning', vetoed:'error', approved: 'ok', applied: 'ok', rejected: 'error' };
-    for (const prop of proposals) {
-      const item = el('article', 'feed-item');
-      item.style.setProperty('--agent-color', '#14b8a6');
-      const body = el('div');
-      const meta = el('div', 'feed-meta');
-      const variants = {
-        update_image:['Edição de foto','Conselho Unânime (5/5)'],
-        add_gallery_images:['Fotos adicionais do produto','Conselho Unânime (5/5)'],
-        create_product:['Novo produto','Maioria (3/5)'],
-        council_decision:['Decisão estratégica','Registro do Conselho'],
-      };
-      const [kind,rule]=variants[prop.kind]||['Proposta','Conselho'];
-      const legacyDecision=prop.kind==='council_decision'&&prop.status==='rejected'&&prop.detail==='Proposta aprovada no consenso, mas bloqueada na validação final de mídia/link.';
-      const badge = el('span', 'feed-status', legacyDecision?'Decisão registrada':propLabels[prop.status] || prop.status);
-      badge.dataset.status = legacyDecision?'ok':propStatus[prop.status] || 'ok';
-      const ruleBadge = el('span', 'council-badge', rule);
-      meta.append(
-        el('strong', '', kind),
-        ruleBadge,
-        badge,
-        el('span', '', new Date(prop.created_at).toLocaleString('pt-BR'))
-      );
-      body.append(meta, el('h3', 'feed-title', prop.title));
-      if (prop.detail) body.append(el('p', 'feed-detail', legacyDecision?'Os votos foram preservados como registro estratégico.':prop.detail));
-      if (prop.memory) {
-        const memory=prop.memory;
-        const rate=(clicks,views)=>views?(100*clicks/views).toLocaleString('pt-BR',{maximumFractionDigits:1}):'—';
-        const messages={
-          comparable:'Compare os períodos como um sinal observado, sem atribuir a diferença à decisão.',
-          low_traffic:'Amostra insuficiente: é preciso ter ao menos 30 visualizações da vitrine em cada período.',
-          overlap:'Houve outras publicações no período. Os resultados podem refletir mais de uma alteração.',
-          new_product:'Produto novo. A primeira janela após a publicação serve de referência.',
-        };
-        body.append(el('strong','','Memória da decisão · Versão '+memory.revision));
-        if (!memory.product_id) {
-          body.append(el('p','hint','Alteração sem produto específico.'));
-        } else if (!memory.measured_at) {
-          body.append(el('p','hint','O resultado será coletado depois de 24 horas completas. Se esse período já passou, aguarde o próximo ciclo do CEO.'));
-        } else {
-          const after='Depois: '+memory.after_clicks+' cliques em '+memory.after_views+' visualizações ('+rate(memory.after_clicks,memory.after_views)+' por 100).';
-          const before='Antes: '+memory.before_clicks+' cliques em '+memory.before_views+' visualizações ('+rate(memory.before_clicks,memory.before_views)+' por 100). ';
-          body.append(el('p','feed-detail',(memory.status==='new_product'?'':before)+after),el('p','hint',messages[memory.status]||'Resultado registrado.'));
-        }
-      }
-      if(prop.executive_outcome){
-        const labels={support:'CEO apoiou',veto:'CEO vetou',council_rejected:'Sem quórum'};
-        body.append(el('strong','',labels[prop.executive_outcome]),el('p','feed-detail',prop.executive_rationale),
-          el('p','feed-detail','Lição registrada: '+prop.executive_lesson));
-      }
-      if (prop.ceo_summary) {
-        body.append(el('strong','',prop.ceo_verdict==='attention'?'Parecer do CEO · Atenção':'Parecer do CEO · Alinhado'));
-        body.append(el('p','feed-detail',prop.ceo_summary),el('p','feed-detail',prop.ceo_recommendation));
-      } else if (['applied','rejected','vetoed','unchanged'].includes(prop.status)||(prop.kind==='council_decision'&&prop.status==='approved')) {
-        body.append(el('p','hint','Aguardando parecer do CEO.'));
-      }
-      const votes = Object.entries(prop.votes || {});
-      if (votes.length) {
-        const vlist = el('div', 'proposal-votes');
-        for (const [vid, v] of votes) {
-          const chip = el('span', 'vote-chip ' + (v.approve ? 'yes' : 'no'), `${v.approve ? '✓' : '✕'} ${personas[vid]?.nick || vid}: ${v.reason}`);
-          vlist.append(chip);
-        }
-        body.append(vlist);
-      }
-      item.append(avatarNode('feed-avatar', prop.author_id || 'siteeditor'), body);
-      box.append(item);
+
+    const buttons = [];
+    function select(entry) {
+      selectedEntries.set(id, entry.id);
+      for (const [key, button] of buttons) button.setAttribute('aria-pressed', String(key === entry.id));
+      panel.replaceChildren(detail(entry));
+      panel.scrollTop = 0;
     }
+    for (const entry of entries) {
+      const [title, subtitle] = summary(entry);
+      const button = el('button', 'team-entry');
+      button.type = 'button';
+      button.setAttribute('aria-controls', panel.id);
+      button.append(el('strong', '', title), el('span', '', subtitle));
+      button.onclick = () => {
+        select(entry);
+        if (panel.getBoundingClientRect().top > innerHeight - 100) {
+          panel.focus({ preventScroll: true });
+          panel.scrollIntoView({ block: 'nearest' });
+        }
+      };
+      list.append(button);
+      buttons.push([entry.id, button]);
+    }
+    const previous = selectedEntries.get(id);
+    const scroll = panel.scrollTop;
+    const entry = entries.find(item => item.id === previous) || entries[0];
+    select(entry);
+    if (entry.id === previous) panel.scrollTop = scroll;
+    list.scrollTop = offset.top;
+    list.scrollLeft = offset.left;
   }
 
-  function renderConversations(messages) {
-    const box = $('team-conversations');
-    if (!box) return;
-    box.replaceChildren();
-    if (!messages.length) {
-      box.append(el('p', 'hint', 'Nenhuma conversa registrada entre os agentes ainda. As novas mensagens aparecem após as execuções.'));
-      return;
+  const proposalLabels = {
+    voting: 'Em votação', executive_review: 'Aguardando CEO', vetoed: 'Vetada pelo CEO',
+    approved: 'Aprovada pelo Conselho', awaiting_review: 'Aguardando responsável', reviewed: 'Liberada pela administração',
+    applied: 'Aplicada', rejected: 'Recusada', unchanged: 'Imagem já em uso',
+  };
+  const proposalKinds = {
+    update_image: ['Edição de foto', 'Conselho Unânime (5/5)'],
+    add_gallery_images: ['Fotos adicionais do produto', 'Conselho Unânime (5/5)'],
+    create_product: ['Novo produto', 'Maioria (3/5)'],
+    council_decision: ['Decisão estratégica', 'Registro do Conselho'],
+  };
+
+  function proposalState(prop) {
+    if (prop.kind === 'council_decision' && prop.status === 'rejected' &&
+      prop.detail === 'Proposta aprovada no consenso, mas bloqueada na validação final de mídia/link.') return 'registered';
+    return prop.status;
+  }
+
+  function renderProposals(proposals) {
+    const filter = $('team-proposal-state');
+    const value = filter.value;
+    const labels = { ...proposalLabels, registered: 'Decisão registrada' };
+    const statuses = [...new Set(proposals.map(proposalState))];
+    filter.replaceChildren(new Option('Todas as situações', ''), ...statuses.map(status => new Option(labels[status] || status, status)));
+    filter.value = statuses.includes(value) ? value : '';
+    const visible = proposals.filter(prop => !filter.value || proposalState(prop) === filter.value);
+    renderTeamFeed('team-proposals', visible, prop => [
+      prop.title,
+      [labels[proposalState(prop)] || prop.status, clock.format(prop.created_at)].join(' · '),
+    ], proposalDetail, 'Nenhuma proposta nessa situação.');
+  }
+
+  function proposalDetail(prop) {
+    const body = el('article', 'team-entry-body');
+    const [kind, rule] = proposalKinds[prop.kind] || ['Proposta', 'Conselho'];
+    const state = proposalState(prop);
+    const badge = el('span', 'feed-status', state === 'registered' ? 'Decisão registrada' : proposalLabels[state] || state);
+    badge.dataset.status = { voting: 'warning', executive_review: 'warning', vetoed: 'error', rejected: 'error', applied: 'ok', approved: 'ok', registered: 'ok' }[state] || '';
+    const meta = el('div', 'feed-meta');
+    meta.append(el('strong', '', kind), el('span', 'council-badge', rule), badge, el('time', '', clock.format(prop.created_at)));
+    body.append(el('h3', 'feed-title', prop.title), meta);
+    if (prop.detail) body.append(el('p', 'feed-detail', state === 'registered' ? 'Os votos foram preservados como registro estratégico.' : prop.detail));
+    if (prop.memory) {
+      const memory=prop.memory;
+      const rate=(clicks,views)=>views?(100*clicks/views).toLocaleString('pt-BR',{maximumFractionDigits:1}):'—';
+      const messages={
+        comparable:'Compare os períodos como um sinal observado, sem atribuir a diferença à decisão.',
+        low_traffic:'Amostra insuficiente: é preciso ter ao menos 30 visualizações da vitrine em cada período.',
+        overlap:'Houve outras publicações no período. Os resultados podem refletir mais de uma alteração.',
+        new_product:'Produto novo. A primeira janela após a publicação serve de referência.',
+      };
+      body.append(el('strong','','Memória da decisão · Versão '+memory.revision));
+      if (!memory.product_id) {
+        body.append(el('p','hint','Alteração sem produto específico.'));
+      } else if (!memory.measured_at) {
+        body.append(el('p','hint','O resultado será coletado depois de 24 horas completas. Se esse período já passou, aguarde o próximo ciclo do CEO.'));
+      } else {
+        const after='Depois: '+memory.after_clicks+' cliques em '+memory.after_views+' visualizações ('+rate(memory.after_clicks,memory.after_views)+' por 100).';
+        const before='Antes: '+memory.before_clicks+' cliques em '+memory.before_views+' visualizações ('+rate(memory.before_clicks,memory.before_views)+' por 100). ';
+        body.append(el('p','feed-detail',(memory.status==='new_product'?'':before)+after),el('p','hint',messages[memory.status]||'Resultado registrado.'));
+      }
     }
-    for (const msg of messages) {
-      const p = personas[msg.from_agent] || personas.researcher;
-      const toNick = msg.to_agent === 'council' ? 'Conselho Unânime' : msg.to_agent === 'owner' ? 'Resumo Diário' : (personas[msg.to_agent]?.nick || msg.to_agent);
-      const item = el('article', 'feed-item');
-      item.style.setProperty('--agent-color', p.color);
-      const body = el('div');
+    if(prop.executive_outcome){
+      const labels={support:'CEO apoiou',veto:'CEO vetou',council_rejected:'Sem quórum'};
+      body.append(el('strong','',labels[prop.executive_outcome]),el('p','feed-detail',prop.executive_rationale),
+        el('p','feed-detail','Lição registrada: '+prop.executive_lesson));
+    }
+    if (prop.ceo_summary) {
+      body.append(el('strong','',prop.ceo_verdict==='attention'?'Parecer do CEO · Atenção':'Parecer do CEO · Alinhado'));
+      body.append(el('p','feed-detail',prop.ceo_summary),el('p','feed-detail',prop.ceo_recommendation));
+    } else if (['applied','rejected','vetoed','unchanged'].includes(prop.status)||(prop.kind==='council_decision'&&prop.status==='approved')) {
+      body.append(el('p','hint','Aguardando parecer do CEO.'));
+    }
+    const votes = Object.entries(prop.votes || {});
+    if (votes.length) {
+      const tally = votes.filter(([, vote]) => vote.approve).length;
+      const disclosure = el('details', 'team-entry-votes');
+      disclosure.append(el('summary', '', `Votos do Conselho · ${tally} a favor, ${votes.length - tally} contra`));
+      const argumentsList = el('ul');
+      for (const [id, vote] of votes) {
+        argumentsList.append(el('li', '', `${personas[id]?.nick || id} · ${vote.approve ? 'A favor' : 'Contra'} · ${vote.reason || 'Sem justificativa registrada'}`));
+      }
+      disclosure.append(argumentsList);
+      body.append(disclosure);
+    }
+    if (['awaiting_review', 'reviewed', 'approved'].includes(state) && prop.kind !== 'council_decision') {
+      const link = el('a', 'btn btn-outline-secondary', 'Abrir revisão da proposta');
+      link.href = '/admin/revisoes?id=' + encodeURIComponent(prop.id) + '#propostas';
+      body.append(link);
+    }
+    return body;
+  }
+
+  const participant = id => personas[id]?.nick || { council: 'Conselho', owner: 'Administração' }[id] || id;
+
+  function renderConversations(messages, proposals) {
+    const term = normalize($('team-conversation-search').value.trim());
+    const titles = new Map(proposals.map(prop => [prop.id, prop.title]));
+    const groups = new Map();
+    for (const message of messages) {
+      const topic = message.topic || 'Sem assunto';
+      const id = message.proposal_id ? 'proposal:' + message.proposal_id :
+        JSON.stringify([topic, ...[message.from_agent, message.to_agent].sort()]);
+      if (!groups.has(id)) groups.set(id, {
+        id, title: titles.get(message.proposal_id) || topic, updated: message.created_at, messages: [], participants: new Set(),
+      });
+      const group = groups.get(id);
+      group.messages.push(message);
+      group.participants.add(participant(message.from_agent));
+      group.participants.add(participant(message.to_agent));
+    }
+    const entries = [...groups.values()].filter(group =>
+      normalize([group.title, ...group.participants, ...group.messages.map(message => message.topic)].join(' ')).includes(term));
+    renderTeamFeed('team-conversations', entries, group => [
+      group.title,
+      `${group.messages.length} ${group.messages.length === 1 ? 'mensagem' : 'mensagens'} · ${clock.format(group.updated)}`,
+    ], conversationDetail, 'Nenhuma conversa encontrada.');
+  }
+
+  function conversationDetail(group) {
+    const body = el('article', 'team-entry-body');
+    body.append(el('h3', 'feed-title', group.title), el('p', 'hint', [...group.participants].join(' · ')));
+    for (const message of [...group.messages].sort((a, b) => a.created_at - b.created_at)) {
+      const bubble = el('div', 'team-conversation-message');
       const meta = el('div', 'feed-meta');
-      meta.append(
-        el('strong', '', `${p.nick} → ${toNick}`),
-        el('span', 'council-badge', msg.topic),
-        el('span', '', new Date(msg.created_at).toLocaleString('pt-BR'))
-      );
-      body.append(meta, el('p', 'feed-detail', msg.message));
-      item.append(avatarNode('feed-avatar', msg.from_agent), body);
-      box.append(item);
+      meta.append(el('strong', '', `${participant(message.from_agent)} → ${participant(message.to_agent)}`),
+        el('time', '', clock.format(message.created_at)));
+      bubble.append(meta);
+      if (message.topic && message.topic !== group.title) bubble.append(el('p', 'hint', message.topic));
+      bubble.append(el('p', 'feed-detail', message.message));
+      body.append(bubble);
     }
+    return body;
   }
 
   function renderLogs(logs) {
-    const feed = $('team-logs');
-    feed.replaceChildren();
-    const filtered = activeFilter === 'all' ? logs : logs.filter((l) => l.agent_id === activeFilter);
-    if (!filtered.length) {
-      feed.append(el('p', 'hint', 'Nenhuma atividade registrada para este filtro ainda.'));
-      return;
-    }
-    for (const log of filtered) {
-      const p = personas[log.agent_id] || personas.researcher;
-      const item = el('article', 'feed-item');
-      item.style.setProperty('--agent-color', p.color);
-      const body = el('div');
+    const visible = activeFilter === 'all' ? logs : logs.filter(log => log.agent_id === activeFilter);
+    renderTeamFeed('team-logs', visible, log => [
+      log.title,
+      [participant(log.agent_id), statusLabel[log.status] || log.status, clock.format(log.created_at)].join(' · '),
+    ], log => {
+      const body = el('article', 'team-entry-body');
       const meta = el('div', 'feed-meta');
       const badge = el('span', 'feed-status', statusLabel[log.status] || log.status);
       badge.dataset.status = log.status;
-      meta.append(
-        el('strong', '', names[log.agent_id] || log.agent_id),
-        badge,
-        el('span', '', new Date(log.created_at).toLocaleString('pt-BR'))
-      );
-      body.append(meta, el('h3', 'feed-title', log.title));
-      if (log.detail) body.append(el('p', 'feed-detail', log.detail));
-      item.append(avatarNode('feed-avatar', log.agent_id), body);
-      feed.append(item);
-    }
+      meta.append(el('strong', '', names[log.agent_id] || log.agent_id), badge, el('time', '', clock.format(log.created_at)));
+      body.append(el('h3', 'feed-title', log.title), meta, el('p', 'feed-detail', log.detail || 'Sem detalhes adicionais.'));
+      return body;
+    }, 'Nenhuma atividade registrada para este filtro.');
   }
 
   function renderFilters(logs) {
     const bar = $('team-filters');
     bar.replaceChildren();
-    const choices = [['all', 'Todos'], ['ceo','CEO'], ['researcher', 'Lívia'], ['copywriter', 'Maya'], ['publisher', 'Helena'], ['analyst', 'Rafaela'], ['producthunter', 'Caio'], ['priceintel', 'Lucas'], ['siteeditor', 'Sofia'], ['partnerhunter', 'Gabriel']];
-    for (const [id, label] of choices) {
-      const b = el('button', 'team-filter', label);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(activeFilter === id));
-      b.onclick = () => {
+    for (const [id, label] of [['all', 'Todos'], ...Object.entries(personas).map(([key, p]) => [key, p.nick])]) {
+      const button = el('button', 'team-filter', label);
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String(activeFilter === id));
+      button.onclick = () => {
         activeFilter = id;
-        renderFilters(logs);
+        for (const option of bar.children) option.setAttribute('aria-pressed', String(option === button));
         renderLogs(logs);
       };
-      bar.append(b);
+      bar.append(button);
     }
   }
 
@@ -669,7 +733,6 @@
   }
 
   function renderCards(data) {
-    const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
     const term = normalize($('team-search').value.trim());
     const filter = $('team-state').value;
     const needsAttention = agent => agent.enabled && ['blocked', 'error', 'warning'].includes(agent.status);
@@ -726,7 +789,7 @@
     $('team-run-all').disabled = busy || !enabledCount;
     renderInspector(data);
     renderProposals(data.proposals || []);
-    renderConversations(data.messages || []);
+    renderConversations(data.messages || [], data.proposals || []);
     renderFilters(data.logs);
     renderLogs(data.logs);
   }
@@ -797,11 +860,15 @@
   for (const [id,event] of [['team-search','input'],['team-state','change']]) {
     $(id).addEventListener(event, () => { if (latestData) renderCards(latestData); });
   }
+  $('team-proposal-state').onchange = () => { if (latestData) renderProposals(latestData.proposals || []); };
+  $('team-conversation-search').oninput = () => {
+    if (latestData) renderConversations(latestData.messages || [], latestData.proposals || []);
+  };
   $('team-run-all').onclick = () => send({ action: 'run', id: 'all' }, 'Todos os especialistas finalizaram a rodada.');
   setInterval(() => {
-    if (busy || document.hidden || !latestData || document.activeElement?.closest('#especialistas')) return;
+    if (busy || document.hidden || !latestData || document.activeElement?.closest('#especialistas, #team-proposals-panel, #team-conversations-panel, #diario')) return;
     const hasLive = (latestData.agents || []).some((a) => a.enabled && Number(a.interval_minutes) === 1);
-    if (hasLive) api().then(d => { if (!busy && !document.activeElement?.closest('#especialistas')) render(d); }).catch(() => {});
+    if (hasLive) api().then(d => { if (!busy && !document.activeElement?.closest('#especialistas, #team-proposals-panel, #team-conversations-panel, #diario')) render(d); }).catch(() => {});
   }, 15000);
   load();
 })();

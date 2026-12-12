@@ -297,3 +297,92 @@
     border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
   }
 }
+
+.team-feed-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.team-feed-toolbar .form-control, .team-feed-toolbar .form-select {
+  width: min(100%, 265px);
+}
+.team-feed-toolbar .form-control, .team-feed-toolbar .form-select, .team-feed-toolbar .btn { min-height: 38px; }
+.team-feed-layout {
+  display: grid;
+  grid-template-columns: minmax(205px, 30%) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.team-entry-list, .team-entry-detail {
+  min-width: 0;
+  max-height: 23rem;
+  overflow: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  scrollbar-width: thin;
+}
+.team-entry-list {
+  gap: 4px;
+  padding: 4px;
+  background: var(--background);
+}
+.team-entry-list > .hint { margin: 8px; }
+.team-entry-list:has(> .hint) { grid-column: 1 / -1; }
+.team-entry {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-height: 54px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+  transition: background-color var(--ui-duration) ease, border-color var(--ui-duration) ease;
+}
+.team-entry:hover { background: var(--hover); }
+.team-entry[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.team-entry strong {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.team-entry span { color: var(--muted); font-size: 11px; }
+.team-entry:focus-visible { outline-offset: -2px; }
+.team-entry-detail { padding: 12px; background: var(--surface); }
+.team-entry-body { display: grid; gap: 7px; overflow-wrap: anywhere; }
+.team-entry-body .feed-title { margin: 0; font-size: 1rem; }
+.team-entry-body .feed-meta { margin: 0; }
+.team-entry-body > a { justify-self: start; }
+.team-entry-votes, .team-conversation-message {
+  padding: 8px 10px;
+  background: var(--background);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+}
+.team-entry-votes summary { cursor: pointer; font-weight: 650; }
+.team-entry-votes ul { margin: 8px 0 0; padding-inline-start: 20px; }
+.team-entry-votes li + li { margin-top: 5px; }
+.team-conversation-message .feed-detail { white-space: pre-wrap; }
+@media (max-width: 900px) {
+  .team-feed-layout { grid-template-columns: minmax(0, 1fr); }
+  .team-entry-list {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(min(165px, 100%), 1fr);
+    scroll-padding-inline: 4px;
+    overscroll-behavior-inline: contain;
+  }
+  .team-entry-list:has(> .hint) { grid-auto-columns: 1fr; }
+  .team-entry-detail { max-height: 19rem; }
+}
