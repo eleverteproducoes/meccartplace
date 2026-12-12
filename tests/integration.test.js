@@ -1182,3 +1182,46 @@ test('dailyQueue exposes 5-stage operational pipeline', async () => {
   assert.deepEqual(q.pipeline.map(s => s.key), ['verified_offers', 'maya_requests', 'creative_review', 'active_campaigns', 'results']);
  } finally { d.close(); }
 });
+
+test('extractMlbId and findDuplicateProduct prevent duplicate Mercado Livre listings', async () => {
+ const { extractMlbId, findDuplicateProduct } = await import('../lib/site.js');
+ assert.equal(extractMlbId('https://produto.mercadolivre.com.br/MLB-123456789-perfume-_JM'), 'MLB123456789');
+ const products = [{ id: 'lattafa-asad', name: 'Lattafa Asad', link: 'https://produto.mercadolivre.com.br/MLB-123456789-asad' }];
+ assert.ok(findDuplicateProduct(products, 'https://meli.la/abc123', 'https://produto.mercadolivre.com.br/MLB123456789-outro'));
+ assert.equal(findDuplicateProduct(products, 'https://produto.mercadolivre.com.br/MLB-999999999-outro'), null);
+});
+
+test('PATCH /admin/site updates one product on latest revision without 409 conflict', async () => {
+ const d = db();
+ const { onRequestPatch } = await import('../functions/admin/site.js');
+ try {
+  await ensureTeam(d);
+  await d.prepare('INSERT INTO site_versions(revision, content) VALUES(1, ?)').bind(JSON.stringify({ fields: initialSite.fields, products: initialSite.products })).run();
+  const target = { ...initialSite.products[0], description: 'Descrição atualizada sem conflito de revisão.' };
+  const res = await onRequestPatch({
+   env: { TRAFFIC_DB: d },
+   request: new Request('https://preview.example.test/admin/site', {
+    method: 'PATCH',
+    headers: { Origin: 'https://preview.example.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ product: target, expectedRevision: 0 }),
+   }),
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.revision, 2);
+  assert.equal(body.product.description, target.description);
+ } finally { d.close(); }
+});
+
+test('dynamic sitemap.xml includes published SEO guides', async () => {
+ const d = db();
+ const { onRequestGet } = await import('../functions/sitemap.xml.js');
+ try {
+  await ensureTeam(d);
+  await d.prepare("INSERT INTO seo_guides(id,slug,title,summary,body_html,updated_at) VALUES('g1','lattafa-asad','Guia Asad','Resumo','<p>ok</p>',1)").run();
+  const res = await onRequestGet({ env: { TRAFFIC_DB: d }, request: new Request('https://preview.example.test/sitemap.xml') });
+  assert.equal(res.status, 200);
+  const xml = await res.text();
+  assert.match(xml, /guia\?slug=lattafa-asad/);
+ } finally { d.close(); }
+});
