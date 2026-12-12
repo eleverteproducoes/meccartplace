@@ -1,4 +1,4 @@
-import { AGENT_DEFS, importProductFromLink, runAgent, runAgentTask, runCouncilFullAudit, runCouncilRoom, setAgent, teamStatus } from '../../lib/ai-team.js';
+import { AGENT_DEFS, createCreativeDemand, importProductFromLink, runAgent, runAgentTask, runCouncilFullAudit, runCouncilRoom, setAgent, teamStatus, updateCreativeStatus } from '../../lib/ai-team.js';
 import { readSite } from '../../lib/site.js';
 import { ensureMarketing } from '../../lib/marketing.js';
 
@@ -61,9 +61,7 @@ export async function onRequestPost({ request, env }) {
   }
   if (body.action === 'run') {
     const ids = body.id === 'all' ? AGENT_DEFS.map((a) => a.id) : [body.id];
-    for (const id of ids) {
-      await runAgent(env, id, 'manual');
-    }
+    await Promise.allSettled(ids.map((id) => runAgent(env, id, 'manual')));
     const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
     return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
   }
@@ -75,6 +73,27 @@ export async function onRequestPost({ request, env }) {
     } catch (err) {
       return Response.json({ error: err?.message || 'Falha ao executar função do especialista.' }, { status: 400 });
     }
+  }
+  if (body.action === 'creative_demand') {
+    try {
+      const creativeResult = await createCreativeDemand(env, {
+        requesterId: body.requesterId || 'researcher',
+        productId: body.productId || '',
+        priceLabel: body.priceLabel || '',
+        hypothesis: body.hypothesis || '',
+        pilot: Boolean(body.pilot),
+      });
+      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, creativeResult });
+    } catch (err) {
+      return Response.json({ error: err?.message || 'Falha ao gerar Story/Reel.' }, { status: 400 });
+    }
+  }
+  if (body.action === 'creative_status') {
+    const ok = await updateCreativeStatus(env.TRAFFIC_DB, body.id, body.status);
+    if (!ok) return Response.json({ error: 'Criativo ou status inválido.' }, { status: 400 });
+    const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
+    return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights });
   }
   if (body.action === 'council_audit') {
     try {
