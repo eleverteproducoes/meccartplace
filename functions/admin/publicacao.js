@@ -1,4 +1,4 @@
-import { sidebar } from '../../lib/admin-shell.js';
+﻿import { sidebar } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -19,7 +19,7 @@ export function onRequestGet() {
   </div>
   <div class="actions">
     <a href="/admin/criativos" class="btn btn-outline-secondary">Estúdio da Maya</a>
-    <a href="/links" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Link na Bio (/links) ↗</a>
+    <a id="pub-bio-link" href="/links" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Link na Bio (Afiliado) ↗</a>
     <a href="/admin/conexoes" class="btn btn-outline-secondary">Redes e Mídias</a>
   </div>
 </header>

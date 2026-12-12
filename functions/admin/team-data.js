@@ -1,4 +1,4 @@
-import {
+﻿import {
   AGENT_DEFS,
   addCreativeBenchmark,
   cancelScheduledPublication,
@@ -40,6 +40,7 @@ async function loadInsights(db, { scope, site } = {}) {
       image: p.image || '',
       images: Array.isArray(p.images) && p.images.length ? p.images : (p.image ? [p.image] : []),
       category: p.category || '',
+      link: p.link || '',
       visible: Boolean(p.visible),
     }));
   } catch {

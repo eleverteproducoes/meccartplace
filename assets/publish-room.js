@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, txt) => {
     const n = document.createElement(tag);
@@ -397,10 +397,19 @@
     }
   }
 
+  function updateAffiliateBioLink(productId, explicitLink = '') {
+    const elLink = pub-bio-link;
+    if (!elLink) return;
+    const prod = state.catalog.find((p) => p.id === productId);
+    const raw = String(explicitLink || prod?.link || '').trim();
+    elLink.href = /^https:\/\/./.test(raw) ? raw : '/links';
+  }
+
   function loadCreative(c) {
     state.currentCreativeId = c.id || '';
     state.currentVersion = c.updated_at;
     state.currentProductId = c.product_id || '';
+    updateAffiliateBioLink(state.currentProductId, c.reelScript?.affiliateLink || '');
     $('pub-duration').value = String(c.reelScript?.durationSeconds || 15);
     $('pub-trigger').value = c.reelScript?.triggerType || 'custo_beneficio';
     state.accentColor = c.reelScript?.accentColor || '#d6b66b';
@@ -437,6 +446,7 @@
     state.originalScenes = [];
     state.accentColor = '#d6b66b';
     state.currentProductId = p.id;
+    updateAffiliateBioLink(p.id, p.link || '');
     $('pub-title').value = `${p.name} · Story + Reel`;
     $('pub-campaign').value = `prod-${p.id}`.slice(0, 40);
     $('pub-headline').value = p.name.slice(0, 60);
