@@ -20,6 +20,7 @@ function render(item){
   section.dataset.focused=String(item.id===requested);
   section.append(element('h3',item.title),element('p',labels[item.kind]+' · '+item.detail));
   if(item.created_at>0)section.append(element('small','Proposta de '+clock.format(item.created_at)));
+  if(item.executive_rationale)section.append(element('p','Parecer do CEO: '+item.executive_rationale));
   const p=item.payload;
   const lines=[p.productId,p.product?.name,p.product?.description,p.link||p.sourceLink||p.product?.link,
     p.imageUrl||p.product?.image,...(p.imageUrls||[]),p.caption,p.comment,p.reply].filter(Boolean);

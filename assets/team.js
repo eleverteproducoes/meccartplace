@@ -84,7 +84,7 @@
   const roleTools = {
     researcher: { task: 'request_photos', btn: 'Pedir fotos ao Caio', links: [['Abrir Catálogo', '/admin/editor#catalogo']] },
     producthunter: { task: 'research_gallery', btn: 'Pesquisar fotos adicionais', extra: {task:'download_missing_photos',btn:'Baixar fotos principais pendentes'}, links: [['Importar por link', '/admin/recomendacoes#importar-link']] },
-    ceo: {task:'review_council',btn:'Analisar decisões do Conselho',links:[]},
+    ceo: {task:'review_council',btn:'Deliberar e revisar decisões',links:[['Cadeira no Conselho','/admin/sala#presidencia'],['Caderno de Experimentos','/admin/marketing#experimentos']]},
     priceintel: { task: 'audit_all_links', btn: 'Auditar todos os links', links: [['Monitor de Ofertas', '/admin/ofertas']] },
     siteeditor: { task: 'convene_council', btn: 'Convocar Conselho agora', links: [['Editor do Site', '/admin/editor#conteudo']] },
     copywriter: { task: 'distribute_latest', btn: 'Preparar oferta conferida', extra: { task: 'reply_comments', btn: 'Preparar respostas do Instagram' }, links: [['Rascunhos de marketing', '/admin/marketing#oferta-instagram'], ['Comentários do Instagram', '/admin/conexoes#instagram']] },
@@ -441,8 +441,8 @@
       box.append(el('p', 'hint', 'Nenhuma proposta de produto ou imagem em votação no momento.'));
       return;
     }
-    const propLabels = { voting: 'Em votação', approved: 'Aprovada pelo Conselho', awaiting_review: 'Aguardando responsável', reviewed: 'Liberada pela administração', applied: 'Aplicada', rejected: 'Recusada', unchanged: 'Imagem já em uso' };
-    const propStatus = { voting: 'warning', approved: 'ok', applied: 'ok', rejected: 'error' };
+    const propLabels = { voting: 'Em votação', executive_review:'Aguardando CEO', vetoed:'Vetada pelo CEO', approved: 'Aprovada pelo Conselho', awaiting_review: 'Aguardando responsável', reviewed: 'Liberada pela administração', applied: 'Aplicada', rejected: 'Recusada', unchanged: 'Imagem já em uso' };
+    const propStatus = { voting: 'warning', executive_review:'warning', vetoed:'error', approved: 'ok', applied: 'ok', rejected: 'error' };
     for (const prop of proposals) {
       const item = el('article', 'feed-item');
       item.style.setProperty('--agent-color', '#14b8a6');
@@ -487,10 +487,15 @@
           body.append(el('p','feed-detail',(memory.status==='new_product'?'':before)+after),el('p','hint',messages[memory.status]||'Resultado registrado.'));
         }
       }
+      if(prop.executive_outcome){
+        const labels={support:'CEO apoiou',veto:'CEO vetou',council_rejected:'Sem quórum'};
+        body.append(el('strong','',labels[prop.executive_outcome]),el('p','feed-detail',prop.executive_rationale),
+          el('p','feed-detail','Lição registrada: '+prop.executive_lesson));
+      }
       if (prop.ceo_summary) {
         body.append(el('strong','',prop.ceo_verdict==='attention'?'Parecer do CEO · Atenção':'Parecer do CEO · Alinhado'));
         body.append(el('p','feed-detail',prop.ceo_summary),el('p','feed-detail',prop.ceo_recommendation));
-      } else if (['applied','rejected','unchanged'].includes(prop.status)||(prop.kind==='council_decision'&&prop.status==='approved')) {
+      } else if (['applied','rejected','vetoed','unchanged'].includes(prop.status)||(prop.kind==='council_decision'&&prop.status==='approved')) {
         body.append(el('p','hint','Aguardando parecer do CEO.'));
       }
       const votes = Object.entries(prop.votes || {});

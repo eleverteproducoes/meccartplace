@@ -60,7 +60,7 @@ import {cents,today} from './finance-model.js';
  if(c){for(const k of ['channel','medium','target'])inputs[k].disabled=true;$('marketing-fields').append(n('p','hint','Canal, tipo e destino ficam fixos para preservar a atribuição dos links. Crie outra campanha para alterá-los.'))}
  $('marketing-dialog').showModal();
  }
- $('marketing-form').onsubmit=async e=>{e.preventDefault();if(busy)return;const campaign={id:newCampaignId};for(const [k,v] of Object.entries(inputs))campaign[k]=v.value;if(await load({campaign,version:editing?.version||0}))$('marketing-dialog').close()};
+ $('marketing-form').onsubmit=async e=>{e.preventDefault();if(busy)return;const campaign={id:newCampaignId};for(const [k,v] of Object.entries(inputs))campaign[k]=v.value;if(await load({campaign,version:editing?.version||0})){$('marketing-dialog').close();document.dispatchEvent(new Event('marketing-saved'))}};
  $('marketing-cancel').onclick=()=>{if(!busy)$('marketing-dialog').close()};$('marketing-dialog').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  function clearOfferDraft(){
   offerDraft=null;

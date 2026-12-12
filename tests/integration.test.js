@@ -269,7 +269,14 @@ test('Helena audits each new revision without publishing another one',async t=>{
 
 test('photo council keeps all five votes and applies the approved revision once',async t=>{
  const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
- t.mock.method(globalThis,'fetch',async()=>Response.json({candidates:[{content:{parts:[{text:'{"approve":true,"reason":"validada"}'}]}}]}));
+ t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const body=JSON.parse(options.body);
+  const instruction=body.systemInstruction.parts[0].text;
+  const output=instruction.includes('três pareceres')?{advisers:{siteeditor:'Viável',copywriter:'Coerente',partnerhunter:'Aderente'}}:
+   instruction.includes('cadeira de CEO')?{verdict:'support',rationale:'Consenso com evidência.',lesson:'Conferir a foto no anúncio.'}:
+   {approve:true,reason:'Validada'};
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(output)}]}}]});
+ });
  try{
   await ensureTeam(d);
   await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json) VALUES(?,1,'siteeditor','update_image',?,?)")
@@ -277,6 +284,8 @@ test('photo council keeps all five votes and applies the approved revision once'
   await Promise.all([runAgentTask(env,'siteeditor','convene_council'),runAgentTask(env,'siteeditor','convene_council')]);
   const stored=(await teamStatus(d)).proposals[0];
   assert.equal(stored.status,'awaiting_review');
+  assert.equal(stored.executive_outcome,'support');
+  assert.equal(Object.keys(stored.executiveArguments.advisers).length,3);
   assert.equal((await readSite(d)).revision,0);
   assert.equal(await reviewAgentUpdate(env,stored.id,true),true);
   assert.equal(Object.values(stored.votes).filter(vote=>vote.approve).length,5);
@@ -293,6 +302,7 @@ test('council skips an unchanged image and keeps strategic decisions out of publ
   const insert=d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'siteeditor',?,? ,?,'approved')");
   await insert.bind('same-photo','update_image','Foto repetida',JSON.stringify({target:'banner',imageUrl:initialSite.fields.banner})).run();
   await insert.bind('strategy','council_decision','Plano de parcerias','{}').run();
+  await d.prepare("INSERT INTO ai_executive_decisions VALUES('same-photo','support','Foto confirmada','Rever depois','{}',1)").run();
   await runAgentTask(env,'siteeditor','convene_council');
   assert.equal((await readSite(d)).revision,0);
   assert.equal(await reviewAgentUpdate(env,'strategy',true),false);
@@ -328,6 +338,7 @@ test('gallery uses the same linked listing and preserves the primary photo',asyn
   const photo='/media/'+mediaId+'.webp';
   await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'producthunter','add_gallery_images',?,?,'approved')")
    .bind('gallery-fixture','Foto adicional',JSON.stringify({productId:product.id,sourceLink:product.link,imageUrls:[photo,photo]})).run();
+  await d.prepare("INSERT INTO ai_executive_decisions VALUES('gallery-fixture','support','Foto confirmada','Rever depois','{}',1)").run();
   await runAgentTask(env,'siteeditor','convene_council');
   assert.equal(await reviewAgentUpdate(env,'gallery-fixture',true),true);
   const saved=(await readSite(d)).products.find(p=>p.id===product.id);
@@ -736,4 +747,98 @@ test('campaign agent chooses higher interest only among recently verified offers
   assert.equal((await teamStatus(d)).proposals[0].status,'awaiting_review');
   assert.equal((await campaignOffer(d,site,Date.now())).product.id,'lattafa-yara');
  }finally{d.close()}
+});
+
+test('CEO veto blocks publication, and executive support cannot replace photo unanimity',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ let verdict='veto',oneDissent=false,priorDecisions=[];
+ t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const body=JSON.parse(options.body);
+  const instruction=body.systemInstruction.parts[0].text;
+  let response;
+  if(instruction.includes('três pareceres'))response={advisers:{siteeditor:'Vitrine',copywriter:'Marketing',partnerhunter:'Parcerias'}};
+  else if(instruction.includes('cadeira de CEO')){
+   const input=JSON.parse(body.contents[0].parts[0].text);
+   assert.equal(Object.keys(input.arguments.votes).length,5);
+   assert.equal(Object.keys(input.arguments.advisers).length,3);
+   priorDecisions=input.memory.decisions;
+   response={verdict,rationale:'Risco de curadoria observado.',lesson:'Verificar o anúncio e medir após aprovação.'};
+  }else response={approve:!(oneDissent&&instruction.includes('Pesquisadora')),reason:'Parecer conferido'};
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(response)}]}}]});
+ });
+ try{
+  await ensureTeam(d);
+  const insert=d.prepare(`INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status)
+   VALUES(?,1,'siteeditor','update_image',?,? ,?)`);
+  const payload=JSON.stringify({target:'banner',imageUrl:initialSite.fields.featuredImage});
+  await insert.bind('veto-case','Foto em análise',payload,'awaiting_review').run();
+  await assert.rejects(()=>reviewAgentUpdate(env,'veto-case',true),/decisão favorável do CEO/);
+  await runAgentTask(env,'siteeditor','convene_council');
+  assert.equal((await teamStatus(d)).proposals.find(p=>p.id==='veto-case').status,'vetoed');
+  assert.equal(await reviewAgentUpdate(env,'veto-case',true),false);
+  verdict='support';oneDissent=true;
+  await insert.bind('missing-unanimity','Foto com ressalva',payload,'voting').run();
+  await runAgentTask(env,'siteeditor','convene_council');
+  const next=(await teamStatus(d)).proposals.find(p=>p.id==='missing-unanimity');
+  assert.equal(next.status,'rejected');
+  assert.equal(next.executive_outcome,'council_rejected');
+  assert.ok(priorDecisions.some(p=>p.outcome==='veto'&&p.lesson));
+  assert.equal((await readSite(d)).revision,0);
+ }finally{d.close();}
+});
+
+test('strategic Council records eight perspectives and a separate CEO veto',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ const {runCouncilRoom}=await import('../lib/ai-team.js');
+ const roles=['researcher','producthunter','priceintel','siteeditor','copywriter','publisher','analyst','partnerhunter'];
+ let complete=false;
+ const mock=t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const body=JSON.parse(options.body);
+  const ceo=body.systemInstruction.parts[0].text.includes('cadeira de CEO');
+  if(ceo)assert.equal(Object.keys(JSON.parse(body.contents[0].parts[0].text).arguments.votes).length,8);
+  const output=ceo?{verdict:'veto',rationale:'Faltam dados de conversão.',lesson:'Testar uma campanha antes de expandir.'}:
+   {title:'Testar uma campanha',summary:'Medir comissões conciliadas.',debate:roles.slice(0,complete?8:7).map(agentId=>({agentId,approve:true,reason:'Argumento de '+agentId}))};
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(output)}]}}]});
+ });
+ try{
+  await assert.rejects(()=>runCouncilRoom(env,'Vamos testar?'),/Faltou um argumento/);
+  assert.equal(mock.mock.callCount(),1);
+  complete=true;
+  const result=await runCouncilRoom(env,'Vamos testar?');
+  assert.equal(result.outcome,'veto');
+  assert.equal(result.approvals,8);
+  const team=await teamStatus(d);
+  assert.ok(team.messages.some(message=>message.from_agent==='ceo'));
+  assert.equal(team.proposals[0].status,'vetoed');
+  assert.equal((await readSite(d)).revision,0);
+ }finally{d.close();}
+});
+
+test('experiment scopes clicks and reconciled amounts to its dates and cannot activate a campaign',async()=>{
+ const d=db();
+ const {experiments,saveExperiment,experimentEvidence}=await import('../lib/experiments.js');
+ const {reconcileCommission}=await import('../lib/finance.js');
+ const id=crypto.randomUUID(),commission=crypto.randomUUID(),campaign='c-'+'a'.repeat(24);
+ const input={id,action:'create',campaign,name:'Piloto de produto',hypothesis:'Medir interesse e conciliar comissões.',starts:'2026-12-01',ends:'2026-12-07'};
+ try{
+  await ensureMarketing(d);
+  const row={id:campaign,name:'Piloto',channel:'instagram',medium:'social',status:'planned',date:'2026-12-01',caption:'',target:'lattafa-asad'};
+  assert.equal(await saveCampaign(d,row,0),true);
+  assert.equal(await saveExperiment(d,input),true);
+  assert.equal(await saveExperiment(d,{...input,id:crypto.randomUUID()}),false);
+  for(const [day,event,count] of [['2026-12-01','view',21],['2026-12-07','lattafa-asad',8],['2026-12-07','lattafa-yara',17],['2026-12-08','lattafa-asad',30]]){
+   await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind(day,campaign,event,count).run();
+  }
+  await ensureFinance(d);
+  await createEntry(d,{kind:'commission',category:'Mercado Livre',description:'Relatório',amount:840,status:'approved',event_date:'2026-12-06'},commission);
+  assert.equal(await reconcileCommission(d,commission,1,'TESTE-01',campaign),true);
+  const close={action:'close',id,decision:'repeat',conclusion:'Repetir com outra oferta verificada.'};
+  assert.equal(await saveExperiment(d,close,Date.parse('2026-12-07')),false);
+  assert.equal(await saveExperiment(d,close,Date.parse('2026-12-08')),true);
+  assert.equal(await saveExperiment(d,close,Date.parse('2026-12-08')),false);
+  const [experiment]=await experiments(d);
+  assert.deepEqual([experiment.clicks,experiment.views,experiment.confirmed,experiment.decision],[8,21,840,'repeat']);
+  assert.equal((await experimentEvidence(d))[0].confirmedCents,840);
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(campaign).first()).status,'planned');
+ }finally{d.close();}
 });

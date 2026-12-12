@@ -43,7 +43,7 @@ ${sectionLinks([['especialistas','Especialistas'],['team-proposals-panel','Propo
 </section>
 <section class="card panel" id="team-proposals-panel">
   <div class="panel-header">
-    <div><h2>Propostas e votos do Conselho</h2><p class="hint">Edições de fotos exigem unanimidade (5/5 votos) do Conselho; novos produtos exigem maioria (3 votos). A publicação depende da aprovação da administração.</p></div>
+    <div><h2>Propostas e votos do Conselho</h2><p class="hint">Edições de fotos exigem unanimidade (5/5 votos) do Conselho; novos produtos exigem maioria (3 votos). O CEO delibera depois dos votos e pareceres. A publicação depende da aprovação da administração.</p></div>
   </div>
   <div id="team-proposals" class="team-feed"></div>
 </section>

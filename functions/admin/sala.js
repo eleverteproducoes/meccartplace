@@ -19,8 +19,13 @@ export function onRequestGet() {
     <a href="/admin/equipe" class="btn btn-outline-secondary">Agentes de IA</a>
   </div>
 </header>
-${sectionLinks([['conversa','Conversa'],['decisoes','Decisões']])}
+${sectionLinks([['presidencia','Presidência'],['conversa','Conversa'],['decisoes','Decisões']])}
 <p id="chat-status" role="status"></p>
+<section id="presidencia" class="card panel">
+ <div class="panel-header"><div><h2>Cadeira do CEO</h2><p>O CEO ouve os oito especialistas, registra o motivo do apoio ou veto e consulta decisões e experimentos anteriores.</p></div>
+ <a class="btn btn-outline-secondary" href="/admin/equipe?agent=ceo#especialistas">Abrir agente CEO</a></div>
+ <p id="chat-executive" class="hint" role="status">Consultando decisões executivas…</p>
+</section>
 <div class="chatroom-layout">
   <aside class="card panel chatroom-side">
     <div class="panel-header"><div><h2>Pautas rápidas</h2><p class="hint">Inicie um debate instantâneo.</p></div></div>

@@ -1,7 +1,7 @@
 import { sidebar, sectionLinks } from '../../lib/admin-shell.js';
-export function onRequestGet(){return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script></head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
+export function onRequestGet(){return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script></head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
 <header class="page-header"><div><h1>Marketing</h1><p>Crie campanhas, divulgue seus links e acompanhe resultados.</p></div><button type="button" id="marketing-new" class="btn btn-primary" disabled>+ Nova campanha</button></header>
-${sectionLinks([['campanhas','Campanhas'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']])}
+${sectionLinks([['campanhas','Campanhas'],['experimentos','Experimentos'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']])}
 <div class="quick-actions"><select id="marketing-period" class="form-select" aria-label="Período"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select><button type="button" id="marketing-refresh" class="btn btn-outline-secondary">Atualizar</button><button type="button" id="marketing-export" class="btn btn-outline-secondary" disabled>Exportar relatório</button></div>
 <p id="marketing-message" role="status">Carregando…</p><div id="marketing-metrics" class="metrics"></div>
 <section id="campanhas" class="card panel"><h2>Campanhas</h2><p class="hint">Crie um link por canal. Apenas campanhas ativas registram métricas. Os links levam à vitrine, não substituem links de afiliados.</p><div class="catalog-tools"><input id="marketing-search" class="form-control" type="search" placeholder="Buscar campanha"><select id="marketing-filter" class="form-select" aria-label="Situação"><option value="all">Todas</option><option value="planned">Planejadas</option><option value="active">Ativas</option><option value="paused">Pausadas</option><option value="finished">Encerradas</option></select></div><div id="marketing-campaigns"></div></section>
@@ -31,6 +31,23 @@ ${sectionLinks([['campanhas','Campanhas'],['oferta-instagram','Oferta para Insta
   <p class="hint">Salve como planejada e ative a campanha antes de divulgar o link. No Story, adicione o link da campanha pelo adesivo de link.</p>
  </div>
 </section>
+<section id="experimentos" class="card panel">
+ <div class="panel-header"><div><h2>Caderno de Experimentos</h2><p>Registre a hipótese, acompanhe a campanha e decida o que repetir.</p></div><button id="experiment-new" type="button" class="btn btn-primary" disabled>Novo experimento</button></div>
+ <p id="experiment-status" class="hint" role="status">Consultando experimentos…</p>
+ <p class="hint">Cliques e visualizações usam datas UTC. Comissões conciliadas são agrupadas pela data de origem no relatório. Os valores podem mudar com a conciliação.</p>
+ <div id="experiment-list" class="marketing-grid"></div>
+</section>
+<dialog id="experiment-dialog" aria-labelledby="experiment-title">
+ <form id="experiment-form">
+  <h2 id="experiment-title"></h2>
+  <div id="experiment-fields" class="fields"></div>
+  <p id="experiment-error" role="alert"></p>
+  <div class="actions">
+   <button id="experiment-cancel" type="button" class="btn btn-outline-secondary">Cancelar</button>
+   <button id="experiment-save" type="submit" class="btn btn-primary">Registrar</button>
+  </div>
+ </form>
+</dialog>
 <div id="desempenho" class="marketing-grid"><section class="card panel"><h2>Desempenho por canal</h2><div id="marketing-channels"></div></section><section class="card panel"><h2>Produtos mais clicados nas campanhas</h2><div id="marketing-ranking"></div></section></div>
 <section id="calendario" class="card panel"><div class="panel-header"><h2>Calendário editorial</h2><input type="month" id="marketing-month" class="form-control" aria-label="Mês do calendário"></div><div id="marketing-calendar"></div><p class="hint">A data organiza o planejamento. Não publica nem ativa campanhas automaticamente.</p></section>
 <p class="hint">Métricas agregadas em dias UTC. Visualizações e cliques podem se repetir; não representam pessoas únicas, pedidos ou comissões. Sem cookies de atribuição: o parâmetro precisa estar presente na página.</p>
