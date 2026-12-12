@@ -570,7 +570,7 @@ test('Instagram inbox keeps tokens private and queues a reply to a verified comm
  const calls=[];
  t.mock.method(globalThis,'fetch',async(href,options)=>{
   const url=new URL(href);
-  calls.push([url.origin,url.pathname,options.method,options.headers.Authorization]);
+  calls.push([url.origin,url.pathname,options.method,url.searchParams.get('access_token')]);
   const data={
    '/v27.0/me/accounts':{data:[{name:'Page',access_token:'test-page-token',instagram_business_account:{id:'10',username:'store'}}]},
    '/v27.0/10/media':{data:[{id:'20',media_type:'IMAGE',caption:'Produto',permalink:'https://www.instagram.com/p/sample/'}],
@@ -598,5 +598,5 @@ test('Instagram inbox keeps tokens private and queues a reply to a verified comm
  assert.equal((await thread()).items[0].status,'reviewed');
  assert.ok(calls.every(([host,path,method,auth])=>
   host==='https://graph.facebook.com' && !method &&
-  auth===(path.endsWith('/me/accounts')?'Bearer test-user-token':'Bearer test-page-token')));
+  auth===(path.endsWith('/me/accounts')?'test-user-token':'test-page-token')));
 });
