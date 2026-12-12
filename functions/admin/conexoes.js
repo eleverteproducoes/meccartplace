@@ -1,4 +1,4 @@
-import { sidebar } from '../../lib/admin-shell.js';
+import { sidebar, sectionLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -12,17 +12,18 @@ export function onRequestGet() {
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/social-connections.js" defer></script>
 <script src="/assets/social-inbox.js" defer></script>
-</head><body>${sidebar('/admin/conexoes')}<main>
+</head><body>${sidebar('/admin/conexoes')}<main id="admin-content" tabindex="-1">
 <header class="page-header">
   <div><h1>Redes Sociais e Mídias</h1><p>Acompanhe publicações, organize comentários e prepare respostas para revisão.</p></div>
-  <a href="/admin/marketing" class="btn btn-outline-secondary">Ir para Marketing</a>
+  <a href="/admin/marketing#oferta-instagram" class="btn btn-outline-secondary">Preparar oferta no Marketing</a>
 </header>
-<section class="card panel social-inbox" aria-labelledby="ig-inbox-title">
+${sectionLinks([['instagram','Instagram'],['canais','Canais e conexões']])}
+<section id="instagram" class="card panel social-inbox" aria-labelledby="ig-inbox-title">
   <div class="panel-header">
     <h2 id="ig-inbox-title">Instagram</h2>
     <div class="actions">
       <button id="ig-refresh" type="button" class="btn btn-outline-secondary">Atualizar da Meta</button>
-      <a href="/admin/revisoes" class="btn btn-outline-secondary">Abrir fila de revisão</a>
+      <a href="/admin/revisoes#propostas" class="btn btn-outline-secondary">Abrir fila de revisão</a>
     </div>
   </div>
   <p id="ig-status" role="status">Consultando conexão…</p>
@@ -78,7 +79,7 @@ export function onRequestGet() {
     </form>
   </dialog>
 </section>
-<details class="card panel">
+<details id="canais" class="card panel">
 <summary>Configurar canais e conexões</summary>
 <section>
   <h2>Integração OAuth (Instagram / Meta)</h2>

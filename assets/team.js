@@ -80,14 +80,14 @@
     [10080, 'Uma vez por semana'],
   ];
 
-  const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Aguardando chave', error: 'Erro' };
+  const statusLabel = { ok: 'Concluído', warning: 'Atenção', blocked: 'Bloqueado', error: 'Erro' };
   const roleTools = {
     researcher: { task: 'request_photos', btn: 'Pedir fotos ao Caio', links: [['Abrir Catálogo', '/admin/editor#catalogo']] },
-    producthunter: { task: 'research_gallery', btn: 'Pesquisar fotos adicionais', extra: {task:'download_missing_photos',btn:'Baixar fotos principais pendentes'}, links: [['Importar 1 clique', '/admin/recomendacoes']] },
+    producthunter: { task: 'research_gallery', btn: 'Pesquisar fotos adicionais', extra: {task:'download_missing_photos',btn:'Baixar fotos principais pendentes'}, links: [['Importar por link', '/admin/recomendacoes#importar-link']] },
     ceo: {task:'review_council',btn:'Analisar decisões do Conselho',links:[]},
     priceintel: { task: 'audit_all_links', btn: 'Auditar todos os links', links: [['Monitor de Ofertas', '/admin/ofertas']] },
     siteeditor: { task: 'convene_council', btn: 'Convocar Conselho agora', links: [['Editor do Site', '/admin/editor#conteudo']] },
-    copywriter: { task: 'distribute_latest', btn: 'Preparar oferta conferida', extra: { task: 'reply_comments', btn: 'Preparar respostas do Instagram' }, links: [['Marketing', '/admin/marketing'], ['Redes e Mídias', '/admin/conexoes']] },
+    copywriter: { task: 'distribute_latest', btn: 'Preparar oferta conferida', extra: { task: 'reply_comments', btn: 'Preparar respostas do Instagram' }, links: [['Rascunhos de marketing', '/admin/marketing#oferta-instagram'], ['Comentários do Instagram', '/admin/conexoes#instagram']] },
     publisher: { task: 'optimize_seo', btn: 'Conferir SEO da revisão', links: [['SEO da Vitrine', '/admin/editor#seo']] },
     analyst: { task: 'supervise_team', btn: 'Supervisionar prazos (SLA)', extra: { task: 'daily_digest', btn: 'Gerar resumo diário' }, links: [['Financeiro', '/admin/financeiro'], ['Sala do Conselho', '/admin/sala']] },
     partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },
@@ -206,26 +206,9 @@
     return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
   }
 
-  function agentMetrics(agent, logs) {
-    const mine = (logs || []).filter((l) => l.agent_id === agent.id);
-    const okCount = mine.filter((l) => l.status === 'ok').length;
-    const rate = mine.length ? Math.round((okCount / mine.length) * 100) : 100;
-    const timed = mine.filter((l) => Number(l.duration_ms) > 0);
-    const avgMs = timed.length ? timed.reduce((sum, l) => sum + Number(l.duration_ms), 0) / timed.length : 0;
-    const now = Date.now();
-    const minimum={researcher:360,analyst:1440,partnerhunter:10080}[agent.id]||1;
-    const limitMs = Math.max(minimum, Number(agent.interval_minutes || 60)) * 60000 * 1.5;
-    let sla = 'Em dia';
-    if (!agent.enabled) sla = 'Pausado';
-    else if (agent.status === 'error' || agent.status === 'blocked') sla = 'Alerta';
-    else if (agent.trigger==='event') sla='Por evento';
-    else if (!agent.last_run || now - agent.last_run > limitMs) sla = 'Atrasado';
-    return { mine, rate, avgMs, sla };
-  }
-
-  function buildResponseChart(agent, logs, compact = false) {
-    const mine = (logs || []).filter((l) => l.agent_id === agent.id).slice(0, 8).reverse();
-    const box = el('div', compact ? 'perf-chart compact' : 'perf-chart');
+  function buildResponseChart(agent, logs) {
+    const mine = (logs || []).filter(log => log.agent_id === agent.id && Number(log.duration_ms) > 0).slice(0, 8).reverse();
+    const box = el('div', 'perf-chart');
     const head = el('div', 'perf-chart-head');
     head.append(el('span', '', 'Tempo de resposta (ms)'), el('strong', '', mine.length ? `${mine.length} exec.` : 'Sem dados'));
     box.append(head);
@@ -246,13 +229,13 @@
       txt.textContent = 'Aguardando medições';
       svg.append(txt);
     } else {
-      const values = mine.map((l) => Math.max(50, Number(l.duration_ms) || 120));
-      const maxVal = Math.max(...values, 500);
+      const values = mine.map((l) => Number(l.duration_ms));
+      const maxVal = Math.max(...values);
       const barW = 20;
       const gap = (240 - values.length * barW) / (values.length + 1);
       values.forEach((v, idx) => {
         const log = mine[idx];
-        const h = Math.max(6, Math.round((v / maxVal) * 48));
+        const h = Math.max(1, Math.round((v / maxVal) * 48));
         const x = gap + idx * (barW + gap);
         const y = 56 - h;
         const rect = document.createElementNS(ns, 'rect');
@@ -304,7 +287,10 @@
     closeBtn.type = 'button';
     closeBtn.onclick = () => {
       selectedAgent = null;
-      render(data);
+      renderCards(data);
+      renderInspector(data);
+      document.querySelector('#team-cards [data-agent="' + agent.id + '"]')?.focus();
+      if (!document.activeElement?.matches('#team-cards button')) $('team-search').focus();
     };
     actions.append(runBtn, closeBtn);
     head.append(profile, actions);
@@ -357,7 +343,7 @@
 
     const chartsCol = el('div', '');
     chartsCol.style.cssText = 'display:grid;gap:14px';
-    chartsCol.append(pie, buildResponseChart(agent, data.logs, false));
+    chartsCol.append(pie, buildResponseChart(agent, data.logs));
     grid.append(chartsCol, logsBox);
     box.append(head, roleBar, grid);
   }
@@ -441,7 +427,7 @@
     if (!box) return;
     box.replaceChildren();
     if (!messages.length) {
-      box.append(el('p', 'hint', 'Nenhuma conversa registrada entre os agentes ainda. Clique em "Executar time agora" para iniciar o diálogo.'));
+      box.append(el('p', 'hint', 'Nenhuma conversa registrada entre os agentes ainda. As novas mensagens aparecem após as execuções.'));
       return;
     }
     for (const msg of messages) {
@@ -507,44 +493,27 @@
     }
   }
 
-  function render(data) {
-    latestData = data;
-    const pill = $('team-provider-pill');
-    const statusText = $('team-provider-status');
-    if (data.configured) {
-      pill.dataset.state = 'ok';
-      statusText.textContent = 'Gemini conectado · modo automático';
-    } else {
-      pill.dataset.state = 'error';
-      statusText.textContent = 'Chave GEMINI_API_KEY pendente';
-    }
-    const enabledCount = data.agents.filter((a) => a.enabled).length;
-    $('team-active-count').textContent = `${enabledCount}/${data.agents.length} ativas`;
-
+  function renderCards(data) {
+    const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+    const term = normalize($('team-search').value.trim());
+    const filter = $('team-state').value;
+    const needsAttention = agent => agent.enabled && ['blocked', 'error', 'warning'].includes(agent.status);
+    const agents = data.agents.filter(agent => {
+      const name = personas[agent.id]?.nick || '';
+      return normalize(name+' '+agent.name+' '+agent.role).includes(term) &&
+        (filter === 'all' || (filter === 'enabled' && agent.enabled) ||
+          (filter === 'paused' && !agent.enabled) || (filter === 'attention' && needsAttention(agent)));
+    });
+    $('team-result-count').textContent = `${agents.length} de ${data.agents.length} agentes`;
     const cards = $('team-cards');
     cards.replaceChildren();
-    for (const agent of data.agents) {
+    if (!agents.length) cards.append(el('p', 'hint', 'Nenhum agente corresponde aos filtros.'));
+    for (const agent of agents) {
       const p = personas[agent.id] || personas.researcher;
       const isSelected = selectedAgent === agent.id;
       const isWorking = busy && (workingId === 'all' || workingId === agent.id);
-      const card = el('section', 'agent-card' + (isSelected ? ' is-selected' : '') + (isWorking ? ' is-working' : ''));
+      const card = el('article', 'agent-card' + (isSelected ? ' is-selected' : '') + (isWorking ? ' is-working' : ''));
       card.style.setProperty('--agent-color', p.color);
-      card.tabIndex = 0;
-      card.setAttribute('role', 'button');
-      card.setAttribute('aria-pressed', String(isSelected));
-      card.onclick = (e) => {
-        if (e.target.closest('button, select')) return;
-        selectedAgent = agent.id;
-        render(data);
-        $('agent-inspector').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      };
-      card.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          selectedAgent = agent.id;
-          render(data);
-        }
-      };
 
       const head = el('div', 'agent-head');
       const titleBox = el('div', 'agent-title');
@@ -552,7 +521,11 @@
       h2.append(el('span', 'agent-persona', `· ${agent.name}`));
       titleBox.append(h2, el('span', 'agent-role', agent.role));
       const badge = el('span', agent.enabled ? 'agent-badge active' : 'agent-badge', agent.enabled ? (agent.trigger==='event'?'Por evento':'Agendado') : 'Pausado');
-      head.append(avatarNode('agent-avatar', agent.id), titleBox, badge);
+      const state = el('span', 'feed-status', isWorking ? 'Em execução' : statusLabel[agent.status] || 'Sem execução registrada');
+      state.dataset.status = isWorking ? 'running' : agent.status;
+      const indicators = el('div', 'agent-indicators');
+      indicators.append(badge, state);
+      head.append(avatarNode('agent-avatar', agent.id), titleBox, indicators);
 
       const desc = el('p', 'agent-desc', agent.description);
       const last = el('div', 'agent-last');
@@ -560,6 +533,7 @@
 
       const controls = el('div', 'agent-actions');
       const select = el('select', 'form-select');
+      select.disabled = busy;
       select.setAttribute('aria-label', `Frequência de ${p.nick}`);
       const minimum={researcher:360,analyst:1440,partnerhunter:10080}[agent.id]||1;
       for (const [val, label] of intervals.filter(([value])=>value>=minimum)) {
@@ -583,17 +557,40 @@
 
       if(agent.trigger!=='event')controls.append(select);
       controls.append(toggleBtn, runBtn);
-      const m = agentMetrics(agent, data.logs);
-      const kpis = el('div', 'agent-kpis');
-      const k1 = el('div', 'agent-kpi'); k1.append(el('small', '', 'Desempenho'), el('strong', '', `${m.rate}% OK`));
-      const k2 = el('div', 'agent-kpi'); k2.append(el('small', '', 'Resp. média'), el('strong', '', fmtMs(m.avgMs)));
-      const k3 = el('div', 'agent-kpi'); k3.append(el('small', '', 'Prazo (SLA)'), el('strong', '', m.sla));
-      kpis.append(k1, k2, k3);
-      const respChart = buildResponseChart(agent, data.logs, true);
-      card.append(head, desc, kpis, respChart, last, controls);
+      const details = el('button', 'btn btn-outline-secondary', isSelected ? 'Detalhes abertos' : 'Abrir detalhes');
+      details.type = 'button';
+      details.dataset.agent = agent.id;
+      details.setAttribute('aria-expanded', String(isSelected));
+      details.setAttribute('aria-controls', 'agent-inspector');
+      details.onclick = () => {
+        selectedAgent = agent.id;
+        renderCards(data);
+        renderInspector(data);
+        $('agent-inspector').focus({ preventScroll: true });
+        $('agent-inspector').scrollIntoView({ block: 'start' });
+      };
+      controls.prepend(details);
+      card.append(head, desc, last, controls);
       cards.append(card);
     }
+  }
 
+  function render(data) {
+    latestData = data;
+    const pill = $('team-provider-pill');
+    const statusText = $('team-provider-status');
+    if (data.configured) {
+      pill.dataset.state = 'ok';
+      statusText.textContent = 'Gemini configurado';
+    } else {
+      pill.dataset.state = 'error';
+      statusText.textContent = 'Chave GEMINI_API_KEY pendente';
+    }
+    const enabledCount = data.agents.filter((a) => a.enabled).length;
+    $('team-active-count').textContent = `${enabledCount}/${data.agents.length} ativas`;
+
+    renderCards(data);
+    $('team-run-all').disabled = busy || !enabledCount;
     renderInspector(data);
     renderProposals(data.proposals || []);
     renderConversations(data.messages || []);
@@ -602,19 +599,26 @@
   }
 
   async function load() {
+    if (busy) return;
+    $('team-refresh').disabled = true;
     $('team-message').textContent = 'Atualizando ecossistema…';
     try {
       const data = await api();
-      render(data);
-      $('team-message').textContent = '';
+      if (!busy) {
+        render(data);
+        $('team-message').textContent = '';
+      }
     } catch (e) {
-      $('team-message').textContent = e.message;
+      if (!busy) $('team-message').textContent = e.message;
+    } finally {
+      $('team-refresh').disabled = busy;
     }
   }
 
   async function send(payload, okMsg) {
     if (busy) return;
     busy = true;
+    $('team-refresh').disabled = true;
     workingId = payload.action === 'run' ? payload.id : null;
     $('team-run-all').disabled = true;
     if (latestData) render(latestData);
@@ -643,15 +647,20 @@
       $('team-run-all').disabled = false;
       if (latestData) render(latestData);
       $('team-message').textContent = e.message;
+    } finally {
+      $('team-refresh').disabled = false;
     }
   }
 
   $('team-refresh').onclick = load;
+  for (const [id,event] of [['team-search','input'],['team-state','change']]) {
+    $(id).addEventListener(event, () => { if (latestData) renderCards(latestData); });
+  }
   $('team-run-all').onclick = () => send({ action: 'run', id: 'all' }, 'Todos os especialistas finalizaram a rodada.');
   setInterval(() => {
-    if (busy || document.hidden || !latestData) return;
+    if (busy || document.hidden || !latestData || document.activeElement?.closest('#especialistas')) return;
     const hasLive = (latestData.agents || []).some((a) => a.enabled && Number(a.interval_minutes) === 1);
-    if (hasLive) api().then((d) => render(d)).catch(() => {});
+    if (hasLive) api().then(d => { if (!busy && !document.activeElement?.closest('#especialistas')) render(d); }).catch(() => {});
   }, 15000);
   load();
 })();

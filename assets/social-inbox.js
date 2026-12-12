@@ -93,7 +93,7 @@
         }));
       } else {
         const link = node('a', 'Ver na fila de revisão', 'btn btn-sm btn-outline-secondary');
-        link.href = '/admin/revisoes';
+        link.href = '/admin/revisoes#propostas';
         actions.append(link);
       }
       row.append(actions);

@@ -26,6 +26,8 @@
       function setExpanded(expanded){
         toggle.setAttribute('aria-expanded',String(expanded));
         navigation.hidden=!expanded;
+        const settings=document.querySelector('.sidebar-bottom');
+        if(settings)settings.hidden=!expanded;
       }
       function adapt(){
         toggle.hidden=!mobile.matches;
@@ -41,6 +43,57 @@
       mobile.addEventListener('change',adapt);
       adapt();
     }
+    function markSection() {
+      for (const link of document.querySelectorAll('.section-links a')) {
+        if (link.hash === location.hash) link.setAttribute('aria-current','location');
+        else link.removeAttribute('aria-current');
+      }
+      const target = document.getElementById(location.hash.slice(1));
+      if (target?.matches('details')) target.open = true;
+    }
+    markSection();
+    window.addEventListener('hashchange',markSection);
+
+    const finder = document.getElementById('module-search');
+    const openFinder = document.getElementById('module-search-open');
+    const query = document.getElementById('module-query');
+    if (finder && openFinder && query) {
+      const entries = [...finder.querySelectorAll('[data-module]')];
+      const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+      function filterModules() {
+        const words = normalize(query.value.trim()).split(/\s+/);
+        for (const item of entries) item.hidden = !words.every(word => normalize(item.textContent).includes(word));
+        document.getElementById('module-empty').hidden = entries.some(item => !item.hidden);
+      }
+      openFinder.hidden = false;
+      openFinder.addEventListener('click', () => {
+        query.value = '';
+        filterModules();
+        finder.showModal();
+        query.focus();
+      });
+      query.addEventListener('input', filterModules);
+      query.addEventListener('keydown', event => {
+        const first = entries.find(item => !item.hidden)?.querySelector('a');
+        if (!first) return;
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          first.focus();
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          first.click();
+        }
+      });
+      document.addEventListener('keydown', event => {
+        if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey ||
+            event.target.closest?.('input,textarea,select,[contenteditable]') ||
+            document.querySelector('dialog[open]')) return;
+        event.preventDefault();
+        openFinder.click();
+      });
+    }
+
     const urgent=document.getElementById('agent-urgent');
     if(urgent){
       const alertKey='meccartplace:agent-alerts';

@@ -10,7 +10,7 @@ for(const p of ['/','/privacidade','/termos']){
 for(const p of ['/lib/defaults.js','/wrangler.toml','/infra/001-foundation.sql','/automation-worker/wrangler.toml','/index-backup.html','/tests/integration.test.js','/.github/workflows/validate.yml']){
  const r=await get(p);assert.equal(r.status,404,'Repository path must not be public: '+p);
 }
-for(const p of ['/admin','/admin/site','/admin/jobs','/admin/finance-data','/admin/intelligence-data','/admin/marketing-data','/admin/backup']){
+for(const p of ['/admin','/admin/inteligencia','/admin/editor','/admin/ofertas','/admin/equipe','/admin/revisoes','/admin/recomendacoes','/admin/sala','/admin/marketing','/admin/conexoes','/admin/financeiro','/admin/automacoes','/admin/seguranca','/admin/infraestrutura','/admin/site','/admin/jobs','/admin/finance-data','/admin/intelligence-data','/admin/marketing-data','/admin/backup']){
  const r=await get(p);assert.equal(r.status,401,'Admin must challenge unauthenticated visitors: '+p);assert.match(r.headers.get('cache-control')||'',/no-store/);
 }
 const old=await get('/privacidade.html');assert.ok([301,302,307,308].includes(old.status));assert.equal(new URL(old.headers.get('location'),origin).pathname,'/privacidade');

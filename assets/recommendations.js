@@ -127,7 +127,7 @@
     if (!url) return;
     const btn = $('quick-import-btn');
     btn.disabled = true;
-    $('rec-status').textContent = 'Buscando produto, baixando foto WebP e consultando o Conselho…';
+    $('rec-status').textContent = 'Preparando a proposta e consultando o Conselho…';
     try {
       const res = await fetch('/admin/team-data', {
         method: 'POST',
@@ -140,7 +140,7 @@
       $('quick-import-cat').value = '';
       render(data);
       $('rec-status').textContent = data.importResult?.applied
-        ? 'Produto importado, aprovado pelo Conselho e publicado na vitrine!'
+        ? 'Produto publicado.'
         : `Importação registrada: ${data.importResult?.detail || 'aguardando consenso.'}`;
     } catch (err) {
       $('rec-status').textContent = err.message;

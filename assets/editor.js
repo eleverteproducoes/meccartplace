@@ -17,8 +17,8 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  function ask(title,text,fn,label='Confirmar'){$('dialog-confirm').textContent=label;decision=fn;$('dialog-title').textContent=title;$('dialog-text').textContent=text;$('studio-dialog').showModal()}
  $('dialog-cancel').onclick=()=>$('studio-dialog').close();
  $('dialog-confirm').onclick=()=>{const fn=decision;$('studio-dialog').close();decision=null;fn?.()};
- const statusMessage=(text,state='idle')=>{for(const id of ['message','brand-publish-status','panel-publish-status']){const n=$(id);if(!n)continue;n.textContent=text;n.dataset.state=state}};
- function updatePublishControls(){for(const id of ['publish','brand-publish','panel-publish','discard']){const n=$(id);if(n)n.disabled=busy||!dirty}}
+ const statusMessage=(text,state='idle')=>{const message=$('message');message.textContent=text;message.dataset.state=state};
+ function updatePublishControls(){for(const id of ['publish','discard'])$(id).disabled=busy||!dirty}
  function mark(justPublished=false){dirty=JSON.stringify(site)!==JSON.stringify(published);let saved=true;try{if(dirty)localStorage.setItem(key,JSON.stringify(site));else localStorage.removeItem(key)}catch{saved=false}
  const current='Versão '+published.revision+' no ar '+venue+'.';
  if(justPublished){statusMessage('Publicado! '+current,'published')}
@@ -268,7 +268,7 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
   const seo=$('seo-fields');seo.replaceChildren();field(seo,site.fields,'seoTitle','Título para buscadores','text',100);field(seo,site.fields,'seoDescription','Descrição para buscadores','textarea',320);field(seo,site.fields,'email','E-mail de contato','email',1000);
   editing=null;$('product-detail').hidden=true;selected.clear();list();preview();mark();
  }
- function tab(){const ids=['catalogo','importar','conteudo','aparencia','marca','painel','seo','midias','versoes'];const id=ids.includes(location.hash.slice(1))?location.hash.slice(1):'catalogo';for(const k of ids)$(k).hidden=k!==id;for(const a of document.querySelectorAll('.studio-tabs a'))a.toggleAttribute('aria-current',a.hash==='#'+id);if(id==='versoes'&&site)versions();if(id==='midias')window.StudioMedia.refresh();if(id==='importar'&&site)importer.refresh()}
+ function tab(){const ids=['catalogo','importar','conteudo','aparencia','marca','painel','seo','midias','versoes'];const id=ids.includes(location.hash.slice(1))?location.hash.slice(1):'catalogo';for(const k of ids)$(k).hidden=k!==id;for(const a of document.querySelectorAll('.studio-tabs a')){if(a.hash==='#'+id)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')}if(id==='versoes'&&site)versions();if(id==='midias')window.StudioMedia.refresh();if(id==='importar'&&site)importer.refresh()}
  async function versions(){try{const data=await api('/admin/site?revision=list');const s=$('versions');s.replaceChildren();for(const n of data.revisions){const o=el('option','',n===0?'Versão inicial':'Versão '+n+(n===data.current?' · publicada':''));o.value=n;s.append(o)}$('version-status').textContent=''}catch(e){$('version-status').textContent=e.message}}
  function validate(){const f=site.fields;if(!validBrand(f))return {tab:'marca',message:contrastMessage(f)};for(const [k,v] of Object.entries(f)){if(k!=='sections'&&!String(v).trim())return {tab:['seoTitle','seoDescription','email'].includes(k)?'seo':k.startsWith('adminLogin')?'painel':'conteudo',message:'Preencha todos os textos obrigatórios da vitrine.'}}
  if(!validImage(f.banner)||!validImage(f.featuredImage))return {tab:'conteudo',message:'Confira as imagens da página inicial.'};

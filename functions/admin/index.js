@@ -1,4 +1,4 @@
-import { sidebar } from '../../lib/admin-shell.js';
+import { sidebar, sectionLinks } from '../../lib/admin-shell.js';
 export function onRequestGet() {
   return new Response(`<!doctype html>
 <html lang="pt-BR" data-bs-theme="light">
@@ -13,7 +13,7 @@ export function onRequestGet() {
 <script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
 ${sidebar('/admin')}
-<main id="visao-geral">
+<main id="visao-geral" tabindex="-1">
   <header class="page-header">
     <div>
       <h1>Visão geral</h1>
@@ -26,7 +26,18 @@ ${sidebar('/admin')}
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
-  <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Gerenciar catálogo</a><a class="btn btn-outline-secondary" href="/admin/ofertas">Ver ofertas verificadas</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div><div class="metrics">
+${sectionLinks([['resumo-trafego','Indicadores'],['trafego','Evolução'],['produtos','Produtos']])}
+  <nav class="workspace-shortcuts" aria-label="Atalhos operacionais">
+    <a href="/admin/revisoes#propostas">Revisar propostas <span aria-hidden="true">→</span></a>
+    <a href="/admin/inteligencia#prioridades">Ver prioridades <span aria-hidden="true">→</span></a>
+    <a href="/admin/editor#catalogo">Gerenciar catálogo <span aria-hidden="true">→</span></a>
+    <a href="/admin/ofertas">Verificar situação das ofertas <span aria-hidden="true">→</span></a>
+  </nav>
+  <div class="quick-actions">
+    <button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button>
+    <button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button>
+  </div>
+  <div id="resumo-trafego" class="metrics">
     <section class="card"><h2>Visualizações</h2><strong id="views">—</strong><p id="view-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques em ofertas</h2><strong id="clicks">—</strong><p id="click-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques por 100 visualizações</h2><strong id="click-rate">—</strong><p>Pode incluir cliques repetidos</p></section>
@@ -48,10 +59,10 @@ ${sidebar('/admin')}
   </div>
   <section class="card panel products" id="produtos">
     <div class="panel-header"><div><h2>Desempenho por produto</h2><p>Produtos ordenados pelo número de cliques no período.</p></div></div>
-    <table class="table table-vcenter">
+    <div class="table-responsive admin-table"><table class="table table-vcenter">
       <thead><tr><th scope="col">Produto</th><th scope="col">Cliques</th><th scope="col">Participação</th></tr></thead>
       <tbody id="product-rows"></tbody>
-    </table>
+    </table></div>
   </section>
   <footer>O painel conta visualizações e cliques registrados pelo navegador. Atualização a cada 15 segundos.</footer>
 </main>

@@ -1,4 +1,4 @@
-import { sidebar } from '../../lib/admin-shell.js';
+import { sidebar, sectionLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -10,15 +10,16 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/chatroom.js" defer></script>
-</head><body>${sidebar('/admin/sala')}<main>
+</head><body>${sidebar('/admin/sala')}<main id="admin-content" tabindex="-1">
 <header class="page-header">
-  <div><h1>Sala Exclusiva do Conselho</h1><p>Chat exclusivo para o Conselho debater, analisar toda a operação e tomar decisões por votação.</p></div>
+  <div><h1>Sala do Conselho</h1><p>Abra uma pauta, acompanhe o debate e consulte os votos.</p></div>
   <div class="actions">
     <button id="chat-audit" type="button" class="btn btn-primary">Analisar toda a operação</button>
     <a href="/admin/recomendacoes" class="btn btn-outline-secondary">Recomendações</a>
-    <a href="/admin/equipe" class="btn btn-outline-secondary">Ecossistema de IA</a>
+    <a href="/admin/equipe" class="btn btn-outline-secondary">Agentes de IA</a>
   </div>
 </header>
+${sectionLinks([['conversa','Conversa'],['decisoes','Decisões']])}
 <p id="chat-status" role="status"></p>
 <div class="chatroom-layout">
   <aside class="card panel chatroom-side">
@@ -32,19 +33,19 @@ export function onRequestGet() {
     <div class="panel-header" style="margin-top:18px"><div><h2>Membros presentes</h2></div></div>
     <div id="chat-members" class="chat-members"></div>
   </aside>
-  <section class="card panel chatroom-main">
+  <section id="conversa" class="card panel chatroom-main">
     <div class="panel-header">
       <div><h2>Conversa em tempo real</h2><p class="hint">Atualiza automaticamente a cada 10 segundos.</p></div>
       <button id="chat-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button>
     </div>
     <div id="chat-feed" class="chat-feed"></div>
     <form id="chat-form" class="chat-composer">
-      <input id="chat-input" type="text" class="form-control" maxlength="240" placeholder="Envie uma pergunta, ideia ou recomendação para os agentes debaterem e votarem…">
+      <input id="chat-input" aria-label="Pauta para o Conselho" type="text" class="form-control" maxlength="240" placeholder="Envie uma pergunta, ideia ou recomendação para os agentes debaterem e votarem…">
       <button id="chat-send" type="submit" class="btn btn-primary">Debater e votar</button>
     </form>
   </section>
 </div>
-<section class="card panel" style="margin-top:18px">
+<section id="decisoes" class="card panel" style="margin-top:18px">
   <div class="panel-header"><div><h2>Decisões recentes do Conselho</h2><p class="hint">Votos registrados após cada debate na sala.</p></div></div>
   <div id="chat-decisions" class="team-feed"></div>
 </section>

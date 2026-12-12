@@ -158,9 +158,40 @@ test('job rules, backup and executive report integrate with D1 schema',async()=>
  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM intelligence_reports').first()).total,1);
  }finally{d.close()}
 });
-test('all administrative page renderers and referenced assets',async()=>{
- const pages=['index','editor','ofertas','automacoes','financeiro','marketing','seguranca','inteligencia','revisoes'];
- for(const name of pages){const {onRequestGet}=await import('../functions/admin/'+name+'.js');const html=await (await onRequestGet()).text();assert.ok(html.includes('class="sidebar navbar"'),name);assert.ok(html.includes('admin-theme.js'),name);for(const m of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g))assert.doesNotThrow(()=>readFileSync('.'+m[1]),name+': '+m[1]);}
+test('every administrative module renders one active route and valid navigation destinations',async()=>{
+ const pages=['index','inteligencia','editor','ofertas','equipe','revisoes','recomendacoes','sala',
+  'marketing','conexoes','financeiro','automacoes','seguranca','infraestrutura'];
+ const rendered=new Map();
+ for(const name of pages){
+  const {onRequestGet}=await import('../functions/admin/'+name+'.js');
+  const html=await (await onRequestGet({env:{}})).text();
+  const path=name==='index'?'/admin':'/admin/'+name;
+  assert.ok(html.includes('class="sidebar navbar"'),name);
+  assert.ok(html.includes('admin-theme.js'),name);
+  assert.equal([...html.matchAll(/aria-current="page"/g)].length,1,path);
+  assert.ok(html.includes('href="'+path+'" aria-current="page"'),path);
+  const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(match=>match[1]);
+  assert.equal(new Set(ids).size,ids.length,'Duplicate IDs in '+path);
+  rendered.set(path,{html,ids:new Set(ids)});
+  for(const m of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)){
+   assert.doesNotThrow(()=>readFileSync('.'+m[1]),name+': '+m[1]);
+  }
+ }
+ for(const [path,{html}] of rendered){
+  const sidebar=html.match(/<nav id="admin-navigation".*?<\/nav>/s)[0];
+  assert.equal([...sidebar.matchAll(/href=/g)].length,pages.length,path);
+  for(const m of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)){
+   const url=new URL(m[1],'https://preview.example.test'+path);
+   if(url.origin!=='https://preview.example.test'||url.pathname==='/')continue;
+   const target=rendered.get(url.pathname);
+   if(!target){
+    if(url.pathname==='/admin/logout')continue;
+    assert.ok(url.pathname.startsWith('/admin/'),url.pathname);
+    assert.doesNotThrow(()=>readFileSync('functions'+url.pathname+'.js'),path+' → '+m[1]);
+   }
+   if(url.hash)assert.ok(target?.ids.has(url.hash.slice(1)),path+' → '+m[1]);
+  }
+ }
 });
 
 test('team starts independent roles together and prevents duplicate execution',async t=>{
