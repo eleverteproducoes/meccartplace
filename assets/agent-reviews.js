@@ -1,90 +1,189 @@
 import { creativeReview } from './social-creative.js';
-const status=document.getElementById('review-status');
-const items=document.getElementById('review-items');
-const alerts=document.getElementById('review-alerts');
-const requested=new URLSearchParams(location.search).get('id');
-const clock=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'});
-let focusPending=Boolean(requested);
-const labels={update_image:'Foto principal',add_gallery_images:'Galeria',create_product:'Novo produto',
-  campaign_draft:'Rascunho de campanha',social_reply:'Resposta de Instagram',social_creative:'Story e Reel da Maya'};
+import { agentNames, impactNames, decisionNames, matchesDecision, catalogChangeKinds } from './decision-model.js';
 
-function element(tag,text){
-  const node=document.createElement(tag);
-  node.textContent=text;
+const $ = id => document.getElementById(id);
+const requested = new URLSearchParams(location.search).get('id');
+const clock = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
+const filters = ['review-agent', 'review-impact', 'review-state'];
+let focusPending = Boolean(requested);
+let queue = [];
+let reviewing = false;
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
   return node;
 }
 
-function render(item){
-  const section=document.createElement('section');
-  section.className='panel review-entry';
-  section.tabIndex=-1;
-  section.dataset.focused=String(item.id===requested);
-  section.append(element('h3',item.title),element('p',labels[item.kind]+' · '+item.detail));
-  if(item.created_at>0)section.append(element('small','Proposta de '+clock.format(item.created_at)));
-  if(item.executive_rationale)section.append(element('p','Parecer do CEO: '+item.executive_rationale));
-  const p=item.payload;
-  if(item.kind==='social_creative'){
-    section.append(creativeReview(item));
-    if(item.status==='reviewed')return section;
-  }
-  const lines=item.kind==='social_creative'?[]:[p.productId,p.product?.name,p.product?.description,p.link||p.sourceLink||p.product?.link,
-    p.imageUrl||p.product?.image,...(p.imageUrls||[]),p.caption,p.comment,p.reply].filter(Boolean);
-  for(const line of lines)section.append(element('p',line));
-  if(item.kind==='social_reply'){
-    try{
-      const url=new URL(p.url);
-      if(['https://www.instagram.com','https://instagram.com'].includes(url.origin)){
-        const link=element('a','Abrir publicação no Instagram');
-        link.href=url.origin+url.pathname;
-        link.target='_blank';
-        link.rel='noopener noreferrer';
-        section.append(link);
+function link(label, href) {
+  const node = element('a', label, 'btn btn-outline-secondary');
+  node.href = href;
+  return node;
+}
+
+function comparison(change, appliesToSite) {
+  const row = element('section', undefined, 'review-change');
+  row.append(element('h4', change.label));
+  const pair = element('div', undefined, 'review-pair');
+  for (const [key, label] of [['before',appliesToSite ? 'Atual no site' : 'Atual'], ['after','Proposta']]) {
+    const side = element('div', undefined, 'review-value review-' + key);
+    side.append(element('strong', label));
+    const value = change[key];
+    if (change.type === 'images' && value.length) {
+      const gallery = element('div', undefined, 'review-gallery');
+      for (const [index, src] of value.entries()) {
+        const img = element('img');
+        img.src = src;
+        img.alt = change.label + ' · ' + label + ' ' + (index + 1);
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        gallery.append(img);
       }
-    }catch{}
-    if(item.status==='reviewed')return section;
+      side.append(gallery);
+    } else {
+      side.append(element('p', change.type === 'images' ? 'Sem imagem disponível' : value ?? 'Sem valor disponível'));
+    }
+    pair.append(side);
   }
-  const actions=document.createElement('div');
-  actions.className='actions';
-  for(const approve of [true,false]){
-    const button=element('button',approve?'Aprovar':'Recusar');
-    button.type='button';
-    button.className=approve?'btn btn-primary':'btn btn-outline-secondary';
-    button.onclick=async()=>{
-      const buttons=actions.querySelectorAll('button');
-      buttons.forEach(el=>{el.disabled=true});
-      try{
-        const response=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({id:item.id,approve})});
-        const result=await response.json();
-        if(!response.ok)throw Error(result.error);
-        await load(approve?'Aprovação registrada.':'Recusa registrada.');
-      }catch(error){
-        status.textContent=error.message||'Falha na revisão.';
-        buttons.forEach(el=>{el.disabled=false});
-      }
-    };
+  row.append(pair);
+  return row;
+}
+
+function votesBlock(item) {
+  const votes = Object.entries(item.votes || {});
+  if (!votes.length) return null;
+  const approvals = votes.filter(([, vote]) => vote.approve).length;
+  const section = element('details', undefined, 'decision-votes');
+  section.append(element('summary', `Conselho · ${approvals} a favor · ${votes.length - approvals} contra`));
+  const list = element('ul');
+  for (const [id,vote] of votes)
+    list.append(element('li', `${agentNames[id] || id} · ${vote.approve ? 'A favor' : 'Contra'} · ${vote.reason || 'Sem justificativa registrada'}`));
+  section.append(list);
+  return section;
+}
+
+async function submit(item, approve, actions) {
+  if (reviewing) return;
+  reviewing = true;
+  const buttons = actions.querySelectorAll('button');
+  buttons.forEach(button => { button.disabled = true; });
+  window.adminFeedback.set('review-status', 'Registrando decisão…', 'loading');
+  try {
+    const response = await fetch('/admin/review-data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      if (response.status === 409) await load();
+      throw Error(result.error || 'Falha na revisão.');
+    }
+    const label = result.detail || (approve ? 'Aprovação registrada.' : 'Proposta rejeitada.');
+    await load(label, approve && result.status === 'rejected' ? 'error' : 'success');
+  } catch (error) {
+    window.adminFeedback.set('review-status', error.message, 'error');
+  } finally {
+    reviewing = false;
+    buttons.forEach(button => { button.disabled = false; });
+  }
+}
+
+function render(item) {
+  const preview = item.preview;
+  const section = element('article', undefined, 'review-entry decision-card');
+  section.tabIndex = -1;
+  section.dataset.focused = String(item.id === requested);
+  const meta = element('div', undefined, 'decision-meta');
+  meta.append(element('span', agentNames[item.author_id] || item.author_id, 'decision-pill'),
+    element('span', impactNames[preview.impact], 'decision-pill'),
+    element('span', preview.result.label, 'decision-pill decision-status'));
+  if (item.created_at > 0) meta.append(element('time', clock.format(item.created_at)));
+  section.append(meta, element('h3', item.title), element('p', decisionNames[item.kind] + ' · ' + item.detail, 'feed-detail'));
+
+  const path = element('ol', undefined, 'review-path');
+  path.setAttribute('aria-label', 'Caminho da alteração');
+  for (const part of preview.path) path.append(element('li', part));
+  section.append(path);
+
+  const links = element('div', undefined, 'actions');
+  if (preview.siteUrl) links.append(link('Ver na vitrine', preview.siteUrl));
+  links.append(link('Abrir área afetada', preview.editorUrl));
+  if (item.kind === 'social_reply') {
+    const url = URL.parse(item.payload.url || '');
+    if (url && ['https://www.instagram.com','https://instagram.com'].includes(url.origin)) {
+      const external = link('Abrir publicação no Instagram', url.origin + url.pathname);
+      external.target = '_blank';
+      external.rel = 'noopener noreferrer';
+      links.append(external);
+    }
+  }
+  section.append(links);
+  for (const alert of preview.alerts) section.append(element('p', alert, 'review-alert'));
+  if (item.kind === 'social_reply' && item.payload.comment) section.append(element('p', 'Comentário original: ' + item.payload.comment));
+  if (preview.changes.length) {
+    const compare = element('div', undefined, 'review-comparison');
+    compare.append(element('h4', 'Antes e depois'));
+    for (const change of preview.changes) compare.append(comparison(change, catalogChangeKinds.includes(item.kind)));
+    section.append(compare);
+  }
+  if (item.kind === 'social_creative' && Array.isArray(item.payload.scenes)) section.append(creativeReview(item));
+  const votes = votesBlock(item);
+  if (votes) section.append(votes);
+  if (item.executive_rationale) section.append(element('p', 'Parecer do CEO: ' + item.executive_rationale, 'decision-rationale'));
+  if (item.status === 'reviewed') return section;
+  if (!item.actionable) section.append(element('p', item.ceoSupported
+    ? 'Confira a sugestão e faça o ajuste pelo editor ou pelo monitor de ofertas.'
+    : 'A alteração ainda precisa de decisão favorável do CEO.', 'hint'));
+  const actions = element('div', undefined, 'actions review-actions');
+  const appliesToSite = catalogChangeKinds.includes(item.kind);
+  const approveLabel = appliesToSite ? 'Aprovar e aplicar no site' :
+    item.kind === 'campaign_draft' ? 'Aprovar e criar rascunho' : 'Liberar para uso manual';
+  for (const approve of item.actionable ? [true,false] : [false]) {
+    const button = element('button', approve ? approveLabel : 'Rejeitar', approve ? 'btn btn-primary' : 'btn btn-outline-secondary');
+    button.type = 'button';
+    button.disabled = approve && appliesToSite && preview.revision === null;
+    button.onclick = () => submit(item, approve, actions);
     actions.append(button);
   }
   section.append(actions);
   return section;
 }
 
-async function load(message){
-  try{
-    const response=await fetch('/admin/review-data'+(requested?'?id='+encodeURIComponent(requested):''),{cache:'no-store'});
-    if(!response.ok)throw Error('Fila de revisão indisponível.');
-    const data=await response.json();
-    alerts.replaceChildren(...(data.alerts.length?data.alerts.map(agent=>
-      element('li',agent.name+' · '+(agent.status==='blocked'?'Execução bloqueada':'Falha na execução'))):
-      [element('li','Nenhuma falha urgente no momento.')]));
-    items.replaceChildren(...data.items.map(render));
-    if(focusPending){
-      focusPending=false;
-      const target=items.querySelector('[data-focused=true]');
-      if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}
-      else if(!message)message='A proposta solicitada saiu da fila de revisão.';
-    }
-    status.textContent=message||(data.items.length?'Selecione uma decisão para cada proposta pendente.':'Nenhuma proposta pendente.');
-  }catch(error){status.textContent=error.message;}
+function renderFiltered() {
+  const [agent, impact, status] = filters.map(id => $(id).value);
+  const visible = queue.filter(item => matchesDecision(item, { agent, impact, status }));
+  $('review-count').textContent = `${visible.length} de ${queue.length} propostas`;
+  $('review-items').replaceChildren(...(visible.length ? visible.map(render) :
+    [element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : 'Nenhuma proposta pendente.', 'admin-empty')]));
 }
+
+async function load(message, tone) {
+  window.adminFeedback.set('review-status', 'Buscando propostas…', 'loading');
+  try {
+    const params = new URLSearchParams({ scope: 'reviews' });
+    if (requested) params.set('id', requested);
+    const response = await fetch('/admin/team-data?' + params, { cache: 'no-store' });
+    if (!response.ok) throw Error('Fila de revisão indisponível.');
+    const data = await response.json();
+    queue = data.items;
+    $('review-alerts').replaceChildren(...(data.alerts.length ? data.alerts.map(agent =>
+      element('li', agent.name + ' · ' + (agent.status === 'blocked' ? 'Execução bloqueada' : 'Falha na execução'))) :
+      [element('li', 'Nenhuma falha urgente no momento.')]));
+    renderFiltered();
+    if (focusPending) {
+      focusPending = false;
+      const target = $('review-items').querySelector('[data-focused=true]');
+      if (target) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'start' }); }
+      else message ||= 'A proposta solicitada saiu da fila de revisão.';
+    }
+    window.adminFeedback.set('review-status', message || '', tone);
+  } catch (error) {
+    window.adminFeedback.set('review-status', error.message, 'error');
+  }
+}
+
+for (const id of filters) $(id).addEventListener('change', renderFiltered);
+$('review-refresh').onclick = () => load();
 load();

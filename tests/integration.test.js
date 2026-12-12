@@ -998,3 +998,113 @@ test('Rafaela receives weekly campaign clicks and reconciled receipts through th
   d.close();
  }
 });
+
+test('council and review scopes omit unrelated data and distinguish advisory decisions from site changes', async () => {
+ const d = db();
+ const {onRequestGet} = await import('../functions/admin/team-data.js');
+ const {matchesDecision} = await import('../assets/decision-model.js');
+ try {
+  await ensureTeam(d);
+  const insert = d.prepare('INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,votes_json,status) VALUES(?,?,?,?,?,?,?,?)');
+  await insert.bind('historic-photo',1,'producthunter','update_image','Foto publicada','{}','{}','applied').run();
+  for (let index=2; index<70; index++) {
+   await insert.bind('debate-'+index,index,'analyst','council_decision','Debate sobre fotos',JSON.stringify({topic:'Trocar fotos'}),
+    JSON.stringify({copywriter:{approve:true,reason:'Revisar o anúncio'}}),'approved').run();
+  }
+  await insert.bind('campaign',75,'copywriter','campaign_draft','Rascunho registrado','{}','{}','applied').run();
+  await insert.bind('vote',76,'producthunter','add_gallery_images','Votação de galeria','{}','{}','voting').run();
+
+  const queries = [];
+  const queryLog = { ...d, prepare(sql) { queries.push(sql); return d.prepare(sql); } };
+  await ensureTeam(queryLog);
+  queries.length = 0;
+  const request = scope => onRequestGet({env:{TRAFFIC_DB:queryLog},request:new Request('https://preview.example.test/admin/team-data?scope='+scope)});
+  const council = await (await request('council')).json();
+  assert.deepEqual(Object.keys(council).sort(),['agents','configured','messages','proposals']);
+  assert.equal(queries.some(sql=>/ai_creatives|seo_guides|site_versions|ai_logs/.test(sql)), false);
+  assert.ok(council.proposals.some(row=>row.id==='historic-photo' && matchesDecision(row,{status:'applied',impact:'media'})));
+  assert.equal(council.proposals.some(row=>row.id==='campaign' && matchesDecision(row,{status:'applied'})), false);
+  assert.ok(council.proposals.some(row=>row.id.startsWith('debate-') && matchesDecision(row,{agent:'copywriter',status:'debate',impact:'media'})));
+  assert.ok(council.proposals.some(row=>row.id==='vote' && matchesDecision(row,{status:'voting',impact:'media'})));
+  assert.ok(council.proposals.every(row=>!Object.hasOwn(row,'payload_json')));
+  queries.length = 0;
+  assert.deepEqual(Object.keys(await (await request('reviews')).json()).sort(),['alerts','configured','items']);
+  assert.equal(queries.some(sql=>/ai_creatives|seo_guides|traffic|site_versions/.test(sql)), false);
+  const summary = await (await request('summary')).json();
+  assert.ok(summary.agents.length);
+  assert.ok(!Object.hasOwn(summary,'creatives') && !Object.hasOwn(summary.insights,'catalog'));
+  assert.ok(!Object.hasOwn(await (await request('creatives')).json(),'proposals'));
+  const indexNames = (await d.prepare("SELECT name FROM sqlite_master WHERE type='index'").all()).results.map(row=>row.name);
+  for (const name of ['ai_logs_created_at','ai_creatives_status_updated_at','ai_proposals_status_created_at','ai_publish_queue_status_scheduled_at','traffic_event_minute'])
+   assert.ok(indexNames.includes(name),name);
+ } finally { d.close(); }
+});
+
+test('review previews show live images and SEO, and prevent applying a stale comparison', async () => {
+ const d = db();
+ const env = {TRAFFIC_DB:d};
+ const {onRequestGet,onRequestPost} = await import('../functions/admin/review-data.js');
+ const url = 'https://preview.example.test/admin/review-data';
+ const review = body => onRequestPost({env,request:new Request(url,{
+  method:'POST',headers:{Origin:'https://preview.example.test','Content-Type':'application/json'},body:JSON.stringify(body),
+ })});
+ try {
+  await ensureTeam(d);
+  const current = await readSite(d);
+  const product = current.products.find(item=>item.id==='lattafa-asad');
+  const image = 'https://http2.mlstatic.com/photo-review.webp';
+  const proposal = d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'publisher',?,?,?,'awaiting_review')");
+  await proposal.bind('photo','update_image','Foto do produto',JSON.stringify({productId:product.id,sourceLink:product.link,imageUrl:image})).run();
+  await proposal.bind('seo','update_seo','Título global',JSON.stringify({fields:{seoTitle:'Novo título para aprovação'}})).run();
+  await proposal.bind('unsupported-price','update_product','Sugestão de preço',JSON.stringify({productId:product.id,changes:{price:'R$ 99,90'}})).run();
+  for(const id of ['photo','seo','unsupported-price'])
+   await d.prepare("INSERT INTO ai_executive_decisions VALUES(?,'support','Apoiado','Lição','{}',1)").bind(id).run();
+
+  const list = await (await onRequestGet({env,request:new Request(url)})).json();
+  const photo = list.items.find(item=>item.id==='photo');
+  assert.equal(photo.preview.siteUrl,'/#lattafa-asad');
+  assert.deepEqual(photo.preview.changes[0].before,[product.image]);
+  assert.deepEqual(photo.preview.changes[0].after,[image]);
+  assert.equal(list.items.find(item=>item.id==='seo').preview.changes[0].before,current.fields.seoTitle);
+  assert.equal(list.items.find(item=>item.id==='unsupported-price').actionable,false);
+  assert.equal((await review({id:'unsupported-price',approve:true,revision:0})).status,409);
+
+  const changed = {...current,fields:{...current.fields,seoDescription:'Descrição alterada no editor'}};
+  await d.prepare('INSERT INTO site_versions VALUES(?,?)').bind(1,JSON.stringify(changed)).run();
+  assert.equal((await review({id:'seo',approve:true,revision:0})).status,409);
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id='seo'").first()).status,'awaiting_review');
+  const response = await review({id:'seo',approve:true,revision:1});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).status,'applied');
+  const final = await readSite(d);
+  assert.equal(final.revision,2);
+  assert.equal(final.fields.seoTitle,'Novo título para aprovação');
+  assert.equal(final.fields.seoDescription,'Descrição alterada no editor');
+ } finally { d.close(); }
+});
+
+test('offer link audit reuses fresh successful inspections and rechecks expired exact URLs', async t => {
+ const d = db();
+ let calls = 0;
+ t.mock.method(globalThis,'fetch',async () => {
+  calls++;
+  return new Response('<meta property="product:price:amount" content="120.50">');
+ });
+ try {
+  const env = { TRAFFIC_DB:d };
+  const original = (await readSite(d)).products;
+  const count = new Set(original.filter(p=>p.visible).slice(0,10).map(p=>p.link)).size;
+  assert.equal((await runAgentTask(env,'priceintel','audit_all_links')).status,'ok');
+  assert.equal(calls,count);
+  await runAgentTask(env,'priceintel','audit_all_links');
+  assert.equal(calls,count);
+  const first = original.find(p=>p.visible);
+  await d.prepare('UPDATE ai_offer_checks SET checked_at=? WHERE link=?').bind(Date.now()-21*60000,first.link).run();
+  await runAgentTask(env,'priceintel','audit_all_links');
+  assert.equal(calls,count+1);
+  const changed = original.map(p=>p.id===first.id?{...p,link:'https://meli.la/newExactLink'}:p);
+  await d.prepare('INSERT INTO site_versions VALUES(?,?)').bind(1,JSON.stringify({products:changed})).run();
+  await runAgentTask(env,'priceintel','audit_all_links');
+  assert.equal(calls,count+2);
+ } finally { d.close(); }
+});

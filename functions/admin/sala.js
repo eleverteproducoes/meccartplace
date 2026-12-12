@@ -9,10 +9,10 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/chatroom.js" defer></script>
+<script src="/assets/chatroom.js" type="module"></script>
 </head><body>${sidebar('/admin/sala')}<main>
 <header class="page-header">
-  <div><h1>Sala Exclusiva do Conselho</h1><p>Chat exclusivo para o Conselho debater, analisar toda a operação e tomar decisões por votação.</p></div>
+  <div><h1>Sala do Conselho</h1><p>Convoque especialistas e acompanhe o resultado de cada deliberação.</p></div>
   <div class="actions">
     <button id="chat-audit" type="button" class="btn btn-primary">Analisar toda a operação</button>
     <a href="/admin/recomendacoes" class="btn btn-outline-secondary">Recomendações</a>
@@ -20,21 +20,39 @@ export function onRequestGet() {
   </div>
 </header>
 <p id="chat-status" role="status"></p>
-<div class="chatroom-layout">
-  <aside class="card panel chatroom-side">
-    <div class="panel-header"><div><h2>Pautas rápidas</h2><p class="hint">Inicie um debate instantâneo.</p></div></div>
+<section class="card panel" aria-labelledby="council-filters-title">
+ <div class="panel-header"><div><h2 id="council-filters-title">Filtrar deliberações</h2><p id="chat-count"></p></div></div>
+    <div class="panel-header"><div><h2>Pautas rápidas</h2><p class="hint">Escolha uma pauta para convocar o Conselho.</p></div></div>
     <div class="chat-prompts">
       <button type="button" class="btn btn-outline-primary chat-prompt-btn" data-topic="Qual recomendação atual traz mais cliques esta semana?">Debater melhor recomendação</button>
       <button type="button" class="btn btn-outline-secondary chat-prompt-btn" data-topic="Como melhorar as fotos e o visual dos produtos da vitrine?">Debater fotos da vitrine</button>
       <button type="button" class="btn btn-outline-secondary chat-prompt-btn" data-topic="Qual campanha de Instagram e Facebook devemos publicar hoje?">Debater próxima campanha</button>
       <button type="button" class="btn btn-outline-secondary chat-prompt-btn" data-topic="Quais novos produtos ou parcerias devemos priorizar?">Debater novos produtos</button>
     </div>
+ <div class="decision-filters">
+ <label>Agente<select id="chat-agent" class="form-select"><option value="">Todos</option><option value="researcher">Lívia</option><option value="copywriter">Maya</option>
+ <option value="siteeditor">Sofia</option><option value="analyst">Rafaela</option><option value="producthunter">Caio</option>
+ <option value="priceintel">Lucas</option><option value="publisher">Beatriz</option><option value="partnerhunter">Gabriel</option>
+ <option value="ceo">CEO</option><option value="council">Conselho</option></select></label>
+ <label>Área de impacto<select id="chat-impact" class="form-select"><option value="">Todos</option><option value="catalog">Vitrine &amp; Catálogo</option><option value="media">Fotos &amp; Mídias</option>
+ <option value="price">Preços &amp; Estoque</option><option value="seo">SEO &amp; Textos</option><option value="marketing">Marketing &amp; Criativos</option>
+ <option value="audit">Auditoria Geral</option></select></label>
+ <label>Situação<select id="chat-state" class="form-select"><option value="">Todas</option><option value="applied">Aplicada no site</option>
+ <option value="voting">Em votação</option><option value="debate">Apenas debate</option><option value="review">Aguarda revisão</option>
+ <option value="draft">Rascunho criado</option><option value="manual">Liberada para uso manual</option><option value="closed">Encerrada</option></select></label></div>
+</section>
+<section class="card panel" aria-labelledby="council-applied-title">
+ <div class="panel-header"><div><h2 id="council-applied-title">Mudanças aplicadas na vitrine</h2><p>Publicações aprovadas pela administração.</p></div></div>
+ <div id="chat-applied" class="decision-feed"></div>
+</section>
+<div class="chatroom-layout">
+  <aside id="presidencia" class="card panel chatroom-side">
     <div class="panel-header" style="margin-top:18px"><div><h2>Membros presentes</h2></div></div>
     <div id="chat-members" class="chat-members"></div>
   </aside>
   <section class="card panel chatroom-main">
     <div class="panel-header">
-      <div><h2>Conversa em tempo real</h2><p class="hint">Atualiza automaticamente a cada 10 segundos.</p></div>
+      <div><h2>Conversa em tempo real</h2><p class="hint">Use Atualizar para buscar novas mensagens.</p></div>
       <button id="chat-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button>
     </div>
     <div id="chat-feed" class="chat-feed"></div>
@@ -45,8 +63,8 @@ export function onRequestGet() {
   </section>
 </div>
 <section class="card panel" style="margin-top:18px">
-  <div class="panel-header"><div><h2>Decisões recentes do Conselho</h2><p class="hint">Votos registrados após cada debate na sala.</p></div></div>
-  <div id="chat-decisions" class="team-feed"></div>
+  <div class="panel-header"><div><h2>Histórico de deliberações</h2><p class="hint">Votos, pareceres e encaminhamentos.</p></div></div>
+  <div id="chat-decisions" class="decision-feed"></div>
 </section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

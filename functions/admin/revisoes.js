@@ -9,6 +9,19 @@ export function onRequestGet(){
  <p>Revise as propostas antes de liberar mudanças. Responsável pela decisão: administrador do painel.</p></div></header>
 ${sectionLinks([['ocorrencias','Ocorrências'],['propostas','Fila de revisão']])}
  <section id="ocorrencias" class="card panel"><h2>Ocorrências urgentes</h2><ul id="review-alerts"></ul></section>
- <section id="propostas" class="card panel"><h2>Propostas para revisão</h2><p id="review-status" role="status">Carregando…</p>
+ <section id="propostas" class="card panel">
+ <div class="panel-header"><div><h2>Propostas para revisão</h2><p id="review-count"></p></div>
+ <button id="review-refresh" class="btn btn-outline-secondary" type="button">Atualizar fila</button></div>
+ <div class="decision-filters">
+ <label>Agente<select id="review-agent" class="form-select"><option value="">Todos</option><option value="researcher">Lívia</option><option value="copywriter">Maya</option>
+ <option value="siteeditor">Sofia</option><option value="analyst">Rafaela</option><option value="producthunter">Caio</option>
+ <option value="priceintel">Lucas</option><option value="publisher">Beatriz</option><option value="partnerhunter">Gabriel</option>
+ <option value="ceo">CEO</option><option value="council">Conselho</option></select></label>
+ <label>Área de impacto<select id="review-impact" class="form-select"><option value="">Todos</option><option value="catalog">Vitrine &amp; Catálogo</option><option value="media">Fotos &amp; Mídias</option>
+ <option value="price">Preços &amp; Estoque</option><option value="seo">SEO &amp; Textos</option><option value="marketing">Marketing &amp; Criativos</option>
+ <option value="audit">Auditoria Geral</option></select></label>
+ <label>Situação<select id="review-state" class="form-select"><option value="">Todas</option><option value="review">Aguarda revisão</option>
+ <option value="manual">Liberadas para uso manual</option></select></label></div>
+ <p id="review-status" role="status">Buscando propostas…</p>
  <div id="review-items"></div></section></main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }

@@ -481,7 +481,7 @@
   }
 
   async function apiPost(payload) {
-    const res = await fetch('/admin/team-data', {
+    const res = await fetch('/admin/team-data?scope=creatives', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -582,7 +582,7 @@
 
   async function init() {
     window.adminFeedback.set('pub-status', 'Buscando criativos e produtos…', 'loading');
-    const res = await fetch('/admin/team-data');
+    const res = await fetch('/admin/team-data?scope=creatives');
     if (!res.ok) throw Error('Falha ao carregar os criativos.');
     const data = await res.json().catch(() => ({}));
     state.creatives = data.creatives || [];

@@ -148,7 +148,7 @@
     busy = true;
     window.adminFeedback.set('cr-status', 'Atualizando revisão…', 'loading');
     try {
-      const r = await fetch('/admin/team-data', {
+      const r = await fetch('/admin/team-data?scope=creatives', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'creative_status', id, version, status }),
@@ -170,7 +170,7 @@
     busy = true;
     window.adminFeedback.set('cr-status', 'Maya está produzindo Story + Reel com duração e gatilho…', 'loading');
     try {
-      const r = await fetch('/admin/team-data', {
+      const r = await fetch('/admin/team-data?scope=creatives', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -202,7 +202,7 @@
     window.adminFeedback.set('cr-status', 'Buscando criativos…', 'loading');
     const clearSkeleton = window.adminFeedback.skeleton('cr-list');
     try {
-      const r = await fetch('/admin/team-data', { cache: 'no-store' });
+      const r = await fetch('/admin/team-data?scope=creatives', { cache: 'no-store' });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Falha ao carregar criativos.');
       render(data);
@@ -219,7 +219,7 @@
     busy = true;
     window.adminFeedback.set('cr-status', 'Salvando referência na memória da Maya…', 'loading');
     try {
-      const r = await fetch('/admin/team-data', {
+      const r = await fetch('/admin/team-data?scope=creatives', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'creative_benchmark_add', benchmark }),
@@ -243,7 +243,7 @@
       busy = true;
       window.adminFeedback.set('cr-status', 'Beatriz & Lívia estão gerando Guia Comparativo SEO…', 'loading');
       try {
-        const r = await fetch('/admin/team-data', {
+        const r = await fetch('/admin/team-data?scope=creatives', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'seo_guide_generate' }),

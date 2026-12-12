@@ -129,7 +129,7 @@
     btn.disabled = true;
     window.adminFeedback.set('rec-status', 'Buscando produto, baixando foto WebP e consultando o Conselho…', 'loading');
     try {
-      const res = await fetch('/admin/team-data', {
+      const res = await fetch('/admin/team-data?scope=summary', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'import_link', url, category }),
@@ -153,7 +153,7 @@
     window.adminFeedback.set('rec-status', 'Buscando recomendações…', 'loading');
     const clearSkeleton = window.adminFeedback.skeleton('rec-charts');
     try {
-      const r = await fetch('/admin/team-data', { cache: 'no-store' });
+      const r = await fetch('/admin/team-data?scope=summary', { cache: 'no-store' });
       const data = await r.json();
       render(data);
       window.adminFeedback.set('rec-status', '');

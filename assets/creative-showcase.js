@@ -379,7 +379,7 @@
   async function updateStatus(id, version, status) {
     window.adminFeedback.set('vit-status', 'Atualizando revisão…', 'loading');
     try {
-      const r = await fetch('/admin/team-data', {
+      const r = await fetch('/admin/team-data?scope=creatives', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'creative_status', id, version, status }),
@@ -398,7 +398,7 @@
     window.adminFeedback.set('vit-status', 'Buscando a vitrine de criativos…', 'loading');
     const clearSkeleton = window.adminFeedback.skeleton('vit-grid');
     try {
-      const r = await fetch('/admin/team-data', { cache: 'no-store' });
+      const r = await fetch('/admin/team-data?scope=creatives', { cache: 'no-store' });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Erro ao carregar vitrine.');
       allCreatives = data.creatives || [];

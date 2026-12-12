@@ -101,7 +101,7 @@
   let linkedAgent = new URLSearchParams(location.search).get('agent');
 
   async function api(opts = {}) {
-    const r = await fetch('/admin/team-data', { ...opts, cache: 'no-store' });
+    const r = await fetch('/admin/team-data?scope=summary', { ...opts, cache: 'no-store' });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Error(data.error || 'Erro ao comunicar com o Ecossistema de IA.');
     return data;
