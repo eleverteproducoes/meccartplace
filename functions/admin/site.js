@@ -1,4 +1,4 @@
-import { cleanSite, ensureAudit } from '../../lib/security.js';
+﻿import { cleanSite, ensureAudit } from '../../lib/security.js';
 import { mediaExists } from '../../lib/media.js';
 import { initialSite } from '../../lib/defaults.js';
 import { findDuplicateProduct, readSite, validSite, hydrateSite } from '../../lib/site.js';
@@ -55,9 +55,9 @@ export async function onRequestPatch({ request, env }) {
       request.headers.get('Content-Type') !== 'application/json') {
     return Response.json({ error: 'Origem ou formato inválido.' }, { status: 403 });
   }
-  const length = Number(request.headers.get('Content-Length'));
-  if (!length || length > 50000) return Response.json({ error: 'Conteúdo muito grande ou vazio.' }, { status: 413 });
-  const body = await request.json().catch(() => null);
+  const raw = await request.text().catch(() => '');
+  if (!raw || raw.length > 50000) return Response.json({ error: 'Conteúdo muito grande ou vazio.' }, { status: 413 });
+  let body = null; try { body = JSON.parse(raw); } catch { body = null; }
   const product = body?.product;
   if (!product || typeof product.id !== 'string') {
     return Response.json({ error: 'Produto inválido.' }, { status: 400 });
