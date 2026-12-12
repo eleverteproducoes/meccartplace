@@ -202,12 +202,9 @@
       const [stLabel, stKind] = statusMap[c.status] || ['Em revisão', 'warning'];
       const st = el('span', 'feed-status', stLabel);
       st.dataset.status = stKind;
-      const durLabel = c.reelScript?.durationSeconds ? `${c.reelScript.durationSeconds}s` : '15s';
-      const trigLabel = c.reelScript?.triggerLabel || '';
       head.append(
         el('strong', '', reqNames[c.requester_id] || c.requester_id),
-        el('span', 'council-badge', c.format === 'reel' ? `Reel ${durLabel}` : c.format === 'story' ? `Story ${durLabel}` : `Story + Reel ${durLabel}`),
-        ...(trigLabel ? [el('span', 'council-badge', `Gatilho: ${trigLabel}`)] : []),
+        el('span', 'council-badge', c.format === 'reel' ? 'Reel 15s' : c.format === 'story' ? 'Story PNG' : 'Story + Reel 15s'),
         st,
         el('span', '', new Date(c.updated_at).toLocaleString('pt-BR'))
       );
@@ -216,12 +213,7 @@
       const info = el('p', 'feed-detail', `Campanha: ${c.campaign_id}${c.price_label ? ` · Preço conferido: ${c.price_label}` : ' · Versão sem preço'}${c.hypothesis ? ` · Hipótese: ${c.hypothesis}` : ''}`);
 
       const scriptBox = el('div', 'agent-last');
-      scriptBox.append(el('strong', '', `Roteiro ${c.reelScript?.duration || '15s'} + Gatilho & Direção Visual`));
-      if (c.reelScript?.triggerHook || c.reelScript?.visualDirection) {
-        const strat = el('p', 'feed-detail', `${c.reelScript.triggerHook ? `Gancho: "${c.reelScript.triggerHook}"` : ''}${c.reelScript.visualDirection ? ` · Visual: ${c.reelScript.visualDirection}` : ''}`);
-        strat.style.marginTop = '4px';
-        scriptBox.append(strat);
-      }
+      scriptBox.append(el('strong', '', 'Roteiro Reel 15s + Texto de Tela'));
       const scenes = c.reelScript?.scenes || [];
       if (scenes.length) {
         for (const sc of scenes) {
@@ -257,10 +249,7 @@
       appBtn.disabled = busy || c.status === 'published';
       appBtn.onclick = () => updateStatus(c.id, c.status === 'approved' ? 'published' : 'approved');
 
-      const pubLink = el('a', 'btn btn-outline-primary', 'Testar / Preview 9:16');
-      pubLink.href = `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
-
-      actions.append(pubLink, dlBtn, vidBtn, copyBtn, appBtn);
+      actions.append(dlBtn, vidBtn, copyBtn, appBtn);
       card.append(head, title, info, scriptBox, capBox, actions);
       list.append(card);
     }
@@ -289,7 +278,7 @@
   async function requestCreative(requesterId, pilot = false) {
     if (busy) return;
     busy = true;
-    $('cr-status').textContent = 'Maya está produzindo Story + Reel com duração e gatilho…';
+    $('cr-status').textContent = 'Maya está produzindo o Story PNG + roteiro de Reel 15s…';
     try {
       const r = await fetch('/admin/team-data', {
         method: 'POST',
@@ -298,8 +287,6 @@
           action: 'creative_demand',
           requesterId,
           pilot,
-          durationSeconds: Number($('cr-duration')?.value || 0),
-          triggerType: $('cr-trigger')?.value || '',
           hypothesis: $('cr-hypothesis')?.value?.trim() || '',
         }),
       });

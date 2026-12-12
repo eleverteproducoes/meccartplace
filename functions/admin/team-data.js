@@ -1,23 +1,9 @@
-import {
-  AGENT_DEFS,
-  createCreativeDemand,
-  importProductFromLink,
-  publishCreativeToSocial,
-  runAgent,
-  runAgentTask,
-  runCouncilFullAudit,
-  runCouncilRoom,
-  saveManualCreative,
-  setAgent,
-  teamStatus,
-  testCreativePublication,
-  updateCreativeStatus,
-} from '../../lib/ai-team.js';
+import { AGENT_DEFS, createCreativeDemand, importProductFromLink, runAgent, runAgentTask, runCouncilFullAudit, runCouncilRoom, setAgent, teamStatus, updateCreativeStatus } from '../../lib/ai-team.js';
 import { readSite } from '../../lib/site.js';
 import { ensureMarketing } from '../../lib/marketing.js';
 
 async function loadInsights(db) {
-  const insights = { categories: [], visibility: [], campaigns: [], versions: 0, views: 0, clicks: 0, catalog: [] };
+  const insights = { categories: [], visibility: [], campaigns: [], versions: 0, views: 0, clicks: 0 };
   try {
     const site = await readSite(db);
     const counts = new Map();
@@ -30,15 +16,6 @@ async function loadInsights(db) {
     const hid = site.products.length - vis;
     insights.visibility = [{ label: 'Visíveis na loja', value: vis }, { label: 'Ocultos', value: hid }].filter((x) => x.value > 0);
     insights.versions = site.revision || 0;
-    insights.catalog = site.products.map((p) => ({
-      id: p.id,
-      name: p.name,
-      price: p.price || '',
-      image: p.image || '',
-      images: Array.isArray(p.images) && p.images.length ? p.images : (p.image ? [p.image] : []),
-      category: p.category || '',
-      visible: Boolean(p.visible),
-    }));
   } catch {}
   try {
     await ensureMarketing(db);
@@ -67,8 +44,7 @@ export async function onRequestGet({ env }) {
 }
 
 export async function onRequestPost({ request, env }) {
-  const origin = new URL(request.url).origin;
-  if (request.headers.get('Origin') !== origin ||
+  if (request.headers.get('Origin') !== new URL(request.url).origin ||
       request.headers.get('Content-Type') !== 'application/json') {
     return Response.json({ error: 'Origem ou formato inválido.' }, { status: 403 });
   }
@@ -108,40 +84,11 @@ export async function onRequestPost({ request, env }) {
         priceLabel: body.priceLabel || '',
         hypothesis: body.hypothesis || '',
         pilot: Boolean(body.pilot),
-        durationSeconds: Number(body.durationSeconds || 0),
-        triggerType: body.triggerType || '',
       });
       const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
       return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, creativeResult });
     } catch (err) {
       return Response.json({ error: err?.message || 'Falha ao gerar Story/Reel.' }, { status: 400 });
-    }
-  }
-  if (body.action === 'creative_save_manual') {
-    try {
-      const savedCreative = await saveManualCreative(env.TRAFFIC_DB, body.creative || {});
-      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
-      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, savedCreative });
-    } catch (err) {
-      return Response.json({ error: err?.message || 'Falha ao salvar rascunho.' }, { status: 400 });
-    }
-  }
-  if (body.action === 'creative_test_publish') {
-    try {
-      const testResult = await testCreativePublication(env, body.creative || {}, origin);
-      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
-      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, testResult });
-    } catch (err) {
-      return Response.json({ error: err?.message || 'Falha ao simular publicação.' }, { status: 400 });
-    }
-  }
-  if (body.action === 'creative_publish_social') {
-    try {
-      const publishResult = await publishCreativeToSocial(env, body.creative || {}, origin);
-      const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
-      return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, publishResult });
-    } catch (err) {
-      return Response.json({ error: err?.message || 'Falha ao publicar nas redes.' }, { status: 400 });
     }
   }
   if (body.action === 'creative_status') {
