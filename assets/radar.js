@@ -27,26 +27,23 @@
       return;
     }
     for (const item of items) {
-      const card = el('article', 'card panel');
-      card.style.cssText = 'display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;margin:0;padding:16px';
+      const card = el('article', 'card panel radar-card');
       if (item.image_url) {
-        const image = el('img', '');
+        const image = el('img', 'radar-image');
         image.src = item.image_url;
-        image.alt = 'Imagem do anúncio: ' + item.title;
+        image.alt = 'Imagem de referência do anúncio: ' + item.title;
         image.loading = 'lazy';
         image.referrerPolicy = 'no-referrer';
-        image.style.cssText = 'width:120px;height:120px;object-fit:contain;background:#fff;border:1px solid var(--line,#e5e7eb);border-radius:8px';
         card.append(image);
-      } else card.append(el('div', '', 'Sem imagem'));
-      const body = el('div', '');
-      const head = el('div', 'd-flex align-items-start justify-content-between gap-2');
-      const title = el('h3', '', item.title);
-      title.style.margin = '0';
-      head.append(title, el('span', 'badge bg-blue-lt', 'Aderência ' + (item.brand_fit_score ?? '—') + '/100'));
+      } else card.append(el('div', 'radar-image-empty', 'Sem imagem'));
+      const body = el('div', 'radar-body');
+      const head = el('div', 'radar-head');
+      const title = el('h3', 'radar-title', item.title);
+      head.append(title, el('span', 'badge bg-blue-lt radar-score', 'Aderência ' + (item.brand_fit_score ?? '—') + '/100'));
       body.append(head);
-      body.append(el('p', 'text-secondary mt-2 mb-2', item.category_path || 'Categoria não identificada'));
-      body.append(el('p', 'mb-2', item.fit_reason || 'Análise de coerência da marca pendente.'));
-      const facts = el('div', 'd-flex flex-wrap gap-2 mb-3');
+      body.append(el('p', 'text-secondary mt-2 mb-2 radar-category', item.category_path || 'Categoria não identificada'));
+      body.append(el('p', 'mb-2 radar-fit-reason', item.fit_reason || 'Análise de coerência da marca pendente.'));
+      const facts = el('div', 'radar-facts');
       facts.append(el('span', 'badge bg-azure-lt', item.trend_group + ' · posição #' + item.trend_position));
       facts.append(el('span', 'badge bg-purple-lt', 'Prioridade ' + (item.strategy_score ?? '—') + '/100'));
       facts.append(el('span', 'badge bg-green-lt', money(item.price_cents)));
@@ -55,20 +52,25 @@
       facts.append(el('span', 'badge bg-yellow-lt', 'Direito da imagem pendente'));
       facts.append(el('span', 'badge bg-secondary-lt', 'Visto em ' + date(item.last_seen)));
       body.append(facts);
-      const actions = el('div', 'd-flex flex-wrap gap-2');
-      const open = el('a', 'btn btn-outline-primary btn-sm', 'Abrir anúncio');
+      const actions = el('div', 'radar-actions');
+      const choose = el('button', 'btn btn-primary', item.status === 'selected' ? 'Na lista de revisão' : 'Selecionar para revisão');
+      choose.type = 'button'; choose.disabled = item.status === 'selected';
+      choose.onclick = () => update(item.listing_id, 'selected');
+      const open = el('a', 'btn btn-outline-secondary', 'Abrir anúncio');
       open.href = item.listing_url; open.target = '_blank'; open.rel = 'noopener noreferrer';
+      actions.append(choose, open);
+      const more = el('details', 'radar-more-actions');
+      more.append(el('summary', '', 'Mais ações'));
+      const extra = el('div', 'radar-extra-actions');
       const copy = el('button', 'btn btn-outline-secondary btn-sm', 'Copiar link');
       copy.type = 'button'; copy.onclick = async () => {
         try { await navigator.clipboard.writeText(item.listing_url); showMessage('Link do anúncio copiado.', 'success'); }
         catch { showMessage('Não foi possível copiar. Abra o anúncio e copie o endereço.', 'error'); }
       };
-      const choose = el('button', 'btn btn-primary btn-sm', item.status === 'selected' ? 'Na lista de revisão' : 'Selecionar para revisão');
-      choose.type = 'button'; choose.disabled = item.status === 'selected';
-      choose.onclick = () => update(item.listing_id, 'selected');
       const discard = el('button', 'btn btn-outline-danger btn-sm', 'Descartar');
       discard.type = 'button'; discard.onclick = () => update(item.listing_id, 'discarded');
-      actions.append(open, copy, choose, discard); body.append(actions); card.append(body); root.append(card);
+      extra.append(copy, discard); more.append(extra);
+      actions.append(more); body.append(actions); card.append(body); root.append(card);
     }
   }
 

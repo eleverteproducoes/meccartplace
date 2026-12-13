@@ -8,6 +8,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/team.css">
+<link rel="stylesheet" href="/assets/opportunity-radar.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/recommendations.js" defer></script>
 <script src="/assets/radar.js" defer></script>
@@ -25,7 +26,7 @@ ${workspaceLinks([['radar', 'Radar de oportunidades'], ['acoes-recomendadas', 'R
 <p id="rec-status" role="status"></p>
 <section class="card panel" id="radar" style="margin-bottom:18px">
   <div class="panel-header">
-    <div><h2>Radar de Oportunidades</h2><p class="hint">Cruza tendências e anúncios reais do Mercado Livre com as categorias atuais. A IA mede coerência da marca; cada evidência fica ligada à fonte e à data.</p></div>
+    <div><h2>Radar de Oportunidades</h2><p class="hint">Combina anúncios encontrados, categorias da loja e critérios de marca. Consulte fonte, preço observado e data antes de decidir.</p></div>
     <div class="actions">
       <a href="/admin/conexoes" class="btn btn-outline-secondary">Conectar Mercado Livre</a>
       <button id="opportunity-radar-refresh" type="button" class="btn btn-outline-secondary">Atualizar lista</button>
@@ -34,14 +35,15 @@ ${workspaceLinks([['radar', 'Radar de oportunidades'], ['acoes-recomendadas', 'R
   </div>
   <p id="opportunity-radar-status" role="status" class="mt-2"></p>
   <p id="opportunity-radar-last" class="hint"></p>
-  <div id="opportunity-radar-list" class="team-grid" style="grid-template-columns:1fr"></div>
-  <p class="hint mt-3">A seleção guarda o anúncio para revisão; não cria produto nem publica. A imagem é exibida como referência, sem download ou edição, até que o direito de uso seja confirmado. Frete e entrega permanecem com o parceiro.</p>
+  <div id="opportunity-radar-list"></div>
+  <p class="hint mt-3">Selecionar guarda o anúncio para revisão e não o publica. A foto é apenas referência; não a baixe, edite nem use em materiais sem autorização registrada. Preço, frete e entrega são tratados pelo parceiro.</p>
 </section>
 <section class="card panel" style="margin-bottom:18px" id="importar-link">
-  <div class="panel-header"><div><h2>Importar produto em 1 clique</h2><p class="hint">Cole o link do Mercado Livre ou meli.la: o ecossistema busca nome, descrição, baixa a foto em WebP e submete ao Conselho.</p></div></div>
+  <div class="panel-header"><div><h2>Importar produto em 1 clique</h2><p class="hint">Cole um link do Mercado Livre ou meli.la. O importador salva a foto da listagem em WebP e envia os dados ao Conselho; só continue se a MECCARTPLACE tiver autorização ou licença para reutilizar essa imagem.</p></div></div>
   <form id="quick-import-form" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
     <input id="quick-import-url" type="url" class="form-control" style="flex:2 1 280px" required placeholder="https://meli.la/... ou https://www.mercadolivre.com.br/...">
     <input id="quick-import-cat" type="text" class="form-control" style="flex:1 1 160px" placeholder="Categoria (opcional)">
+    <label class="form-check d-flex align-items-start gap-2" style="flex:1 1 100%;margin:0"><input id="quick-import-rights" class="form-check-input" type="checkbox" required><span class="form-check-label">Confirmo que a MECCARTPLACE tem autorização ou licença para baixar e reutilizar a foto deste anúncio.</span></label>
     <button id="quick-import-btn" type="submit" class="btn btn-primary">Enviar ao Conselho</button>
   </form>
 </section>

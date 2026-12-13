@@ -1,0 +1,35 @@
+#opportunity-radar-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.radar-card{display:grid;grid-template-columns:minmax(0,132px) minmax(0,1fr);gap:16px;margin:0;padding:16px;min-inline-size:0}
+.radar-image,.radar-image-empty{inline-size:100%;aspect-ratio:1;object-fit:contain;background:#fff;border:1px solid var(--border-color,#e5e7eb);border-radius:10px}
+.radar-image-empty{display:grid;place-items:center;padding:12px;color:var(--text-muted,#667085);font-size:.85rem;text-align:center}
+.radar-body{min-inline-size:0}
+.radar-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-inline-size:0}
+.radar-title{min-inline-size:0;margin:0;overflow-wrap:anywhere;font-size:1rem;line-height:1.4}
+.radar-score{flex:none;white-space:nowrap}
+.radar-category,.radar-fit-reason{overflow-wrap:anywhere}
+.radar-facts{display:flex;flex-wrap:wrap;gap:8px;margin-block:0 14px}
+.radar-facts .badge{max-inline-size:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.radar-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.radar-actions .btn{min-block-size:38px}
+.radar-more-actions{position:relative}
+.radar-more-actions summary{display:grid;min-block-size:38px;place-items:center;padding-inline:12px;border:1px solid var(--border-color,#d4d8df);border-radius:6px;color:var(--text-secondary,#49566a);cursor:pointer;list-style:none}
+.radar-more-actions summary::-webkit-details-marker{display:none}
+.radar-more-actions summary::after{content:"⌄";margin-inline-start:8px}
+.radar-more-actions[open] summary::after{content:"⌃"}
+.radar-extra-actions{position:absolute;z-index:3;inset-block-start:calc(100% + 6px);inset-inline-end:0;display:flex;gap:8px;min-inline-size:max-content;padding:8px;border:1px solid var(--border-color,#e5e7eb);border-radius:8px;background:var(--bg-surface,#fff);box-shadow:0 8px 24px #1018281c}
+@media(max-width:640px){
+ .radar-card{grid-template-columns:minmax(0,96px) minmax(0,1fr);gap:12px;padding:12px}
+ .radar-head{flex-wrap:wrap}
+ .radar-score{white-space:normal}
+ .radar-actions{align-items:stretch}
+}
+@media(max-width:440px){
+ .radar-card{grid-template-columns:minmax(0,1fr)}
+ .radar-image,.radar-image-empty{inline-size:100%;max-block-size:180px;aspect-ratio:16/9}
+ .radar-image-empty{min-block-size:120px}
+ .radar-actions .btn{flex:1 1 auto}
+ .radar-extra-actions{inset-inline-start:0;inset-inline-end:auto}
+}
+@media(prefers-reduced-motion:reduce){
+ .radar-actions .btn{transition-duration:.01ms!important}
+}

@@ -218,7 +218,7 @@ export async function onRequestPost({ request, env }) {
   }
   if (body.action === 'import_link') {
     try {
-      const result = await importProductFromLink(env, body.url, body.category);
+      const result = await importProductFromLink(env, body.url, body.category, { imageRightsConfirmed: body.imageRightsConfirmed === true });
       const [data, insights] = await Promise.all([teamStatus(env.TRAFFIC_DB), loadInsights(env.TRAFFIC_DB)]);
       return Response.json({ configured: Boolean(env.GEMINI_API_KEY), ...data, insights, importResult: result });
     } catch (err) {

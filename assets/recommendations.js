@@ -124,20 +124,26 @@
     e.preventDefault();
     const url = $('quick-import-url')?.value?.trim();
     const category = $('quick-import-cat')?.value?.trim() || '';
+    const imageRightsConfirmed = $('quick-import-rights')?.checked === true;
     if (!url) return;
+    if (!imageRightsConfirmed) {
+      window.adminFeedback.set('rec-status', 'Confirme a autorização ou licença da imagem antes de importar.', 'warning');
+      return;
+    }
     const btn = $('quick-import-btn');
     btn.disabled = true;
-    window.adminFeedback.set('rec-status', 'Buscando produto, baixando foto WebP e consultando o Conselho…', 'loading');
+    window.adminFeedback.set('rec-status', 'Consultando os dados do anúncio e enviando ao Conselho…', 'loading');
     try {
       const res = await fetch('/admin/team-data?scope=summary', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'import_link', url, category }),
+        body: JSON.stringify({ action: 'import_link', url, category, imageRightsConfirmed }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw Error(data.error || 'Falha ao importar link.');
       $('quick-import-url').value = '';
       $('quick-import-cat').value = '';
+      $('quick-import-rights').checked = false;
       render(data);
       window.adminFeedback.set('rec-status', data.importResult?.applied
         ? 'Produto importado, aprovado pelo Conselho e publicado na vitrine!'
