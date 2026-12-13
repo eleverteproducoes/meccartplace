@@ -42,14 +42,21 @@
     const bar = $('cr-epc-bar');
     if (!bar) return;
     bar.replaceChildren();
-    const epc = data.epc || {};
-    const epcStr = `R$ ${((epc.overallEpcCents || 0) / 100).toFixed(2).replace('.', ',')}`;
-    const revStr = `R$ ${((epc.totalIncomeCents || 0) / 100).toFixed(2).replace('.', ',')}`;
+    const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+    const epc = data.epc;
+    if (epc) {
+      bar.append(
+        el('span', 'council-badge', `Cliques atribuídos (30d): ${epc.totalClicks}`),
+        el('span', 'council-badge', `Comissões recebidas e vinculadas (30d): ${money.format(epc.totalIncomeCents / 100)}`),
+        el('span', 'council-badge', epc.overallEpcCents == null
+          ? 'Comissão por clique: sem cliques atribuídos'
+          : `Comissão por clique no período: ${money.format(epc.overallEpcCents / 100)}`)
+      );
+    } else {
+      bar.append(el('span', 'council-badge', 'Métricas de campanha indisponíveis'));
+    }
     bar.append(
-      el('span', 'council-badge', `Cliques 30d: ${epc.totalClicks || 0}`),
-      el('span', 'council-badge', `Receita: ${revStr}`),
-      el('span', 'council-badge', `EPC Médio: ${epcStr}/clique`),
-      el('span', 'council-badge', `Alertas de Preço (Leads): ${data.priceAlertsCount || 0}`),
+      el('span', 'council-badge', `Cadastros de alerta anteriores: ${data.priceAlertsCount || 0}`),
       el('span', 'council-badge', `Guias SEO (/guia): ${(data.seoGuides || []).length}`)
     );
   }

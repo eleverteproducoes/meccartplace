@@ -5,7 +5,6 @@
   ],
   "exclude": [
     "/assets/*",
-    "/robots.txt",
-    "/sitemap.xml"
+    "/robots.txt"
   ]
 }

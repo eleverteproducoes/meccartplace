@@ -87,6 +87,10 @@ function renderCompare(offers) {
       }
     }
     card.append(list);
+    const usage = document.createElement('p');
+    usage.className = 'hint';
+    usage.textContent = 'Só a cotação do anúncio da vitrine pode entrar nos criativos. Para vincular uma fonte, use o link exato da vitrine como referência.';
+    card.append(usage);
 
     const form = document.createElement('form');
     form.className = 'quick-actions';

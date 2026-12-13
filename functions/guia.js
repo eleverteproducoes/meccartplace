@@ -40,6 +40,7 @@ export async function onRequestGet({ env, request }) {
   if (guide) {
     let faq = [];
     try { faq = JSON.parse(guide.faq_json || '[]'); } catch {}
+    faq = Array.isArray(faq) ? faq.filter(f => typeof f?.q === 'string' && typeof f.a === 'string') : [];
     if (faq.length) {
       faqHtml = `<section><h2>Perguntas Frequentes</h2>${faq.map((f) => `<details open><summary><strong>${esc(f.q)}</strong></summary><p>${esc(f.a)}</p></details>`).join('')}</section>`;
       jsonLd = `<script type="application/ld+json">${JSON.stringify({
@@ -79,11 +80,11 @@ details{background:#12141b;border:1px solid #272c38;border-radius:10px;padding:1
 </style></head><body><main class="wrap">
 <header>
   <a href="/" style="font-weight:800;font-size:18px;text-decoration:none;color:#f8fafc">MECCARTPLACE · Guias</a>
-  <a class="btn" href="/?mc_campaign=seo-guia">Abrir Vitrine ↗</a>
+  <a class="btn" href="/">Abrir Vitrine ↗</a>
 </header>
-${guide ? `<article class="card"><h1>${esc(guide.title)}</h1><p style="color:#94a3b8">${esc(guide.summary)}</p>${sanitizeHtml(guide.body_html)}${faqHtml}</article>` : '<div class="card"><h1>Guias Comparativos MECCARTPLACE</h1><p>Nenhum guia publicado ainda. Gere o primeiro no painel administrativo.</p></div>'}
+${guide ? `<article class="card"><h1>${esc(guide.title)}</h1><p style="color:#94a3b8">${esc(guide.summary)}</p>${sanitizeHtml(guide.body_html)}${faqHtml}</article>` : '<div class="card"><h1>Guias Comparativos MECCARTPLACE</h1><p>' + (slug ? 'Este guia não foi encontrado.' : 'Nenhum guia publicado ainda.') + '</p></div>'}
 ${allGuides.length ? `<section><h2>Outros Guias</h2><div class="list">${allGuides.map((g) => `<a class="mini" href="/guia?slug=${encodeURIComponent(g.slug)}"><strong>${esc(g.title)}</strong><p style="margin:6px 0 0;color:#94a3b8;font-size:13px">${esc(g.summary)}</p></a>`).join('')}</div></section>` : ''}
 </main></body></html>`;
 
-  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" } });
+  return new Response(html, { status: slug && !guide ? 404 : 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" } });
 }

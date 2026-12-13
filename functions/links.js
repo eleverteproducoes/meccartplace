@@ -1,4 +1,5 @@
 import { readSite } from '../lib/site.js';
+import { campaignId } from '../assets/marketing-model.js';
 
 function esc(v) {
   return String(v || '')
@@ -18,7 +19,7 @@ export async function onRequestGet({ env }) {
     } catch {}
     try {
       const rows = await db
-        .prepare("SELECT c.product_id, c.campaign_id, c.image_url FROM ai_creatives c JOIN ai_creative_approvals a ON a.creative_id = c.id AND a.version = c.updated_at WHERE c.status = 'published' ORDER BY c.updated_at DESC LIMIT 6")
+        .prepare("SELECT c.product_id, c.campaign_id, c.image_url FROM ai_creatives c JOIN ai_creative_approvals a ON a.creative_id = c.id AND a.version = c.updated_at JOIN marketing_campaigns m ON m.id = c.campaign_id AND m.status = 'active' AND m.target = c.product_id WHERE c.status = 'published' ORDER BY c.updated_at DESC LIMIT 6")
         .all();
       creatives = rows.results || [];
     } catch {}
@@ -30,13 +31,13 @@ export async function onRequestGet({ env }) {
 
   for (const c of creatives) {
     const prod = visible.find((p) => p.id === c.product_id);
-    if (!prod || seen.has(prod.id)) continue;
+    if (!prod || seen.has(prod.id) || !campaignId(c.campaign_id)) continue;
     seen.add(prod.id);
     cards.push({
       title: prod.name,
       subtitle: prod.category || 'Oferta em destaque',
       img: c.image_url || prod.image || '',
-      href: `/?mc_campaign=${encodeURIComponent(c.campaign_id || 'bio-links')}#${encodeURIComponent(prod.id)}`,
+      href: `/?mc_campaign=${encodeURIComponent(c.campaign_id)}#${encodeURIComponent(prod.id)}`,
       badge: 'Story / Reel',
     });
   }
@@ -49,7 +50,7 @@ export async function onRequestGet({ env }) {
       title: prod.name,
       subtitle: prod.category || 'Ver na vitrine',
       img: prod.image || '',
-      href: `/?mc_campaign=bio-links#${encodeURIComponent(prod.id)}`,
+      href: `/#${encodeURIComponent(prod.id)}`,
       badge: 'Vitrine',
     });
   }
@@ -87,8 +88,8 @@ body{margin:0;min-height:100vh;background:#0e1015;color:#f8fafc;font:15px/1.45 s
   <p>Ofertas dos nossos Stories &amp; Reels</p>
 </header>
 ${cards.map((c) => `<a class="card" href="${c.href}">${c.img ? `<img src="${esc(c.img)}" alt="${esc(c.title)}">` : ''}<div class="info"><span class="tag">${esc(c.badge)}</span><strong>${esc(c.title)}</strong><small>${esc(c.subtitle)}</small></div><span>↗</span></a>`).join('')}
-${waHref ? `<a class="cta-vip" href="${waHref}" target="_blank" rel="noopener noreferrer">Entrar no Grupo VIP de Ofertas (WhatsApp)</a>` : ''}
-<a class="cta" href="/?mc_campaign=bio-links">Abrir Vitrine Completa ↗</a>
+${waHref ? `<a class="cta-vip" href="${waHref}" target="_blank" rel="noopener noreferrer">Pedir ofertas pelo WhatsApp</a>` : ''}
+<a class="cta" href="/">Abrir Vitrine Completa ↗</a>
 <p class="foot">Divulgação de links de afiliado · ${brandName}</p>
 </main></body></html>`;
 

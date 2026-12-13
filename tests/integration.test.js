@@ -1464,3 +1464,105 @@ test('Mercado Livre Preview binds authorization to the approved account and rota
   assert.doesNotMatch(JSON.stringify(audits),/fixture-access|initial-refresh|not-for-storage/);
  } finally { d.close(); }
 });
+
+test('comparison quotes only feed creatives when they match the displayed listing', async () => {
+ const { verifiedOffers } = await import('../lib/agent-policy.js');
+ const { comparePricesBySource } = await import('../lib/offer-history.js');
+ const d = db();
+ const product = initialSite.products.find(p => p.id === 'lattafa-asad');
+ const site = { products: [product] };
+ try {
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 10000, source: 'magalu', referenceUrl: 'https://www.magazinevoce.com.br/exemplo' }));
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 9000, source: 'mercadolivre' }));
+  assert.equal((await comparePricesBySource(d, product)).sources.length, 2);
+  assert.deepEqual(await verifiedOffers(d, site, Date.now(), {}), []);
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 13000, source: 'mercadolivre', referenceUrl: product.link }));
+  assert.equal((await verifiedOffers(d, site, Date.now(), {}))[0].amount, 13000);
+ } finally { d.close(); }
+});
+
+test('Studio EPC uses the campaign target and linked receipts within the period', async () => {
+ const { loadEpcMetrics } = await import('../lib/ai-team.js');
+ const d = db();
+ const ids = ['c-' + '1'.repeat(24), 'c-' + '2'.repeat(24)];
+ const now = new Date('2026-12-12T17:00:00Z');
+ const day = '2026-12-12';
+ try {
+  assert.equal((await loadEpcMetrics(d, now)).overallEpcCents, null);
+  for (const [index, channel] of ['instagram', 'whatsapp'].entries()) {
+   assert.ok(await saveCampaign(d, { id: ids[index], name: channel, channel, medium: 'social', status: 'active', date: day, caption: '', target: 'lattafa-asad' }, 0));
+  }
+  await recordCampaign(d, ids[0], 'lattafa-yara');
+  assert.equal(await d.prepare('SELECT COUNT(*) AS total FROM marketing_metrics').first().then(row => row.total), 0);
+  for (const [i, event, total] of [[0, 'lattafa-asad', 3], [0, 'lattafa-yara', 5], [0, 'view', 100], [1, 'lattafa-asad', 1]]) {
+   await d.prepare('INSERT OR REPLACE INTO marketing_metrics VALUES (?,?,?,?)').bind(day, ids[i], event, total).run();
+  }
+  await d.prepare('INSERT INTO marketing_metrics VALUES (?,?,?,?)').bind('2026-11-01', ids[0], 'lattafa-asad', 100).run();
+  for (const [status, amount, cashDate, campaign] of [
+   ['received', 240, day, ids[0]], ['received', 30, day, ids[1]],
+   ['received', 600, '2026-11-01', ids[0]], ['approved', 800, null, ids[0]], ['received', 900, day, null],
+  ]) {
+   const entry = crypto.randomUUID();
+   assert.ok(await createEntry(d, { kind: 'commission', category: 'Outros parceiros', description: 'Fixture', amount, status, event_date: '2026-11-01', cash_date: cashDate }, entry));
+   await d.prepare('INSERT INTO finance_commission_sources(entry_id,partner,reference,campaign_id) VALUES (?,?,?,?)').bind(entry, 'Outros parceiros', entry, campaign).run();
+  }
+  const metrics = await loadEpcMetrics(d, now);
+  assert.equal(metrics.totalClicks, 4);
+  assert.equal(metrics.totalIncomeCents, 270);
+  assert.equal(metrics.overallEpcCents, 68);
+  assert.deepEqual(metrics.channels.map(c => [c.channel, c.estEpcCents]), [['instagram', 80], ['whatsapp', 30]]);
+ } finally { d.close(); }
+});
+
+test('public guides link to real catalog anchors and missing guides return 404', async () => {
+ const { generateSeoGuide } = await import('../lib/ai-team.js');
+ const { onRequestGet } = await import('../functions/guia.js');
+ const d = db();
+ const env = { TRAFFIC_DB: d };
+ try {
+  const site = await readSite(d);
+  const product = { ...site.products.find(p => p.id === 'lattafa-asad'), name: 'Produto <teste>', price: 'preço antigo' };
+  const guide = await generateSeoGuide(env, product.id, { site: { ...site, products: [product] } });
+  const get = slug => onRequestGet({ env, request: new Request('https://example.test/guia?slug=' + slug) });
+  assert.equal((await get('ausente')).status, 404);
+  await d.prepare('UPDATE seo_guides SET faq_json=? WHERE slug=?').bind('[null, {}]', guide.slug).run();
+  const response = await get(guide.slug);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /href="\/#lattafa-asad"/);
+  assert.match(html, /Produto &lt;teste&gt;/);
+  assert.doesNotMatch(html, /preço antigo|FAQPage/);
+  assert.ok(!JSON.parse(readFileSync('_routes.json','utf8')).exclude.includes('/sitemap.xml'));
+ } finally { d.close(); }
+});
+
+test('price alert rejects new enrollment and preserves existing records', async () => {
+ const { onRequestPost } = await import('../functions/api/price-alert.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await d.prepare("INSERT INTO price_alerts(id,created_at,product_id,product_name,contact) VALUES('existing',1,'lattafa-asad','Produto','fixture@example.test')").run();
+  assert.equal(onRequestPost().status, 503);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM price_alerts').first()).total, 1);
+ } finally { d.close(); }
+});
+
+test('bio attributes only a published, approved creative for an active matching campaign', async () => {
+ const { onRequestGet } = await import('../functions/links.js');
+ const d = db();
+ const campaign = { id: 'c-' + '3'.repeat(24), name: 'Bio', channel: 'instagram', medium: 'social', status: 'active', date: today(), caption: '', target: 'lattafa-asad' };
+ const env = { TRAFFIC_DB: d };
+ const page = async () => (await onRequestGet({ env })).text();
+ try {
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  assert.ok(await saveCampaign(d, campaign, 0));
+  await d.prepare("INSERT INTO ai_creatives(id,created_at,updated_at,requester_id,product_id,campaign_id,format,title,status) VALUES('bio',1,1,'maya',?,?,'story','Bio','published')").bind(campaign.target, campaign.id).run();
+  assert.doesNotMatch(await page(), /mc_campaign=/);
+  await d.prepare("INSERT INTO ai_creative_approvals VALUES('bio',1,1)").run();
+  assert.ok((await page()).includes('/?mc_campaign=' + campaign.id + '#lattafa-asad'));
+  assert.ok(await saveCampaign(d, { ...campaign, status: 'paused' }, 1));
+  assert.doesNotMatch(await page(), /mc_campaign=|bio-links/);
+  assert.match(await page(), /href="\/#lattafa-asad"/);
+ } finally { d.close(); }
+});
