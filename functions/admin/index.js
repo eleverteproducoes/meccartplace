@@ -10,6 +10,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/executive.css">
+<script src="/assets/operation-audit.js" type="module"></script>
 <script src="/assets/admin.js" defer></script>
 <script src="/assets/operator-queue.js" type="module"></script>
 <script src="/assets/admin-theme.js"></script></head>
@@ -28,17 +29,33 @@ ${sidebar('/admin')}
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
-${workspaceLinks([['comando','Comando'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
+${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
   <section id="comando" aria-label="Centro de comando executivo">
     <div class="exec-top"><div><h2>Resumo da operação</h2><p id="exec-status" class="hint" role="status">Consolidando indicadores…</p></div>
     <div class="d-flex gap-2 flex-wrap"><a class="btn btn-outline-danger btn-sm" href="#piloto-automatico">Acessar freio de emergência</a><button id="exec-refresh" class="btn btn-outline-secondary btn-sm">Atualizar resumo</button></div></div>
+    <a class="btn btn-outline-secondary btn-sm mb-3" href="#auditoria" id="audit-link">Abrir auditoria interna</a>
     <div id="exec-cards"></div>
     <div class="exec-columns">
     <section class="card panel"><h2>O que precisa de atenção</h2><div id="exec-actions"></div></section>
     <section class="card panel"><h2>Oportunidades e decisões</h2><div id="exec-next"></div></section>
     </div>
     <p class="hint mt-3">O período do topo controla apenas os dados de tráfego e produtos. As comissões e despesas seguem o mês de caixa em São Paulo.</p>
+  </section>
+  <section id="auditoria">
+    <div class="exec-top"><div><h2>Auditoria interna</h2><p class="hint" role="status" id="audit-status">Consultando verificações…</p></div><button type="button" id="audit-refresh" class="btn btn-outline-secondary">Verificar agora</button></div>
+    <div class="exec-columns">
+     <section class="card panel"><h2>Diagnóstico</h2><div id="audit-results"></div></section>
+     <section class="card panel">
+      <h2>Recuperação de métricas</h2>
+      <p id="audit-state" class="mt-2"></p>
+      <p>Recupera até 10 registros ausentes por ciclo a partir do diário de 80 execuções. Preserva avaliações existentes. Uma avaliação perdida ou a orientação usada pelo agente não podem ser reconstruídas pelo diário.</p>
+      <div class="d-flex flex-wrap gap-2"><button id="audit-toggle" class="btn btn-primary" disabled>Configurar recuperação</button><button id="audit-repair" class="btn btn-outline-secondary" disabled>Recuperar agora</button></div>
+      <p class="hint mt-3">O freio de emergência bloqueia reparos. As demais ocorrências exigem revisão humana.</p>
+      <a href="#piloto-automatico">Ver piloto automático</a>
+      <h3 class="mt-4">Histórico de ações</h3><div id="audit-history"></div>
+     </section>
+    </div>
   </section>
   <nav class="mc-flow" aria-label="Da oferta à divulgação" data-workspace-for="visao-operacional">
     <a href="/admin/editor#catalogo"><small>01</small>Produtos</a>

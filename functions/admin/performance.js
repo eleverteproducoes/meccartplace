@@ -3,8 +3,7 @@ const reply=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Cont
 async function dashboard(db){
  await ensureTeam(db);
  await db.batch([
- db.prepare(`CREATE TRIGGER IF NOT EXISTS capture_agent_sample AFTER INSERT ON ai_logs BEGIN INSERT OR IGNORE INTO agent_samples(id,agent_id,created_at,status,duration_ms) VALUES(NEW.id,NEW.agent_id,NEW.created_at,NEW.status,NEW.duration_ms); END`),
- db.prepare('INSERT OR IGNORE INTO agent_samples(id,agent_id,created_at,status,duration_ms) SELECT id,agent_id,created_at,status,duration_ms FROM ai_logs')
+ db.prepare(`CREATE TRIGGER IF NOT EXISTS capture_agent_sample AFTER INSERT ON ai_logs BEGIN INSERT OR IGNORE INTO agent_samples(id,agent_id,created_at,status,duration_ms) VALUES(NEW.id,NEW.agent_id,NEW.created_at,NEW.status,NEW.duration_ms); END`)
  ]);
  const since=Date.now()-30*86400000;
  const [goals,metrics,logs,ratings,first]=await db.batch([
