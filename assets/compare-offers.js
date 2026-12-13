@@ -16,12 +16,13 @@ function render(){
   const now=data.now+Date.now()-received;
   const {eligible,tied,winner,savings}=rankOffers(data.offers,place.value,now);
   const name=o=>labels[o.source]+' · '+(o.vendor||'Vendedor pendente');
-  status.textContent=!data.offers.length?'Sem anúncios vinculados. Registre uma cotação com o link do anúncio e avalie a entrega no Score.'
+  status.textContent=!data.offers.length&&data.unlinked?'Há cotações sem link de referência válido. Registre uma nova cotação com o link HTTPS do anúncio para comparar.'
+    :!data.offers.length?'Sem anúncios vinculados. Registre uma cotação com o link do anúncio e avalie a entrega no Score.'
     :tied?'Empate em custo, Score e prazo entre as melhores ofertas.'
     :winner?'Melhor custo-benefício entre '+eligible.length+' ofertas elegíveis · '+name(winner)+' · '+money(winner.cost)+
       (savings?' · Economia de '+money(savings)+' sobre a segunda colocada.':winner.total>eligible[1].total?' · Desempate pelo Score.':' · Desempate pelo prazo.')
     :eligible.length+' de 2 ofertas elegíveis necessárias. Confira preço, destino, frete e Score.';
-  el('missing').hidden=!data.unlinked;
+  el('missing').hidden=!data.unlinked||!data.offers.length;
   list.replaceChildren();
   const sorted=[...eligible,...data.offers.filter(o=>!eligible.includes(o))];
   for(const o of sorted){
