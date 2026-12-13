@@ -26,6 +26,8 @@ export async function onRequestGet({ env, request }) {
   } catch {}
   const nonce=brandNonce();
   const headers=brandHeaders(new Headers(page.headers),nonce);
+  headers.set('Cache-Control', 'no-store');
+  for (const name of ['ETag', 'Last-Modified', 'Content-Length']) headers.delete(name);
   const response = new Response(reorderMain(await page.text(), site.fields.sectionOrder), { headers });
 
   const fields = site.fields;

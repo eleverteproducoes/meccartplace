@@ -163,6 +163,16 @@ export async function onRequestPost({ request, env }) {
     if (creative.reelScript.videoPlan) return Response.json({ error: 'Exporte esta montagem pelo Editor de Vídeo 9:16.' }, { status: 409 });
     return Response.json({ creative });
   }
+  if (body.action === 'creative_queue_remove' || body.action === 'creative_benchmark_remove') {
+    if (typeof body.id !== 'string' || !body.id || !Number.isSafeInteger(body.createdAt)) {
+      return Response.json({error:'Registro inválido.'}, {status:400});
+    }
+    const result = body.action === 'creative_benchmark_remove'
+      ? await env.TRAFFIC_DB.prepare('DELETE FROM ai_creative_benchmarks WHERE id=? AND created_at=?').bind(body.id, body.createdAt).run()
+      : await env.TRAFFIC_DB.prepare("UPDATE ai_publish_queue SET status='archived' WHERE id=? AND created_at=? AND status=? AND status IN ('published','cancelled','error')").bind(body.id, body.createdAt, String(body.status)).run();
+    if (!result.meta.changes) return Response.json({error:'Registro alterado ou indisponível. Atualize a página.'}, {status:409});
+    return await respond();
+  }
   if (body.action === 'creative_schedule_cancel') {
     const ok = await cancelScheduledPublication(env.TRAFFIC_DB, body.id);
     if (!ok) return Response.json({ error: 'Agendamento não encontrado.' }, { status: 400 });

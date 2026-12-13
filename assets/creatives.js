@@ -35,6 +35,13 @@
     }
     for (const b of bms.slice(0, 10)) {
       const badge = el('span', 'council-badge', `${b.source === 'internal' ? '★ Site' : '↗ Externo'} · ${b.title}${b.winning_hook ? ` ("${b.winning_hook.slice(0, 40)}")` : ''}`);
+      const remove = el('button','btn btn-outline-danger btn-sm','Excluir referência');
+      remove.type='button';
+      remove.onclick=()=>{
+        if (!busy && confirm('Excluir permanentemente a referência “'+b.title+'” da memória da Maya?'))
+          updateStatus(b.id,b.created_at,'remove_reference');
+      };
+      badge.append(remove);
       bmBox.append(badge);
     }
   }
@@ -179,7 +186,13 @@
         winningHook: c.reelScript?.triggerHook || c.story_headline,
       });
 
-      actions.append(pubLink, winBtn, appBtn);
+      const remove = el('button','btn btn-outline-danger','Excluir do painel');
+      remove.type='button';
+      remove.onclick=()=>{
+        if (!busy && confirm('Arquivar “'+c.title+'” e cancelar seus agendamentos pendentes? Publicações externas serão preservadas.'))
+          updateStatus(c.id,c.updated_at,'archived');
+      };
+      actions.append(pubLink, winBtn, appBtn, remove);
       card.append(head, title, info, scriptBox, capBox, actions);
       list.append(card);
     }
@@ -193,13 +206,15 @@
       const r = await fetch('/admin/team-data?scope=creatives', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'creative_status', id, version, status }),
+        body: JSON.stringify(status==='remove_reference'
+          ? {action:'creative_benchmark_remove',id,createdAt:version}
+          : { action: 'creative_status', id, version, status }),
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Erro ao atualizar status.');
       busy = false;
       render(data);
-      window.adminFeedback.set('cr-status', status === 'approved' ? 'Criativo aprovado.' : 'Publicação manual registrada.', 'success');
+      window.adminFeedback.set('cr-status', status==='archived' ? 'Criativo arquivado no painel.' : status==='remove_reference' ? 'Referência excluída.' : status === 'approved' ? 'Criativo aprovado.' : 'Publicação manual registrada.', 'success');
     } catch (e) {
       window.adminFeedback.set('cr-status', e.message, 'error');
     } finally {
@@ -272,6 +287,7 @@
       busy = false;
       render(data);
       window.adminFeedback.set('cr-status', `Maya aprendeu com "${data.benchmark?.title || 'referência'}"!`, 'success');
+      return true;
     } catch (e) {
       window.adminFeedback.set('cr-status', e.message, 'error');
     } finally {
@@ -313,7 +329,7 @@
         $('cr-status').textContent = 'Informe o título do post vencedor para ensinar à Maya.';
         return;
       }
-      await saveBenchmark({
+      const saved = await saveBenchmark({
         source: 'external',
         title,
         winningHook: $('bm-hook')?.value?.trim() || '',
@@ -321,6 +337,7 @@
         triggerType: $('bm-trigger')?.value || 'curiosidade',
         durationSeconds: 15,
       });
+      if (!saved) return;
       if ($('bm-title')) $('bm-title').value = '';
       if ($('bm-hook')) $('bm-hook').value = '';
       if ($('bm-url')) $('bm-url').value = '';

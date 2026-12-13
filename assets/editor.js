@@ -18,7 +18,7 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  $('dialog-cancel').onclick=()=>$('studio-dialog').close();
  $('dialog-confirm').onclick=()=>{const fn=decision;$('studio-dialog').close();decision=null;fn?.()};
  const statusMessage=(text,state='idle')=>{for(const id of ['message','brand-publish-status','panel-publish-status']){const n=$(id);if(!n)continue;n.textContent=text;n.dataset.state=state}};
- function updatePublishControls(){for(const id of ['publish','brand-publish','panel-publish','discard']){const n=$(id);if(n)n.disabled=busy||!dirty}}
+ function updatePublishControls(){for(const id of ['publish','discard']){const n=$(id);if(n)n.disabled=busy||!dirty}}
  function mark(justPublished=false){dirty=JSON.stringify(site)!==JSON.stringify(published);let saved=true;try{if(dirty)localStorage.setItem(key,JSON.stringify(site));else localStorage.removeItem(key)}catch{saved=false}
  const current='Versão '+published.revision+' no ar '+venue+'.';
  if(justPublished){statusMessage('Publicado! '+current,'published')}
@@ -255,7 +255,7 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
   box.append(grid,pvBox);
   const actions=el('div','actions');const index=site.products.indexOf(p);
   for(const [text,off] of [['Subir',-1],['Descer',1]]){const b=action(text,()=>{site.products.splice(index,1);site.products.splice(index+off,0,p);mark();list();open(id)});b.disabled=index+off<0||index+off>=site.products.length;actions.append(b)}
-  actions.append(action('Duplicar',()=>{if(site.products.length>=100){$('message').textContent='Limite atual: 100 produtos.';return}const copy={...p,...(Array.isArray(p.images)?{images:[...p.images]}:{}),id:newId(),name:p.name.slice(0,130)+' (cópia)',visible:false};site.products.splice(index+1,0,copy);mark();list();open(copy.id)}),action('Remover',()=>ask('Remover produto?','A remoção só será aplicada quando publicar.',()=>{site.products=site.products.filter(v=>v.id!==id);selected.delete(id);box.hidden=true;editing=null;mark();list()})));box.append(actions);box.scrollIntoView({block:'nearest'});
+  actions.append(action('Duplicar',()=>{if(site.products.length>=100){$('message').textContent='Limite atual: 100 produtos.';return}const copy={...p,...(Array.isArray(p.images)?{images:[...p.images]}:{}),id:newId(),name:p.name.slice(0,130)+' (cópia)',visible:false};site.products.splice(index+1,0,copy);mark();list();open(copy.id)}),action('Excluir produto',()=>ask('Excluir produto?',p.name+' será removido da vitrine quando você publicar. O histórico de versões será mantido.',()=>{site.products=site.products.filter(v=>v.id!==id);selected.delete(id);box.hidden=true;editing=null;mark();list()})));box.append(actions);box.scrollIntoView({block:'nearest'});
  }
  const newId=()=> 'p-'+crypto.randomUUID().replaceAll('-','').slice(0,20);
  function draw(){const content=$('content-fields');content.replaceChildren();for(const [name,items] of groups){const group=el('section','studio-group');group.append(el('h3','',name));for(const [k,label,type] of items)field(group,site.fields,k,label,type,k==='heroButton'?60:1000);content.append(group)}
@@ -296,7 +296,10 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
    return;
   }
   const nextRevision=site.revision+1;
-  ask('Publicar '+venue+'?','A versão '+nextRevision+' substituirá a versão '+published.revision+' na vitrine '+hostname+'.',async()=>{
+  const removed=published.products.filter(p=>!site.products.some(item=>item.id===p.id));
+  const warning=removed.length?' Produtos removidos: '+removed.map(p=>p.name).join(', ')+'.':'';
+  ask('Publicar '+venue+'?','Todo o rascunho será aplicado à vitrine '+hostname+' na versão '+nextRevision+'.'+warning,async()=>{
+   if(busy)return;
    busy=true;
    $('workspace').inert=true;
    updatePublishControls();
@@ -305,8 +308,19 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
     const saved=await api('/admin/site',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(site)});
     if(saved.revision!==nextRevision)throw Error('A publicação não foi confirmada pelo servidor. O rascunho foi preservado.');
     site.revision=saved.revision;published=clone(site);
-    mark(true);
-    $('published-site-link').href='/?v='+saved.revision;
+    mark();
+    const url='/?v='+saved.revision;
+    $('published-site-link').href=url;
+    statusMessage('Versão salva. Conferindo a vitrine…','idle');
+    try{
+     const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+     const html=await response.text();
+     const revision=html.match(/<body\b[^>]*\bdata-site-revision="(\d+)"/i)?.[1];
+     if(!response.ok||revision!==String(saved.revision))throw Error();
+     mark(true);
+    }catch{
+     statusMessage('Versão '+saved.revision+' salva, mas ainda sem confirmação na vitrine. Use “Ver vitrine” para conferir antes de publicar novamente.','error');
+    }
    }catch(e){statusMessage(e.message,'error')}
    finally{busy=false;$('workspace').inert=false;updatePublishControls()}
   },'Publicar '+venue);

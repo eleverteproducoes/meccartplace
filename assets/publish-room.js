@@ -686,10 +686,14 @@
     }
 
     const qId = new URLSearchParams(location.search).get('creative');
-    const initialCreative = (qId && state.creatives.find((x) => x.id === qId)) || state.creatives[0];
+    const initialCreative = qId ? state.creatives.find(x=>x.id===qId) : state.creatives[0];
     if (initialCreative) {
       crSel.value = initialCreative.id;
       loadCreative(initialCreative);
+    } else if (qId) {
+      crSel.value = '';
+      prSel.value = '';
+      window.adminFeedback.set('pub-status','Criativo indisponível. Selecione outro criativo ou produto.','error');
     } else if (state.catalog[0]) {
       prSel.value = state.catalog[0].id;
       loadProduct(state.catalog[0]);
@@ -699,11 +703,11 @@
 
     crSel.onchange = () => {
       const c = state.creatives.find((x) => x.id === crSel.value);
-      if (c) loadCreative(c);
+      if (c) {prSel.value='';loadCreative(c);}
     };
     prSel.onchange = () => {
       const p = state.catalog.find((x) => x.id === prSel.value);
-      if (p) loadProduct(p);
+      if (p) {crSel.value='';loadProduct(p);}
     };
 
     $('pub-safezone-toggle').onchange = () => {
@@ -726,6 +730,8 @@
     }
 
     $('pub-save-btn').onclick = async () => {
+      if ($('pub-save-btn').disabled) return;
+      $('pub-save-btn').disabled=true;
       window.adminFeedback.set('pub-status', 'Salvando rascunho na fila…', 'loading');
       try {
         const out = await apiPost({ action: 'creative_save_manual', creative: getFormCreative() });
@@ -737,13 +743,14 @@
             option.value = saved.id;
             crSel.append(option);
           }
+          crSel.options[[...crSel.options].findIndex(o=>o.value===saved.id)].textContent=saved.title+' ('+saved.status+')';
           crSel.value = saved.id;
           loadCreative(saved);
         }
         window.adminFeedback.set('pub-status', `Rascunho "${out.savedCreative?.title}" salvo sem usar cota de IA!`, 'success');
       } catch (e) {
         window.adminFeedback.set('pub-status', e.message, 'error');
-      }
+      } finally { $('pub-save-btn').disabled=false; }
     };
 
     $('pub-test-btn').onclick = async () => {
@@ -797,6 +804,7 @@
         const cancelBtn = el('button', 'btn btn-outline-secondary btn-sm', 'Cancelar');
         cancelBtn.type = 'button';
         cancelBtn.onclick = async () => {
+          if(!confirm('Cancelar o agendamento de “'+item.title+'”?'))return;
           cancelBtn.disabled = true;
           try {
             const out = await apiPost({ action: 'creative_schedule_cancel', id: item.id });
@@ -808,6 +816,22 @@
           }
         };
         row.append(cancelBtn);
+      } else if (['cancelled','published','error'].includes(item.status)) {
+        const remove=el('button','btn btn-outline-danger btn-sm','Excluir da fila');
+        remove.type='button';
+        remove.onclick=async()=>{
+          if (!confirm('Arquivar “'+item.title+'” na fila interna? O criativo e as redes sociais serão preservados.'))return;
+          remove.disabled=true;
+          try {
+            const out=await apiPost({action:'creative_queue_remove',id:item.id,createdAt:item.created_at,status:item.status});
+            renderQueue(out.publishQueue);
+            window.adminFeedback.set('pub-status','Registro retirado da fila.','success');
+          } catch(error) {
+            remove.disabled=false;
+            window.adminFeedback.set('pub-status',error.message,'error');
+          }
+        };
+        row.append(remove);
       }
       qBox.append(row);
     }
