@@ -1,4 +1,4 @@
-import { discoverOpportunities, listOpportunityRadar, updateOpportunityStatus } from '../../lib/opportunity-radar.js';
+import { discoverOpportunities, listInternalOpportunitySignals, listOpportunityRadar, updateOpportunityStatus } from '../../lib/opportunity-radar.js';
 
 const headers = { 'Cache-Control': 'no-store' };
 const fail = (message, status = 400) => Response.json({ error: message }, { status, headers });
@@ -18,9 +18,12 @@ function publicError(error) {
 export async function onRequestGet({ env }) {
   if (!env.TRAFFIC_DB) return fail('Banco do Preview indisponível.', 503);
   try {
-    const items = await listOpportunityRadar(env.TRAFFIC_DB);
+    const [items, storeSignals] = await Promise.all([
+      listOpportunityRadar(env.TRAFFIC_DB),
+      listInternalOpportunitySignals(env.TRAFFIC_DB).catch(() => ({ status: 'unavailable', source: 'MECCARTPLACE', window_days: 7, observed_at: Date.now(), categories: [] })),
+    ]);
     const latest = items.reduce((value, item) => Math.max(value, Number(item.last_seen) || 0), 0);
-    return Response.json({ items, latest }, { headers });
+    return Response.json({ items, latest, storeSignals }, { headers });
   } catch {
     return fail('Não foi possível carregar o Radar.', 503);
   }

@@ -74,12 +74,46 @@
     }
   }
 
+  function renderStoreSignals(signals = {}) {
+    const summary = $('opportunity-radar-store-summary');
+    const list = $('opportunity-radar-store-list');
+    summary.textContent = '';
+    list.replaceChildren();
+    if (!signals.status || signals.status === 'unavailable') {
+      summary.textContent = 'Os dados próprios de cliques estão indisponíveis no momento.';
+      return;
+    }
+    if (signals.status === 'empty_catalog') {
+      summary.textContent = 'Cadastre produtos visíveis com categoria para acompanhar sinais internos.';
+      return;
+    }
+    summary.append(
+      el('span', 'badge bg-blue-lt', Number(signals.total_clicks || 0).toLocaleString('pt-BR') + ' cliques em 7 dias'),
+      el('span', 'badge bg-secondary-lt', Number(signals.visible_products || 0).toLocaleString('pt-BR') + ' produtos visíveis'),
+      el('span', 'badge bg-secondary-lt', Number(signals.categories_with_clicks || 0).toLocaleString('pt-BR') + ' categorias com cliques'),
+    );
+    if (!signals.total_clicks) {
+      list.append(el('p', 'radar-store-empty', 'Ainda não há cliques em links de produtos visíveis nos últimos 7 dias.'));
+      return;
+    }
+    for (const category of signals.categories || []) {
+      const card = el('article', 'radar-signal-card');
+      const heading = el('div', 'radar-signal-heading');
+      heading.append(el('h4', '', category.category), el('span', 'badge bg-indigo-lt', Number(category.clicks || 0).toLocaleString('pt-BR') + ' cliques'));
+      card.append(heading);
+      card.append(el('p', '', Number(category.product_count || 0).toLocaleString('pt-BR') + ' produtos visíveis nesta categoria · ' + Number(category.share_percent || 0).toLocaleString('pt-BR') + '% dos cliques em produtos'));
+      if (Number(category.leader_clicks || 0) > 0 && category.leader_name) card.append(el('p', 'radar-signal-leader', 'Mais acessado: ' + category.leader_name + ' (' + Number(category.leader_clicks || 0).toLocaleString('pt-BR') + ' cliques)'));
+      list.append(card);
+    }
+  }
+
   async function load() {
     try {
       const response = await fetch('/admin/radar-data', { cache: 'no-store' });
       const data = await response.json();
       if (!response.ok) throw Error(data.error || 'Falha ao carregar o Radar.');
       render(data.items, data.latest);
+      renderStoreSignals(data.storeSignals);
     } catch (error) { showMessage(error.message, 'error'); }
   }
 
