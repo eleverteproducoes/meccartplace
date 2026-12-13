@@ -103,8 +103,8 @@
       const data = await post({ action: 'discover' });
       render(data.items, data.checkedAt);
       showMessage(data.aiReviewed
-        ? data.saved + ' oportunidades passaram pela análise de coerência da marca, entre ' + data.analyzed + ' anúncios consultados.'
-        : 'Anúncios consultados, mas a análise de IA ainda não foi concluída. Confira a chave de IA no Preview e pesquise novamente.', data.aiReviewed ? 'success' : 'warning');
+        ? data.analyzed + ' anúncios analisados; ' + data.recommendations + ' tiveram aderência à marca e foram destacados para revisão.'
+        : data.analyzed + ' anúncios encontrados e guardados como dados brutos. A análise estratégica de IA ainda não foi concluída; confira a chave de IA do Preview e pesquise novamente.', data.aiReviewed ? 'success' : 'warning');
     } catch (error) { showMessage(error.message, 'error'); }
     finally { discover.disabled = false; }
   };
