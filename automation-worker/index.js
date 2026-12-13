@@ -1,4 +1,5 @@
 import { runInstagramAssist } from '../lib/instagram-inbox.js';
+import {runErpCycle} from '../lib/erp-orchestrator.js';
 import { tick } from '../lib/jobs.js';
 import { tickTeam } from '../lib/ai-team.js';
 
@@ -7,6 +8,7 @@ export default {
   ctx.waitUntil(tick(env));
   if (env.AI_TEAM_SCHEDULED === '1') {
    ctx.waitUntil(tickTeam(env));
+   if(env.ERP_SCHEDULED==='1')ctx.waitUntil(runErpCycle(env));
    ctx.waitUntil(runInstagramAssist(env));
   }
  },

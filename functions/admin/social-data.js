@@ -30,6 +30,7 @@ export async function onRequestGet({ request, env }) {
     authUrl.searchParams.set('client_id', env.META_APP_ID);
     authUrl.searchParams.set('redirect_uri', callbackUrl);
     authUrl.searchParams.set('state', state);
+    if(url.searchParams.get('rerequest')==='1')authUrl.searchParams.set('auth_type','rerequest');
     authUrl.searchParams.set('scope', 'pages_show_list,pages_read_engagement,instagram_basic,instagram_manage_comments');
     return new Response(null, {
       status: 302,

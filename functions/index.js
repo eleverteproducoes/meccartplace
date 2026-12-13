@@ -61,6 +61,10 @@ export async function onRequestGet({ env, request }) {
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
+    <details class="radar-box">
+      <summary>Radar de compra</summary>
+      <div class="radar-data">Consultando preços…</div>
+    </details>
     <details class="buy-verdict" data-kind="pending">
       <summary><span>Veredito</span><strong>Em análise</strong></summary>
       <p class="verdict-reason">Ainda não há dados confirmados suficientes para orientar a compra deste anúncio.</p>

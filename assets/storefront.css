@@ -244,3 +244,23 @@ html:has(#price-dialog[open]){overflow:hidden}
 #pa-list .pa-hit{color:#17633e}
 #price-news button{width:100%;color:#135438;background:#e9f7ef;border-color:#b7ddca;margin:0 0 14px}
 #price-alerts[hidden],#price-news[hidden],#price-dialog [hidden]{display:none}
+.radar-box { margin: .65rem 0 .85rem; padding: .6rem .75rem; border-radius: 10px; background: rgba(15, 23, 42, .04); border: 1px solid rgba(15, 23, 42, .08); font-size: .86rem; }
+.radar-box.radar-good { background: rgba(16, 185, 129, .08); border-color: rgba(16, 185, 129, .28); }
+.radar-box.radar-wait { background: rgba(245, 158, 11, .08); border-color: rgba(245, 158, 11, .3); }
+.radar-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.radar-price { font-size: 1.08rem; font-weight: 700; }
+.radar-badge { font-size: .72rem; font-weight: 600; padding: .15rem .45rem; border-radius: 999px; background: rgba(15, 23, 42, .08); }
+.radar-verdict { margin-top: .2rem; font-weight: 600; }
+.radar-range { display: block; margin-top: .15rem; opacity: .78; font-size: .78rem; }
+
+.radar-badge.radar-trust-alta { background: rgba(16, 185, 129, .16); color: #065f46; }
+.radar-badge.radar-trust-media { background: rgba(59, 130, 246, .14); color: #1e40af; }
+.radar-badge.radar-trust-atencao { background: rgba(239, 68, 68, .15); color: #991b1b; }
+.radar-store { display: block; margin-top: .2rem; font-size: .78rem; opacity: .82; }
+
+.product-info .radar-box{font-size:.84rem;overflow-wrap:anywhere;text-align:left}
+.radar-box summary{cursor:pointer;font-weight:650;padding:.35rem 0}
+.radar-data{font-variant-numeric:tabular-nums;line-height:1.55}
+.radar-data .radar-badge{display:inline-block;margin:.5rem 0}
+.radar-data .radar-verdict{display:block}
+.radar-series{max-height:180px;overflow:auto;margin-top:6px}
