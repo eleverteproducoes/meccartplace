@@ -5,7 +5,7 @@ const alerts=setupAlerts(refresh);
 async function refresh(){
   if(busy)return;
   busy=true;
-  try{await updateOffers();}catch{alerts.update();document.querySelectorAll('.radar-data').forEach(n=>renderRadar(n,null,null,true));}
+  try{await updateOffers();}catch{comparison.refresh(null);alerts.update();document.querySelectorAll('.radar-data').forEach(n=>renderRadar(n,null,null,true));}
   finally{busy=false;}
 }
 async function updateOffers() {
@@ -13,6 +13,7 @@ async function updateOffers() {
   if (!response.ok)throw Error();
   const { offers, verdicts, radar } = await response.json();
   alerts.update(offers,verdicts);
+  comparison.refresh(radar);
   const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const time = new Intl.DateTimeFormat('pt-BR', {
     dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
@@ -65,6 +66,7 @@ async function updateOffers() {
   });
 }
 
+const comparison=setupComparison();
 refresh();
 
 function renderRadar(root,r,link,failed){
@@ -102,4 +104,65 @@ function renderRadar(root,r,link,failed){
   const line=document.createElement('div');line.textContent=date(t)+' · '+fmt(v);details.append(line);
  }
  if(fresh)timers.set(root,setTimeout(()=>renderRadar(root,r,link,false),ttl));
+}
+
+function setupComparison(){
+ const cards=[...document.querySelectorAll('#novidades [data-product]')];
+ const controls=document.querySelector('.catalog-actions');
+ if(!controls||cards.length<2)return {refresh(){}};
+ let radar,timer;
+ const make=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
+ const open=make('button','Comparar produtos'),close=make('button','Fechar');
+ open.type=close.type='button';open.className=close.className='catalog-button';
+ const dialog=make('dialog',''),title=make('h2','Comparar produtos'),head=make('div','');
+ title.id='radar-title';dialog.id='radar-dialog';dialog.setAttribute('aria-labelledby',title.id);
+ head.className='radar-head';head.append(title,close);controls.append(open);
+ const pair=make('div',''),area=make('div',''),note=make('p','');
+ pair.className='radar-pair';
+ const selectors=['Produto A','Produto B'].map(label=>{
+  const field=make('label',label),select=make('select','');
+  cards.forEach((c,i)=>select.append(new Option(c.querySelector('h3').textContent,String(i))));
+  field.append(select);pair.append(field);return select;
+ });
+ function match(){
+  const a=cards[selectors[0].selectedIndex];
+  const same=cards.findIndex(c=>c!==a&&c.dataset.category===a.dataset.category);
+  selectors[1].selectedIndex=same>=0?same:cards.indexOf(a)===0?1:0;
+ }
+ match();
+ dialog.append(head,pair,area,note,make('p','Preços observados sem frete. Confirme o vendedor, a versão do produto e o total na loja. Podemos receber comissão pelos links.'));
+ document.body.append(dialog);
+ function render(){
+  clearTimeout(timer);area.replaceChildren();
+  const now=Date.now();
+  const chosen=selectors.map(s=>cards[s.selectedIndex]);
+  if(chosen[0]===chosen[1]){note.textContent='Escolha dois produtos diferentes.';return}
+  note.textContent=chosen[0].dataset.category===chosen[1].dataset.category?'Compare também quantidade e características.':'Categorias diferentes. Os produtos podem atender a necessidades distintas.';
+  const details=chosen.map(card=>{
+   const link=card.querySelector('.product-button').getAttribute('href');
+   const r=radar?.[card.dataset.product];
+   const ok=r?.link===link&&r.checked<=now&&now-r.checked<86400000&&!r.changed&&r.available!==false;
+   return {card,r,ok};
+  });
+  for(const [label,get] of [
+   ['Foto',({card})=>{const img=card.querySelector('.product-image img').cloneNode(false);img.removeAttribute('id');return img}],
+   ['Preço recente',({r,ok})=>ok?(r.amount/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'A confirmar'],
+   ['Dias registrados em até 90 dias',({r,card})=>r?.link===card.querySelector('.product-button').getAttribute('href')?String(r.points.length):'—'],
+   ['Loja',({r,ok})=>ok&&r.trust?.store?r.trust.store:'Não identificada'],
+   ['Reputação',({r,ok})=>ok&&r.trust?r.trust.label:'Pendente'],
+   ['Veredito',({card,ok})=>ok?card.querySelector('.buy-verdict strong').textContent:'Em análise'],
+   ['Sobre o produto',({card})=>card.querySelector('h3 + p')?.textContent||'—']
+  ]){
+   const row=make('div','');row.className='radar-pair';
+   for(const d of details){const cell=make('div','');cell.append(get(d));row.append(cell)}
+   area.append(make('h3',label),row);
+  }
+  timer=setTimeout(render,Math.min(60000,...details.filter(d=>d.ok).map(d=>d.r.checked+86400000-now+5)));
+ }
+ selectors[0].onchange=()=>{match();render()};
+ selectors[1].onchange=render;
+ open.onclick=()=>{dialog.showModal();render()};
+ close.onclick=()=>dialog.close();
+ dialog.onclose=()=>clearTimeout(timer);
+ return {refresh(next){radar=next;if(dialog.open)queueMicrotask(render)}};
 }

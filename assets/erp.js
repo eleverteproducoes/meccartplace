@@ -21,6 +21,12 @@ async function postErp(body) {
   } finally {busy=false}
 }
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+function decisionLabel(d){
+ let source;
+ try{source=JSON.parse(d.decision_json)?.collector}catch{}
+ if(d.outcome_status==='approved'&&source==='windows')return 'Importada · Windows';
+ return ({pending:'Em revisão',approved:'Aprovada',rejected:'Recusada',error:'Falha'})[d.outcome_status]||d.outcome_status;
+}
 function decisionText(d){
  try{
  const info=JSON.parse(d.decision_json);
@@ -39,18 +45,18 @@ async function loadErp() {
   $('erp-policies').innerHTML = policies.map(p => `<tr>
     <td><code>${esc(p.policy_key)}</code></td>
     <td><input class="form-control form-control-sm" data-key="${esc(p.policy_key)}" value="${esc(p.policy_value)}"></td>
-    <td class="text-secondary">${esc(p.description)}</td>
+    <td class="text-secondary">${esc(p.policy_key==='auto_reply_meta_enabled'?'Permitir rascunhos da Meta para revisão humana':p.description)}</td>
     <td><button type="button" class="btn btn-sm btn-primary" data-save="${esc(p.policy_key)}">Salvar</button></td>
   </tr>`).join('');
   $('erp-tasks').innerHTML = tasks.map(t => `<tr>
-    <td>${esc(t.department)}</td><td>${esc(t.task_type)}</td><td><code>${esc(t.reference_id)}</code></td>
-    <td><span class="badge">${esc(({pending:'Na fila',running:'Em andamento',done:'Concluída',failed:'Falha'})[t.status]||t.status)}</span></td><td class="text-danger">${esc(t.last_error || '')}</td>
+    <td>${esc(({pricing:'Preços',sales_meta:'Meta'})[t.department]||t.department)}</td><td>${esc(({confirm_offer_price:'Conferir preço',instagram_reply_draft:'Rascunho do Instagram'})[t.task_type]||t.task_type)}</td><td><code>${esc(products.find(p=>p.id===t.reference_id)?.name||t.reference_id)}</code></td>
+    <td><span class="badge bg-secondary-lt">${esc(({pending:'Na fila',running:'Em andamento',done:'Concluída',failed:'Falha'})[t.status]||t.status)}</span></td><td class="text-danger">${esc(t.last_error || '')}</td>
     <td><button type="button" class="btn btn-sm btn-outline-primary" ${t.status==='failed'&&t.task_type==='confirm_offer_price'?'':'disabled'} data-retry="${esc(t.id)}">Reprocessar</button></td>
   </tr>`).join('');
   if(!tasks.length)$('erp-tasks').innerHTML='<tr><td colspan="6">Nenhuma tarefa registrada.</td></tr>';
   $('erp-decisions').innerHTML = decisions.map(d => `<tr>
     <td>${esc(d.agent_name)}</td><td><code>${esc(products.find(p=>p.id===d.reference_id)?.name||d.reference_id)}</code></td><td><small>${esc(decisionText(d))}</small></td>
-    <td><span class="badge">${esc(({pending:'Em revisão',approved:'Aprovada',rejected:'Recusada',error:'Falha'})[d.outcome_status]||d.outcome_status)}</span></td>
+    <td><span class="badge bg-secondary-lt">${esc(decisionLabel(d))}</span></td>
     <td class="text-nowrap">
       <button type="button" class="btn btn-sm btn-success" ${d.outcome_status==='pending'?'':'disabled'} data-eval="approved"  data-id="${esc(d.id)}">Aprovar</button>
       <button type="button" class="btn btn-sm btn-danger" ${d.outcome_status==='pending'?'':'disabled'} data-eval="rejected"  data-id="${esc(d.id)}">Rejeitar</button>
