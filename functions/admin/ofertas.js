@@ -59,7 +59,7 @@ ${workspaceLinks([['comparar','Comparador inteligente'],['comparativo','Cotaçõ
     <p id="sc-price"></p><ul id="sc-reasons"></ul>
     <div class="table-responsive"><table class="table"><thead><tr><th>Critério</th><th>Peso</th><th>Pontos</th></tr></thead><tbody id="sc-criteria"></tbody></table></div>
     <details id="sc-detail"><summary>Dados conferidos no anúncio</summary>
-      <p class="hint">Use o mesmo vendedor e as condições de entrega do destino avaliado. Ao trocar de cotação, faça uma nova conferência.</p>
+      <p class="hint">Use o mesmo vendedor e as condições de entrega do destino avaliado. A avaliação fica vinculada ao anúncio e à fonte por até 24 horas; confirme novamente após esse prazo ou ao trocar de anúncio.</p>
       <p id="sc-target" class="hint"></p>
       <form id="sc-form">
         <fieldset id="sc-fields" class="grid">
