@@ -35,6 +35,7 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
     <div class="exec-top"><div><h2>Resumo da operação</h2><p id="exec-status" class="hint" role="status">Consolidando indicadores…</p></div>
     <div class="d-flex gap-2 flex-wrap"><a class="btn btn-outline-danger btn-sm" href="#piloto-automatico">Acessar freio de emergência</a><button id="exec-refresh" class="btn btn-outline-secondary btn-sm">Atualizar resumo</button></div></div>
     <a class="btn btn-outline-secondary btn-sm mb-3" href="#auditoria" id="audit-link">Abrir auditoria interna</a>
+    <a class="btn btn-outline-secondary btn-sm mb-3" href="/admin/inteligencia#previsoes">Previsões de cliques →</a>
     <div id="exec-cards"></div>
     <div class="exec-columns">
     <section class="card panel"><h2>O que precisa de atenção</h2><div id="exec-actions"></div></section>
