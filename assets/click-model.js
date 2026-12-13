@@ -7,9 +7,9 @@ export function forecast(views,clicks){
  const recent=sum(c),prior=sum(b),total=sum(clicks);
  const base={days,active,total,recent,prior};
  const needs=[];
- if(days<21)needs.push((21-days)+' dias sem visualizações registradas');
- if(total<30)needs.push((30-total)+' cliques até o mínimo');
- if(active<7)needs.push((7-active)+' dias com cliques até o mínimo');
+ if(days<21)needs.push((21-days)+(days===20?' dia':' dias')+' sem visualizações registradas');
+ if(total<30)needs.push((30-total)+(total===29?' clique':' cliques')+' até o mínimo');
+ if(active<7)needs.push((7-active)+(active===6?' dia':' dias')+' com cliques até o mínimo');
  if(needs.length)return {...base,state:'waiting',note:needs.join(' · ')};
  const previous=estimate(a,b);
  const error=sum(previous.map((x,i)=>Math.abs(x-c[i])))/7;
