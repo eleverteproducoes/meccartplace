@@ -1,5 +1,5 @@
 import { ensureMarketing } from '../../lib/marketing.js';
-import { financeData, ensureFinance, createEntry, transitionEntry, setGoal, reconcileCommission } from '../../lib/finance.js';
+import { assignExpense, financeData, ensureFinance, createEntry, transitionEntry, setGoal, reconcileCommission } from '../../lib/finance.js';
 import { today, validMonth, validEntry, summarize } from '../../assets/finance-model.js';
 const fail=(error,status)=>Response.json({error},{status});
 export async function onRequestGet({env,request}){
@@ -23,6 +23,10 @@ export async function onRequestPost({env,request}){
    await ensureMarketing(db);
    ok=await reconcileCommission(db,b.id,b.version,b.reference,b.campaign,b.sourceVersion);
    if(!ok)return fail('Confira a referência, a campanha e se o lançamento mudou ou se a referência já está em uso.',409);
+  }else if(b.action==='allocate'){
+   await ensureMarketing(db);
+   ok=await assignExpense(db,b);
+   if(!ok)return fail('Confira a campanha e a plataforma ou atualize a página antes de tentar de novo.',409);
   }else if(b.action==='goal')ok=await setGoal(db,b.month,b.amount);
   else return fail('Ação inválida.',400);
   if(!ok)return fail('Operação não aplicada. Confira o limite, a situação e se o registro já foi atualizado.',409);

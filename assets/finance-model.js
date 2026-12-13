@@ -1,5 +1,5 @@
 export const MAX_CENTS=100000000;
-export const categories={commission:['Mercado Livre','Outros parceiros'],expense:['Hospedagem','Domínio','Marketing','Ferramentas','Impostos','Outras despesas']};
+export const categories={commission:['Mercado Livre','Magalu','Shopee','Outros parceiros'],expense:['Hospedagem','Domínio','Marketing','Ferramentas','Impostos','Outras despesas']};
 export const statuses={commission:['estimated','approved','received','cancelled'],expense:['pending','paid','cancelled']};
 export const transitions={estimated:['approved','cancelled'],approved:['received','cancelled'],received:[],pending:['paid','cancelled'],paid:[],cancelled:[]};
 export function validDate(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s)||s<'2000-01-01'||s>'2100-12-31')return false;const t=new Date(s+'T00:00:00Z');return Number.isFinite(+t)&&t.toISOString().slice(0,10)===s}

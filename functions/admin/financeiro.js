@@ -1,10 +1,24 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet(){return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financeiro | MECCARTPLACE</title><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/finance.css"><script src="/assets/admin-theme.js"></script><script src="/assets/finance.js" type="module"></script></head><body>${sidebar('/admin/financeiro')}<main id="admin-content" tabindex="-1">
 <header class="page-header"><div><h1>Financeiro</h1><p>Comissões, despesas e dinheiro efetivamente movimentado.</p></div><label>Mês de caixa <input type="month" id="finance-month" class="form-control"></label></header>
-${workspaceLinks([['pendencias','Pendências'],['caixa','Fluxo de caixa'],['meta','Meta mensal'],['lancamentos','Lançamentos'],['historico','Histórico']])}
+${workspaceLinks([['pendencias','Pendências'],['rentabilidade','Rentabilidade'],['caixa','Fluxo de caixa'],['meta','Meta mensal'],['lancamentos','Lançamentos'],['historico','Histórico']])}
 <div class="quick-actions"><button type="button" id="new-commission" class="btn btn-primary" disabled>+ Comissão</button><button type="button" id="new-expense" class="btn btn-outline-secondary" disabled>+ Despesa</button><button type="button" id="finance-export" class="btn btn-outline-secondary" disabled>Exportar CSV</button><button type="button" id="finance-refresh" class="btn btn-outline-secondary">Atualizar</button></div>
 <p id="finance-message" class="admin-loading" role="status">Buscando lançamentos…</p>
 <div class="metrics" id="cash-metrics"></div>
+<section id="rentabilidade" class="card panel">
+ <div class="panel-header"><div><h2>Inteligência comercial</h2><p class="hint" id="profit-period"></p></div>
+ <label>Comparar por<select id="profit-dimension" class="form-select"><option value="product">Produto</option><option value="campaign">Campanha</option><option value="partner">Plataforma</option></select></label></div>
+ <div class="finance-grid" id="profit-insights" aria-live="polite"></div>
+ <p id="profit-note" class="hint mt-3"></p>
+ <div class="table-responsive" tabindex="0" role="region" aria-label="Resultados por origem"><table class="table finance-table">
+ <thead id="profit-head"></thead><tbody id="profit-rows"></tbody></table></div>
+ <div class="quick-actions"><a href="#lancamentos" class="btn btn-primary">Revisar vínculos</a><button id="profit-export" class="btn btn-outline-secondary" type="button" disabled>Exportar análise CSV</button></div>
+ <details><summary>Como interpretar os resultados</summary>
+ <p>Consideramos comissões recebidas e despesas pagas no mês de caixa. Resultado é a diferença entre elas. A margem é o resultado dividido pelos recebimentos. Valores sem vínculo ficam separados e podem mudar o ranking. Cada visão agrupa os mesmos lançamentos, por isso seus totais não devem ser somados.</p>
+ <p>Para vincular, abra Lançamentos e use Conciliar ou Atribuir despesa. Uma campanha de produto indica o item divulgado, sem comprovar qual item foi vendido. Campanhas de catálogo não distribuem valores entre produtos. A plataforma vem da categoria da comissão ou da atribuição da despesa.</p>
+ <p>Cliques incluem apenas campanhas rastreadas, por dia UTC. R$/clique divide os recebimentos do mês pelos cliques do mês, que podem ter ocorrido em datas diferentes da venda. Sem cliques ou sem recebimentos, os respectivos índices sem denominador aparecem como traço.</p>
+ </details>
+</section>
 <section id="pendencias" class="card panel"><h2>Valores ainda não movimentados</h2><p class="hint">Todos os registros pendentes, independentemente do mês. Não entram no caixa.</p><div class="finance-grid" id="pending-metrics"></div></section>
 <section id="meta" class="card panel"><div class="panel-header"><div><h2>Meta mensal de recebimentos</h2><p>Considera apenas comissões recebidas no mês selecionado.</p></div><button type="button" id="goal-edit" class="btn btn-outline-secondary" disabled>Definir meta</button></div><div id="goal-progress"></div></section>
 <div id="caixa" class="finance-grid charts"><section class="card panel"><h2>Fluxo de caixa diário</h2><p class="hint">Recebimentos e pagamentos no mês.</p><div id="cash-chart"></div></section><section class="card panel"><h2>Despesas por categoria</h2><div id="expense-chart"></div></section></div>
