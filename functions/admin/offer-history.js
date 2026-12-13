@@ -1,3 +1,4 @@
+import { offerScore } from '../../lib/offer-score.js';
 import { dailySeries } from '../../lib/price-series.js';
 import { comparePricesBySource, offerProduct, priceHistory, recordPrice } from '../../lib/offer-history.js';
 import { productId } from '../../assets/marketing-model.js';
@@ -18,6 +19,8 @@ async function withProduct({ env, request }, action) {
 
 export function onRequestGet(context) {
   return withProduct(context, async (db, product) => {
+    const params=new URL(context.request.url).searchParams;
+    if(params.has('score'))return offerScore(db,product,params.get('score'));
     const period=new URL(context.request.url).searchParams.get('days');
     if (period!==null) {
       if (!['7','30','90'].includes(period)) return fail('Período inválido.',400);
@@ -45,6 +48,8 @@ export async function onRequestPost(context) {
     return fail('Preço inválido.', 400);
   }
   return withProduct(context, async (db, product) => {
+    const params=new URL(request.url).searchParams;
+    if(params.has('score'))return body?offerScore(db,product,params.get('score'),body):fail('Dados inválidos.',400);
     if (!body || !await recordPrice(db, product, body)) return fail('Preço inválido.', 400);
     const [history, comparison] = await Promise.all([
       priceHistory(db, product),
