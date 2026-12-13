@@ -31,7 +31,7 @@ ${workspaceLinks([['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], 
 
   <nav class="mc-flow" aria-label="Da oferta à divulgação" data-workspace-for="visao-operacional">
     <a href="/admin/editor#catalogo"><small>01</small>Produtos</a>
-    <a href="/admin/ofertas#comparativo"><small>02</small>Comparar ofertas</a>
+    <a href="/admin/ofertas#comparar"><small>02</small>Comparar ofertas</a>
     <a href="/admin/marketing#campanhas"><small>03</small>Campanhas</a>
     <a href="/admin/criativos#criar-criativo"><small>04</small>Criar conteúdo</a>
     <a href="/admin/publicacao#editar-criativo"><small>05</small>Preparar publicação</a>

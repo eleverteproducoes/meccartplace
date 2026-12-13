@@ -3,7 +3,12 @@
   const form=el('form'), product=el('product'), source=el('source');
   const names=['Histórico de preço','Vendedor','Produto','Entrega','Garantia e pós-venda'];
   const money=cents=>(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-  let current, busy=false, expiry;
+  let current, busy=false, expiry, target=null;
+  document.addEventListener('compare-review',event=>{
+    if(busy)return;
+    target=event.detail;
+    window.adminWorkspace.show('score',{scroll:true});
+  });
   function render(data) {
     current=data;
     clearTimeout(expiry);
@@ -19,6 +24,9 @@
       ? money(data.amount)+' em '+new Date(data.checked).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' · '+data.days+' dias anteriores'+(data.mean?' · Média '+money(data.mean):'')
       : 'Sem registros vinculados a este anúncio nos últimos 30 dias.';
     el('link').href=data.link;
+    el('target').textContent=target?'Anúncio selecionado no comparador · '+data.link:'Anúncio da vitrine';
+    el('target').style.overflowWrap='anywhere';
+    el('link').textContent=target?'Conferir anúncio selecionado ↗':'Conferir anúncio da vitrine ↗';
     el('reasons').replaceChildren(...data.reasons.map(text=>{
       const li=document.createElement('li');
       li.textContent=text;
@@ -56,11 +64,17 @@
         product.replaceChildren(...site.products.filter(p=>p.visible).map(p=>new Option(p.name,p.id)));
         if(!product.value)throw Error('Nenhum produto visível.');
       }
-      const url='/admin/offer-history?'+new URLSearchParams({product:product.value,score:source.value});
+      if(target){
+        product.value=target.product;
+        if(![...source.options].some(o=>o.value===target.source))
+          source.add(new Option(target.label,target.source));
+        source.value=target.source;
+      }
+      const url='/admin/offer-history?'+new URLSearchParams({product:product.value,score:source.value,...(target?{target:target.observation}:{})});
       const options={};
       if(save){
         const f=Object.fromEntries(new FormData(form));
-        const evidence={vendor:f.vendor,seller:+f.seller,stars:Math.round(f.stars*10),reviews:+f.reviews,
+        const evidence={destination:f.destination,vendor:f.vendor,seller:+f.seller,stars:Math.round(f.stars*10),reviews:+f.reviews,
           delivery:+f.delivery,freight:Math.round(f.freight*100),warranty:+f.warranty,support:f.support==='true'};
         options.method='POST';
         options.headers={'Content-Type':'application/json'};
@@ -79,7 +93,8 @@
     }
   }
   form.onsubmit=e=>{e.preventDefault();if(current?.fresh)load(true);};
-  product.onchange=source.onchange=el('refresh').onclick=()=>load();
-  document.addEventListener('admin-workspace-change',e=>{if(e.detail==='score')load();});
+  el('refresh').onclick=()=>load();
+  product.onchange=source.onchange=()=>{target=null;load();};
+  document.addEventListener('admin-workspace-change',e=>{if(e.detail==='score')load();else if(!busy)target=null;});
   if(location.hash==='#score')load();
 })();

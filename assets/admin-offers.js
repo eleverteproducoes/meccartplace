@@ -65,7 +65,7 @@ function renderCompare(offers) {
         const isBest = comp.bestSource === s.source && sources.length > 1;
         const label = document.createElement('strong');
         label.textContent = (SOURCE_LABELS[s.source] || s.label || s.source) + ': ';
-        li.append(label, document.createTextNode(money.format(s.amount / 100) + (isBest ? ' (menor preço) ' : ' ')));
+        li.append(label, document.createTextNode(money.format(s.amount / 100) + (isBest ? ' (menor preço sem frete) ' : ' ')));
         const ref = safeHttps(s.referenceUrl);
         if (ref) {
           const a = document.createElement('a');
@@ -128,7 +128,10 @@ function renderCompare(offers) {
     const urlInput = document.createElement('input');
     urlInput.type = 'url';
     urlInput.className = 'form-control';
-    urlInput.placeholder = 'Link referência https://... (opcional)';
+    urlInput.placeholder = 'Link HTTPS do anúncio para comparar';
+    urlInput.maxLength=500;
+    urlInput.setAttribute('aria-label','Link HTTPS do anúncio para comparar');
+    priceInput.setAttribute('aria-label','Preço do produto sem frete');
 
     const noteInput = document.createElement('input');
     noteInput.type = 'text';
@@ -187,7 +190,12 @@ function renderCompare(offers) {
       ph('product').value=item.id;
       window.adminWorkspace.show('historico-precos',{scroll:true});
     };
-    card.append(form,historyButton);
+    const compareButton=document.createElement('button');
+    compareButton.type='button';
+    compareButton.className='btn btn-outline-primary mt-2';
+    compareButton.textContent='Comparar com frete';
+    compareButton.onclick=()=>document.dispatchEvent(new CustomEvent('compare-product',{detail:item.id}));
+    card.append(form,historyButton,compareButton);
     compareList.append(card);
   }
 

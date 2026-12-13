@@ -13,7 +13,7 @@
     '/admin/marketing': [["campanhas","Campanhas"],["experimentos","Experimentos"],["oferta-instagram","Oferta para Instagram"],["desempenho","Desempenho"],["calendario","Calendário"]],
     '/admin/conexoes': [["agentes-sociais","Equipe de redes"],["instagram","Instagram"],["canais","Canais e conexões"]],
     '/admin/editor': [["catalogo","Produtos"],["importar","Importar"],["conteudo","Página inicial"],["aparencia","Aparência"],["marca","Identidade visual"],["painel","Visual do painel"],["seo","SEO e contato"],["midias","Mídias"],["versoes","Versões"]],
-    '/admin/ofertas': [["comparativo","Comparativo"],["historico-precos","Histórico de preços"],["score","MECCARTPLACE Score"],["ofertas-vitrine","Ofertas da vitrine"]],
+    '/admin/ofertas': [["comparar","Comparador inteligente"],["comparativo","Cotações"],["historico-precos","Histórico de preços"],["score","MECCARTPLACE Score"],["ofertas-vitrine","Ofertas da vitrine"]],
     '/admin/automacoes': [["rotinas","Rotinas"],["saude-worker","Saúde do Worker"],["execucoes","Histórico"],["copias-programadas","Cópias programadas"]],
     '/admin/seguranca': [["saude-plataforma","Saúde"],["backup-conteudo","Backup"],["publicacoes","Histórico de publicações"],["protecao","Proteção de acesso"]],
     '/admin/infraestrutura': [["diagnostico-ofertas","Automação de ofertas"],["servicos","Serviços do painel"]],

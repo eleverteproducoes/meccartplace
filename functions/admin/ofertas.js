@@ -1,11 +1,27 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
-  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ofertas | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-offers.js" defer></script><script src="/assets/offer-score.js" defer></script><script src="/assets/admin-theme.js"></script></head><body>${sidebar('/admin/ofertas')}<main><h1>Monitor e comparativo de ofertas</h1>
-${workspaceLinks([['comparativo','Comparativo'],['historico-precos','Histórico de preços'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']])}
+  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ofertas | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-offers.js" defer></script><script src="/assets/offer-score.js" defer></script><script type="module" src="/assets/compare-offers.js"></script><script src="/assets/admin-theme.js"></script></head><body>${sidebar('/admin/ofertas')}<main><h1>Monitor e comparativo de ofertas</h1>
+${workspaceLinks([['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']])}
+<section class="card panel" id="comparar">
+  <div class="panel-header"><h2>Comparador inteligente</h2><button class="btn btn-outline-primary" type="button" id="cmp-refresh">Atualizar comparação</button></div>
+  <div class="grid">
+    <label>Produto<select id="cmp-product" class="form-select"></select></label>
+    <label>Destino da entrega<select id="cmp-place" class="form-select"></select></label>
+  </div>
+  <p class="hint mt-3">Compare a mesma versão do produto e as mesmas condições de pagamento. Cada link identifica um anúncio. Confira se links diferentes levam a ofertas distintas.</p>
+  <div class="p-3 rounded bg-blue-lt mb-3" role="status" id="cmp-status">Carregando ofertas…</div>
+  <div id="cmp-list" class="grid"></div>
+  <p id="cmp-missing" hidden>Há cotações sem link válido. Registre novamente com o endereço HTTPS do anúncio para incluí-las.</p>
+  <div class="quick-actions mt-3"><a href="#comparativo" class="btn btn-primary">Registrar cotação</a><a href="#historico-precos" class="btn btn-outline-secondary">Histórico de preços</a></div>
+  <details><summary>Como escolhemos a oferta</summary>
+    <p>Usamos a cotação mais recente de cada link nos últimos 30 dias. Para recomendar, exigimos dois anúncios distintos com a mesma identificação de destino, frete confirmado, preço de até 24 horas e Score mínimo de 75 sem bloqueios. Comparamos o total de produto e frete, depois a maior nota e o menor prazo. Empates completos ficam sem vencedor único.</p>
+    <p>Os dados são manuais. Confirme vendedor, estoque, descontos e condições finais na loja. Nenhum link da vitrine é alterado.</p>
+  </details>
+</section>
 <section class="card panel" id="comparativo">
   <div class="panel-header">
-    <h2>Comparativo multi-fonte (Magalu, Facebook, Mercado Livre e Manual)</h2>
+    <h2>Registrar e consultar cotações</h2>
     <button id="refresh-compare" class="btn btn-outline-primary" type="button">Atualizar comparativo</button>
   </div>
   <p id="offer-compare-status" role="status">Carregando comparativo…</p>
@@ -26,7 +42,7 @@ ${workspaceLinks([['comparativo','Comparativo'],['historico-precos','Histórico 
     <p class="hint">Cada ponto mostra a última cotação do dia. A média considera apenas dias com registro. Mínimo e máximo incluem todas as cotações da fonte selecionada. Horário de Brasília, sem frete.</p>
     <details><summary>Consultar valores por dia</summary><div class="table-responsive"><table class="table"><thead><tr><th>Data e hora</th><th>Última</th><th>Mínima</th><th>Máxima</th></tr></thead><tbody id="ph-rows"></tbody></table></div></details>
   </div>
-  <a href="#comparativo" class="btn btn-outline-secondary">Registrar cotação no comparativo</a>
+  <a href="#comparativo" class="btn btn-outline-secondary">Registrar cotação</a>
 </section>
 <section class="card panel" id="score">
   <div class="panel-header"><h2>MECCARTPLACE Score</h2><span class="badge bg-blue-lt">Avaliação interna · v1</span></div>
@@ -36,18 +52,21 @@ ${workspaceLinks([['comparativo','Comparativo'],['historico-precos','Histórico 
   </div>
   <div class="quick-actions mt-3"><button type="button" id="sc-refresh" class="btn btn-outline-primary">Atualizar Score</button><a href="#comparativo" class="btn btn-outline-secondary">Registrar cotação</a></div>
   <p role="status" class="mt-3" id="sc-status"></p>
+  <a href="#comparar" class="btn btn-outline-secondary mb-2">Voltar ao comparador</a>
   <div id="sc-output" hidden>
     <div class="panel-header"><h3 id="sc-result"></h3><a id="sc-link" target="_blank" rel="noopener noreferrer">Conferir anúncio ↗</a></div>
     <p id="sc-price"></p><ul id="sc-reasons"></ul>
     <div class="table-responsive"><table class="table"><thead><tr><th>Critério</th><th>Peso</th><th>Pontos</th></tr></thead><tbody id="sc-criteria"></tbody></table></div>
     <details id="sc-detail"><summary>Dados conferidos no anúncio</summary>
       <p class="hint">Use o mesmo vendedor e as condições de entrega do destino avaliado. Ao trocar de cotação, faça uma nova conferência.</p>
+      <p id="sc-target" class="hint"></p>
       <form id="sc-form">
         <fieldset id="sc-fields" class="grid">
           <label>Nome do vendedor<input class="form-control" name="vendor" maxlength="100" required></label>
           <label>Reputação positiva (%)<input class="form-control" name="seller" type="number" min="0" max="100" required></label>
           <label>Nota do produto (1 a 5)<input class="form-control" name="stars" type="number" min="1" max="5" step="0.1" required></label>
           <label>Número de avaliações<input class="form-control" name="reviews" type="number" min="1" max="100000000" required></label>
+          <label>Destino para comparar (apelido, sem endereço)<input class="form-control" name="destination" placeholder="Ex. São Mateus" maxlength="50"></label>
           <label>Entrega em dias<input class="form-control" name="delivery" type="number" min="0" max="365" required></label>
           <label>Frete (R$)<input class="form-control" name="freight" type="number" min="0" max="1000000" step="0.01" required></label>
           <label>Garantia em meses<input class="form-control" name="warranty" type="number" min="0" max="120" required></label>
@@ -58,7 +77,7 @@ ${workspaceLinks([['comparativo','Comparativo'],['historico-precos','Histórico 
     </details>
   </div>
   <details><summary>Como calculamos a nota</summary>
-    <p>Usamos cotações registradas no comparativo com a mesma fonte e o link exato da vitrine. Só entram os últimos 30 dias, com preço de até 24 horas e ao menos 7 dias anteriores à última cotação. A comissão não participa.</p>
+    <p>Usamos cotações registradas no comparativo com a mesma fonte e o link exato do anúncio selecionado. Por padrão, usamos o link da vitrine. Só entram os últimos 30 dias, com preço de até 24 horas e ao menos 7 dias anteriores à última cotação. A comissão não participa.</p>
     <ul>
       <li>Preço (30%). A média das últimas cotações diárias anteriores vale 60 de 100. Cada 1% abaixo soma 2 pontos e cada 1% acima desconta 2, entre 0 e 100.</li>
       <li>Vendedor (25%). Percentual de avaliações positivas.</li>
