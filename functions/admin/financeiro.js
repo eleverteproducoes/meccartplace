@@ -1,10 +1,18 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet(){return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financeiro | MECCARTPLACE</title><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/finance.css"><script src="/assets/admin-theme.js"></script><script src="/assets/finance.js" type="module"></script></head><body>${sidebar('/admin/financeiro')}<main id="admin-content" tabindex="-1">
 <header class="page-header"><div><h1>Financeiro</h1><p>Comissões, despesas e dinheiro efetivamente movimentado.</p></div><label>Mês de caixa <input type="month" id="finance-month" class="form-control"></label></header>
-${workspaceLinks([['pendencias','Pendências'],['rentabilidade','Rentabilidade'],['caixa','Fluxo de caixa'],['meta','Meta mensal'],['lancamentos','Lançamentos'],['historico','Histórico']])}
+${workspaceLinks([['pendencias','Pendências'],['ceo','Decisões do CEO'],['rentabilidade','Rentabilidade'],['caixa','Fluxo de caixa'],['meta','Meta mensal'],['lancamentos','Lançamentos'],['historico','Histórico']])}
 <div class="quick-actions"><button type="button" id="new-commission" class="btn btn-primary" disabled>+ Comissão</button><button type="button" id="new-expense" class="btn btn-outline-secondary" disabled>+ Despesa</button><button type="button" id="finance-export" class="btn btn-outline-secondary" disabled>Exportar CSV</button><button type="button" id="finance-refresh" class="btn btn-outline-secondary">Atualizar</button></div>
 <p id="finance-message" class="admin-loading" role="status">Buscando lançamentos…</p>
 <div class="metrics" id="cash-metrics"></div>
+<section id="ceo" class="card panel">
+ <h2>Decisões do CEO</h2>
+ <p class="hint" id="ceo-period"></p>
+ <div id="ceo-list" class="finance-grid" aria-live="polite"></div>
+ <details class="mt-3"><summary>Como são definidas as prioridades?</summary>
+ <p>As regras destacam vínculos ausentes, a campanha de menor saldo negativo e o produto divulgado com maior saldo positivo. Valores sem produto suspendem a sugestão de destaque. Cliques servem para conferir repasses. Os saldos consideram apenas o caixa do mês e podem envolver vendas anteriores.</p></details>
+ <div class="quick-actions mt-3"><a href="#lancamentos" class="btn btn-primary">Conferir lançamentos</a><a href="#rentabilidade" class="btn btn-outline-secondary">Comparar resultados</a></div>
+</section>
 <section id="rentabilidade" class="card panel">
  <div class="panel-header"><div><h2>Inteligência comercial</h2><p class="hint" id="profit-period"></p></div>
  <label>Comparar por<select id="profit-dimension" class="form-select"><option value="product">Produto</option><option value="campaign">Campanha</option><option value="partner">Plataforma</option></select></label></div>

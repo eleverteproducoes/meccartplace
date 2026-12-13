@@ -1,3 +1,4 @@
+import { decisions } from './ceo-decisions.js';
 import { commercialReport } from './commercial-model.js';
 import { categories,statuses,transitions,cents,today,validDate,csvCell } from './finance-model.js';
 (() => {
@@ -19,6 +20,14 @@ import { categories,statuses,transitions,cents,today,validDate,csvCell } from '.
  }
  function stat(title,value,desc){const card=n('section','card finance-stat'),v=n('strong',value<0?'finance-negative':'',money(value));card.append(n('h2','',title),v,n('small','',desc));return card}
  function render(){const s=data.summary;
+  $('ceo-period').textContent=data.month.split('-').reverse().join('/')+' · Sugestões para sua revisão. Nenhuma ação automática.';
+  $('ceo-list').replaceChildren(...decisions(data).map(({title,row,reason})=>{
+   const card=n('article','card finance-stat');
+   card.append(n('h3','mb-2',title));
+   if(row)card.append(n('b','text-break',row.label),n('p','hint',money(row.received)+' recebidos · '+money(row.paid)+' pagos · Saldo de '+money(row.net)+(row.clicks?' · '+row.clicks+' cliques':'')));
+   card.append(n('p','mb-0',reason));
+   return card;
+  }));
   renderCommercial();
   $('cash-metrics').replaceChildren(stat('Recebido no mês',s.received,'Comissões confirmadas em caixa'),stat('Pago no mês',s.paid,'Despesas efetivamente pagas'),stat('Resultado de caixa',s.net,'Recebido menos pago no mês'),stat('Saldo registrado',s.allNet,'Movimentações desde o início'));
   $('pending-metrics').replaceChildren(stat('Comissões estimadas',s.estimated,'Ainda não aprovadas'),stat('Comissões aprovadas',s.approved,'Aguardando recebimento'),stat('Despesas a pagar',s.pending,'Ainda não pagas'));

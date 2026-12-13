@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decisions } from '../assets/ceo-decisions.js';
+const base={month:'2026-12',products:[{id:'p',name:'P'}],campaigns:[{id:'a',name:'A',target:'p'},{id:'b',name:'B',target:'catalog'}],metrics:null};
+const entry={campaign_id:'a',cash_date:'2026-12-01',amount:500,status:'received'};
+const run=(...entries)=>decisions({...base,entries}).map(d=>d.title);
+test('Sem caixa confirmado não prioriza',()=>assert.deepEqual(run({...entry,status:'estimated'}),['Aguardando dados do mês']));
+test('Produto positivo com origem conhecida',()=>assert.deepEqual(run(entry),['Priorizar teste de conteúdo']));
+test('Sem origem suspende destaque',()=>assert.deepEqual(run(entry,{...entry,campaign_id:null}),['Conferir vínculos das campanhas']));
+test('Catálogo não identifica produto',()=>assert.deepEqual(run({...entry,campaign_id:'b'}),['Separar campanhas por produto']));
+test('Campanha negativa exige revisão',()=>assert.deepEqual(run({...entry,status:'paid'}),['Revisar campanha']));
+test('Cliques sozinhos só sugerem conferência',()=>assert.equal(decisions({...base,entries:[],metrics:[{campaign:'a',event:'p',clicks:4}]})[0].title,'Conferir repasses'));
