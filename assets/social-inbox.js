@@ -1,7 +1,9 @@
 (() => {
   const $ = id => document.getElementById('ig-' + id);
   const formats = { IMAGE: 'Foto', VIDEO: 'Vídeo', REELS: 'Reels', CAROUSEL_ALBUM: 'Carrossel' };
-  const statuses = { awaiting_review: 'Em revisão', reviewed: 'Liberada para envio', rejected: 'Recusada' };
+  const statuses = { awaiting_review: 'Em revisão', reviewed: 'Liberada para envio', rejected: 'Recusada', sent: 'Envio registrado' };
+  const topics = { price:'Preço', link:'Link', delivery:'Entrega', other:'Outros' };
+  let assistSettings = null;
   const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
   const formatDate = value => Number.isFinite(Date.parse(value)) ? dateFormat.format(new Date(value)) : '';
   let media = [];
@@ -73,8 +75,9 @@
   function renderComments() {
     const term = $('comment-search').value.trim().toLowerCase().replace(/^@/, '');
     const status = $('comment-state').value;
+    const topic = $('comment-topic').value;
     const filtered = comments.filter(item =>
-      (status === 'all' || item.status === status) &&
+      (status === 'all' || item.status === status) && (!topic || item.topic === topic) &&
       (item.text.toLowerCase().includes(term) || item.username.toLowerCase().includes(term)));
     $('comment-count').textContent = `${filtered.length} de ${comments.length} comentários carregados`;
     $('comments-list').replaceChildren(...filtered.map(item => {
@@ -82,6 +85,7 @@
       row.append(node('strong', item.username ? '@' + item.username : 'Perfil indisponível'));
       row.append(node('p', item.text || 'Sem texto'), node('small', formatDate(item.date)));
       const actions = node('div', '', 'actions');
+      if (topics[item.topic]) actions.append(node('span', topics[item.topic], 'badge'));
       if (statuses[item.status]) actions.append(node('span', statuses[item.status], 'badge'));
       if (!item.status || item.status === 'rejected') {
         actions.append(button('Escrever resposta', () => {
@@ -206,7 +210,7 @@
       $('account').replaceChildren(...accounts.map(item => new Option(item.name || 'Conta Instagram', item.id)));
       if (accounts.some(item => item.id === previous)) $('account').value = previous;
       $('workspace').hidden = false;
-      await loadMedia();
+      await Promise.all([loadMedia(), loadAssist()]);
     } catch (error) {
       window.adminFeedback.set('ig-status', error.message);
     } finally {
@@ -214,15 +218,63 @@
     }
   }
 
+  function renderAssist() {
+    const matches = assistSettings?.account === $('account').value;
+    $('assist-enabled').checked = Boolean(matches && assistSettings.enabled);
+    $('assist-destination').value = matches ? assistSettings.destination : 'bio';
+    $('assist-scan').disabled = !matches || !assistSettings?.enabled;
+    $('assist-status').textContent = !assistSettings ? 'Configuração indisponível.'
+      : !assistSettings.enabled ? 'Rascunhos programados desligados.'
+      : !matches ? 'Rascunhos programados ativos em outra conta.'
+      : [assistSettings.last_run ? dateFormat.format(assistSettings.last_run) : '', assistSettings.last_status].filter(Boolean).join(' · ');
+  }
+
+  async function loadAssist() {
+    try { assistSettings = (await api('inbox_settings')).settings; }
+    catch { assistSettings = null; }
+    renderAssist();
+  }
+
+  $('assist-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!assistSettings) return;
+    const enabled = $('assist-enabled').checked;
+    if (!enabled && assistSettings.enabled && assistSettings.account !== $('account').value) {
+      $('assist-status').textContent = 'Selecione a conta ativa para desligar os rascunhos.';
+      return;
+    }
+    const fields = $('assist-form').querySelector('fieldset');
+    fields.disabled = true;
+    try {
+      assistSettings = (await api('save_inbox', {}, {
+        enabled, account:$('account').value, version:assistSettings.version, destination:$('assist-destination').value,
+      })).settings;
+      renderAssist();
+    } catch (error) { $('assist-status').textContent = error.message; }
+    finally { fields.disabled = false; }
+  });
+
+  $('assist-scan').addEventListener('click', async () => {
+    $('assist-scan').disabled = true;
+    try {
+      const result = await api('scan_inbox', {}, {});
+      if (result.drafted && activeMedia) await loadComments(activeMedia);
+      $('assist-status').textContent = result.note;
+      if (result.drafted) window.dispatchEvent(new Event('social-draft-created'));
+    } catch (error) { $('assist-status').textContent = error.message; }
+    finally { $('assist-scan').disabled = !assistSettings?.enabled || $('account').value !== assistSettings.account; }
+  });
+
   $('refresh').addEventListener('click', refresh);
   window.addEventListener('social-connection-changed', refresh);
-  $('account').addEventListener('change', () => loadMedia());
+  $('account').addEventListener('change', () => { renderAssist(); loadMedia(); });
   $('media-more').addEventListener('click', () => loadMedia(true));
   $('comments-more').addEventListener('click', () => loadComments(activeMedia, true));
   $('media-search').addEventListener('input', renderMedia);
   $('media-type').addEventListener('change', renderMedia);
   $('comment-search').addEventListener('input', renderComments);
   $('comment-state').addEventListener('change', renderComments);
+  $('comment-topic').addEventListener('change', renderComments);
   $('cancel').addEventListener('click', () => $('editor').close());
   $('editor').addEventListener('cancel', event => { if ($('save').disabled) event.preventDefault(); });
   $('editor-form').addEventListener('submit', async event => {

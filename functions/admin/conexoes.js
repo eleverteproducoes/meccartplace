@@ -67,6 +67,22 @@ ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'
   <div id="ig-workspace" hidden>
     <label class="form-label" for="ig-account">Conta profissional</label>
     <select class="form-select" id="ig-account"></select>
+    <form id="ig-assist-form">
+      <fieldset>
+        <legend>Rascunhos programados</legend>
+        <label class="form-check form-switch"><input class="form-check-input" type="checkbox" id="ig-assist-enabled">
+          <span class="form-check-label">Preparar respostas da conta selecionada</span></label>
+        <div class="ig-filters">
+          <label>Destino da resposta<select class="form-select" id="ig-assist-destination"><option value="bio">Link na Bio</option>
+            <option value="whatsapp">WhatsApp comercial na bio</option></select></label>
+          <div class="actions">
+            <button type="submit" class="btn btn-outline-primary">Salvar automação</button>
+            <button id="ig-assist-scan" type="button" class="btn btn-outline-secondary">Consultar agora</button>
+          </div>
+        </div>
+        <p class="hint" id="ig-assist-status" role="status">Os rascunhos seguem para revisão antes do envio manual.</p>
+      </fieldset>
+    </form>
     <div class="ig-columns">
       <section aria-labelledby="ig-media-title">
         <h3 id="ig-media-title">Publicações</h3>
@@ -91,7 +107,11 @@ ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'
             <label>Status da resposta<select class="form-select" id="ig-comment-state">
               <option value="all">Todos</option><option value="">Sem rascunho</option>
               <option value="awaiting_review">Em revisão</option><option value="reviewed">Liberada para envio</option>
-              <option value="rejected">Recusada</option>
+              <option value="rejected">Recusada</option><option value="sent">Envio registrado</option>
+            </select></label>
+            <label>Assunto<select class="form-select" id="ig-comment-topic">
+              <option value="">Todos</option><option value="price">Preço</option><option value="link">Link</option>
+              <option value="delivery">Entrega</option><option value="other">Outros</option>
             </select></label>
           </div>
           <p id="ig-comment-count" class="hint" role="status"></p>

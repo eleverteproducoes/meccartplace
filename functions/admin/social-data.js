@@ -1,4 +1,4 @@
-import { instagramInbox } from '../../lib/instagram-inbox.js';
+import { disableInstagramAssist, instagramInbox } from '../../lib/instagram-inbox.js';
 import { disconnectSocial, listSocial, saveOAuthToken, saveSocialLink } from '../../lib/social-oauth.js';
 
 function readCookie(request, name) {
@@ -17,7 +17,7 @@ export async function onRequestGet({ request, env }) {
   const callbackUrl = new URL('/admin/social-data?action=callback', url.origin).href;
   const metaConfigured = Boolean(env.META_APP_ID && env.META_APP_SECRET);
 
-  if (['accounts', 'media', 'comments'].includes(action)) {
+  if (['accounts', 'media', 'comments', 'inbox_settings'].includes(action)) {
     return instagramInbox(env, action, Object.fromEntries(url.searchParams));
   }
 
@@ -87,12 +87,13 @@ export async function onRequestPost({ request, env }) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body.action !== 'string') return Response.json({ error: 'Ação inválida.' }, { status: 400 });
 
-  if (['draft','agent_draft'].includes(body.action)) return instagramInbox(env, body.action, body);
+  if (['draft','agent_draft','save_inbox','scan_inbox'].includes(body.action)) return instagramInbox(env, body.action, body);
 
   if (body.action === 'save') {
     const ok = await saveSocialLink(env.TRAFFIC_DB, body.id, body.handle, body.url);
     if (!ok) return Response.json({ error: 'Confira o endereço (https://...).' }, { status: 400 });
   } else if (body.action === 'disconnect') {
+    if (body.id === 'instagram') await disableInstagramAssist(env.TRAFFIC_DB);
     await disconnectSocial(env.TRAFFIC_DB, body.id);
   } else {
     return Response.json({ error: 'Ação desconhecida.' }, { status: 400 });

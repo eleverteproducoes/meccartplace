@@ -402,6 +402,7 @@
   }
 
   function loadCreative(c) {
+    clearHandoff();
     state.currentCreativeId = c.id || '';
     state.currentVersion = c.updated_at;
     state.currentProductId = c.product_id || '';
@@ -437,6 +438,7 @@
   }
 
   function loadProduct(p) {
+    clearHandoff();
     state.currentCreativeId = '';
     state.currentVersion = 0;
     state.originalScenes = [];
@@ -496,6 +498,79 @@
     if (!res.ok) throw Error(data.error || 'Erro ao comunicar com o servidor.');
     return data;
   }
+
+  let handoffTicket = 0;
+  let handoffPacket = null;
+
+  function clearHandoff() {
+    handoffTicket++;
+    handoffPacket = null;
+    $('pub-handoff-packet').hidden = true;
+    $('pub-handoff-status').textContent = '';
+    $('pub-handoff-prepare').disabled = false;
+  }
+
+  async function handoffRequest(action, id, version) {
+    const response = await fetch('/admin/publication-handoff', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action,id,version}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || 'Não foi possível preparar a publicação.');
+    return data;
+  }
+
+  $('pub-handoff-prepare').onclick = async () => {
+    clearHandoff();
+    const ticket = handoffTicket;
+    $('pub-handoff-prepare').disabled = true;
+    $('pub-handoff-status').textContent = 'Conferindo a versão aprovada…';
+    try {
+      const {packet} = await handoffRequest('prepare',state.currentCreativeId,state.currentVersion);
+      if (ticket !== handoffTicket) return;
+      handoffPacket = packet;
+      $('pub-handoff-caption').value = packet.caption;
+      $('pub-handoff-link').value = packet.shareUrl;
+      $('pub-handoff-network').href = packet.destination;
+      $('pub-handoff-network').textContent = 'Abrir ' + ({instagram:'Instagram',facebook:'Meta Business Suite',whatsapp:'WhatsApp Web'})[packet.channel];
+      $('pub-handoff-editor').hidden = !packet.videoEditor;
+      if (packet.videoEditor) $('pub-handoff-editor').href = '/admin/criativos?video=' + encodeURIComponent(packet.id) + '#editor-video';
+      $('pub-handoff-record').hidden = packet.status === 'published';
+      $('pub-handoff-record').disabled = false;
+      $('pub-handoff-packet').hidden = false;
+      $('pub-handoff-status').textContent = packet.tracked ? 'Link atribuído à campanha ativa.'
+        : 'Link direto para o produto na vitrine. Atribuição disponível com uma campanha ativa.';
+    } catch (error) { if (ticket === handoffTicket) $('pub-handoff-status').textContent = error.message; }
+    finally { if (ticket === handoffTicket) $('pub-handoff-prepare').disabled = false; }
+  };
+
+  $('pub-handoff-copy').onclick = async () => {
+    if (!handoffPacket) return;
+    const ticket = handoffTicket;
+    try {
+      const {packet} = await handoffRequest('prepare',handoffPacket.id,handoffPacket.version);
+      if (ticket !== handoffTicket) return;
+      await navigator.clipboard.writeText(packet.caption + '\n\n' + packet.shareUrl);
+      $('pub-handoff-status').textContent = 'Legenda aprovada e link copiados.';
+    } catch (error) {
+      if (ticket !== handoffTicket) return;
+      $('pub-handoff-status').textContent = error.message;
+      $('pub-handoff-caption').select();
+    }
+  };
+
+  $('pub-handoff-record').onclick = async () => {
+    if (!handoffPacket || !window.confirm('Você já publicou esta versão na rede social?')) return;
+    const ticket = handoffTicket;
+    $('pub-handoff-record').disabled = true;
+    try {
+      await handoffRequest('record_published',handoffPacket.id,handoffPacket.version);
+      if (ticket !== handoffTicket) return;
+      $('pub-handoff-record').hidden = true;
+      $('pub-handoff-status').textContent = 'Publicação manual registrada no painel.';
+    } catch (error) {
+      if (ticket === handoffTicket) $('pub-handoff-status').textContent = error.message;
+    } finally { if (ticket === handoffTicket) $('pub-handoff-record').disabled = false; }
+  };
 
   async function approvedVersion() {
     const { creative } = await apiPost({ action: 'creative_export', id: state.currentCreativeId, version: state.currentVersion });

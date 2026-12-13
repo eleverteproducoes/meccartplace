@@ -154,6 +154,23 @@ ${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicaca
       <button id="pub-copy-caption" type="button" class="btn btn-outline-secondary">Copiar legenda aprovada</button>
     </div>
     <p class="hint">Salvar uma edição exige nova aprovação no Estúdio da Maya. A exportação usa a versão salva.</p>
+    <section class="card panel mt-3" aria-labelledby="pub-handoff-title">
+      <h2 id="pub-handoff-title">Publicação assistida</h2>
+      <button id="pub-handoff-prepare" type="button" class="btn btn-outline-primary">Preparar versão aprovada</button>
+      <p id="pub-handoff-status" role="status" class="hint"></p>
+      <div id="pub-handoff-packet" hidden>
+        <label for="pub-handoff-caption">Legenda aprovada</label>
+        <textarea id="pub-handoff-caption" class="form-control" readonly rows="4"></textarea>
+        <label for="pub-handoff-link">Link do produto</label>
+        <input id="pub-handoff-link" class="form-control" type="url" readonly>
+        <div class="actions">
+          <button id="pub-handoff-copy" type="button" class="btn btn-primary">Copiar legenda e link</button>
+          <a id="pub-handoff-network" class="btn btn-outline-primary" target="_blank" rel="noopener noreferrer">Abrir rede social</a>
+          <a id="pub-handoff-editor" class="btn btn-outline-secondary" hidden>Exportar no Editor 9:16</a>
+          <button id="pub-handoff-record" type="button" class="btn btn-outline-secondary">Registrar publicação manual</button>
+        </div>
+      </div>
+    </section>
   </section>
 
   <aside class="phone-stage">

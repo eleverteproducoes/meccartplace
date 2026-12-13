@@ -1963,3 +1963,118 @@ test('Worker cron runs the scheduled reference audit through Lucas', async t => 
   assert.match(log.detail,/1 verificadas, 1 inconclusivas, 0 pausas/);
  } finally { d.close(); }
 });
+
+test('scheduled Instagram inbox classifies, redacts and drafts only unanswered questions for the selected account', async t => {
+ const { runInstagramAssist } = await import('../lib/instagram-inbox.js');
+ const { readStoreAutopilot, updateStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const social = await import('../functions/admin/social-data.js');
+ const { onRequestPost: review } = await import('../functions/admin/review-data.js');
+ const d = db();
+ const origin = 'https://preview.example.test';
+ const env = { TRAFFIC_DB:d, MELI_TOKEN_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url') };
+ const post = (handler,path,body) => handler({env,request:new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ const configure = (body) => post(social.onRequestPost,'/admin/social-data',{action:'save_inbox',...body});
+ const now = Date.now();
+ const timestamp = new Date(now-60000).toISOString();
+ let stopDuringRead = false;
+ let newComment = false;
+ const calls = [];
+ try {
+  await ensureTeam(d);
+  await saveOAuthToken(d,'instagram','Fixture','user-token',env);
+  t.mock.method(globalThis,'fetch',async (href,options)=>{
+   const url = new URL(href);
+   const path = url.pathname;
+   calls.push(path);
+   assert.equal(url.hostname,'graph.facebook.com');
+   assert.equal(options.method,undefined);
+   if (path.endsWith('/me/accounts')) return Response.json({data:[
+    {access_token:'one-token',instagram_business_account:{id:'10',username:'store'}},
+    {access_token:'other-token',instagram_business_account:{id:'22',username:'other'}},
+   ]});
+   assert.equal(url.searchParams.get('access_token'),'one-token');
+   if (path.endsWith('/10/media')) return Response.json({data:[{id:'56',permalink:'https://www.instagram.com/reel/media/'}]});
+   assert.ok(path.endsWith('/56/comments'));
+   if (stopDuringRead) await updateStoreAutopilot(d,{action:'stop'});
+   return Response.json({data:[
+    {id:'1',username:'visitor',text:'Qual o preço? teste@dominio.example',timestamp},
+    {id:'2',username:'visitor',text:'Quanto tempo demora?',timestamp},
+    {id:'3',username:'visitor',text:'Manda o link?',timestamp},
+    {id:'4',username:'visitor',text:'Qual o valor?',timestamp,replies:{data:[{id:'400'}]}},
+    {id:'5',username:'store',text:'Quanto custa?',timestamp},
+    {id:'6',username:'visitor',text:'Ótimo conteúdo',timestamp},
+    {id:'7',username:'visitor',text:'Qual o preço?',timestamp:new Date(now-4*86400000).toISOString()},
+    {id:'8',username:'visitor',text:'Qual o preço?',timestamp,hidden:true},
+    ...(newComment ? [{id:'9',username:'visitor',text:'Tem link?',timestamp}] : []),
+   ]});
+  });
+  assert.equal((await runInstagramAssist(env,now)).status,'disabled');
+  assert.equal(calls.length,0);
+  assert.equal((await configure({enabled:true,account:'99',version:1,destination:'bio'})).status,404);
+  assert.equal((await configure({enabled:true,account:'10',version:1,destination:'whatsapp'})).status,409);
+  assert.equal((await configure({enabled:true,account:'10',version:1,destination:'bio'})).status,200);
+  assert.equal((await runInstagramAssist(env,now)).drafted,3);
+  assert.equal((await runInstagramAssist(env,now+1000)).status,'waiting');
+  assert.equal((await runInstagramAssist(env,now+1800000)).drafted,0);
+  const {results} = await d.prepare("SELECT id,payload_json,status FROM ai_proposals WHERE kind='social_reply' ORDER BY id").all();
+  assert.deepEqual(results.map(r=>JSON.parse(r.payload_json).topic),['price','delivery','link']);
+  assert.ok(results.every(r=>r.status==='awaiting_review' && JSON.parse(r.payload_json).url.includes('/reel/media/')));
+  assert.doesNotMatch(results[0].payload_json,/teste@dominio/);
+  assert.equal((await post(review,'/admin/review-data',{id:'ig-reply-1',action:'record_reply_sent'})).status,409);
+  assert.ok(await reviewAgentUpdate(env,'ig-reply-1',true));
+  assert.equal((await post(review,'/admin/review-data',{id:'ig-reply-1',action:'record_reply_sent'})).status,200);
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id='ig-reply-1'").first()).status,'sent');
+  stopDuringRead = true;
+  newComment = true;
+  assert.equal((await runInstagramAssist(env,now+3600000)).drafted,0);
+  assert.equal(await d.prepare("SELECT id FROM ai_proposals WHERE id='ig-reply-9'").first(),null);
+  const stopped = await readStoreAutopilot(d);
+  assert.equal(stopped.emergency_stop,1);
+  assert.equal((await configure({enabled:false})).status,200);
+  assert.equal((await runInstagramAssist(env,now+5400000)).status,'disabled');
+ } finally { d.close(); }
+});
+
+test('assisted publication requires approval, listing media and fresh price and records only the manual confirmation', async () => {
+ const { onRequestPost } = await import('../functions/admin/publication-handoff.js');
+ const { ensureMedia } = await import('../lib/media.js');
+ const { saveManualCreative, updateCreativeStatus } = await import('../lib/ai-team.js');
+ const d = db();
+ const origin = 'https://preview.example.test';
+ const env = {TRAFFIC_DB:d};
+ const url = origin+'/admin/publication-handoff';
+ const call = (action,id,version,from=origin) => onRequestPost({env,request:new Request(url,{method:'POST',
+  headers:{Origin:from,'Content-Type':'application/json'},body:JSON.stringify({action,id,version}),
+ })});
+ try {
+  await ensureTeam(d);
+  await ensureMedia(d);
+  await ensureMarketing(d);
+  const original = await readSite(d);
+  const asset = '7'.repeat(64);
+  const product = {...original.products[0],image:'/media/'+asset+'.webp'};
+  const site = {...original,revision:1,products:[product]};
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(site)).run();
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind(asset,'fixture',20,1,new Uint8Array(20)).run();
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:14990});
+  const campaign = {id:'c-'+'5'.repeat(24),name:'Campanha',channel:'facebook',medium:'social',status:'planned',date:today(),caption:'',target:product.id};
+  assert.ok(await saveCampaign(d,campaign,0));
+  const draft = await saveManualCreative(d,{productId:product.id,imageUrl:product.image,campaignId:campaign.id,
+   priceLabel:(149.9).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),caption:'Publicidade · link de afiliado.'},{site});
+  assert.equal((await call('prepare',draft.id,draft.version,'https://outro.example')).status,403);
+  assert.equal((await call('prepare',draft.id,draft.version)).status,409);
+  assert.ok(await updateCreativeStatus(d,draft.id,'approved',draft.version));
+  const base = (await (await call('prepare',draft.id,draft.version)).json()).packet;
+  assert.equal(base.destination,'https://business.facebook.com/');
+  assert.equal(base.tracked,false);
+  assert.equal(base.shareUrl,origin+'/#'+product.id);
+  assert.ok(await saveCampaign(d,{...campaign,status:'active'},1));
+  const active = (await (await call('prepare',draft.id,draft.version)).json()).packet;
+  assert.equal(new URL(active.shareUrl).searchParams.get('mc_campaign'),campaign.id);
+  assert.equal((await call('record_published',draft.id,draft.version)).status,200);
+  assert.equal((await call('record_published',draft.id,draft.version)).status,200);
+  assert.equal((await d.prepare('SELECT version FROM creative_publications WHERE creative_id=?').bind(draft.id).first()).version,draft.version);
+  await d.prepare('UPDATE offer_price_history SET checked_at=?').bind(Date.now()-86400001).run();
+  assert.equal((await call('prepare',draft.id,draft.version)).status,409);
+ } finally { d.close(); }
+});

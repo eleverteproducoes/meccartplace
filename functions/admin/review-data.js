@@ -20,6 +20,15 @@ export async function onRequestPost({request,env}){
  if(request.headers.get('Origin')!==new URL(request.url).origin||request.headers.get('Content-Type')!=='application/json')
   return json({error:'Origem ou formato inválido.'},403);
  const body=await request.json().catch(()=>null);
+ if (body?.action === 'record_reply_sent') {
+  if (typeof body.id !== 'string' || !/^ig-reply-\d{1,30}$/.test(body.id)) return json({error:'Resposta inválida.'},400);
+  try {
+   const result = await env.TRAFFIC_DB.prepare(`UPDATE ai_proposals SET status='sent',detail='Envio manual informado pela administração.'
+    WHERE id=? AND kind='social_reply' AND status='reviewed'`).bind(body.id).run();
+   if (!result.meta.changes) return json({error:'A resposta precisa estar aprovada e ainda sem registro de envio.'},409);
+   return json({ok:true,status:'sent'});
+  } catch { return json({error:'Não foi possível registrar o envio.'},503); }
+ }
  if(typeof body?.id!=='string'||body.id.length>128||typeof body.approve!=='boolean'||(body.revision!==undefined&&(!Number.isSafeInteger(body.revision)||body.revision<0)))
   return json({error:'Decisão inválida.'},400);
  try{

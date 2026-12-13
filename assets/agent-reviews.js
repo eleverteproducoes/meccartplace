@@ -192,7 +192,40 @@ function render(item) {
   const votes = votesBlock(item);
   if (votes) section.append(votes);
   if (item.executive_rationale) section.append(element('p', 'Parecer do CEO: ' + item.executive_rationale, 'decision-rationale'));
-  if (item.status === 'reviewed') return section;
+  if (item.kind === 'social_reply' && item.status === 'reviewed') {
+    const actions = element('div', undefined, 'actions');
+    const text = element('textarea', undefined, 'form-control');
+    text.value = item.payload.reply || '';
+    text.readOnly = true;
+    text.setAttribute('aria-label','Resposta aprovada');
+    const copy = element('button','Copiar resposta aprovada','btn btn-primary');
+    copy.type = 'button';
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(text.value); copy.textContent = 'Resposta copiada'; }
+      catch { text.select(); }
+    };
+    const record = element('button','Registrar envio manual','btn btn-outline-secondary');
+    record.type = 'button';
+    const message = element('p','','hint');
+    message.setAttribute('role','status');
+    record.onclick = async () => {
+      if (!window.confirm('Você já enviou esta resposta no Instagram?')) return;
+      record.disabled = true;
+      try {
+        const response = await fetch('/admin/review-data',{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'record_reply_sent',id:item.id}),
+        });
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error);
+        message.textContent = 'Envio registrado no painel.';
+        record.hidden = true;
+      } catch (error) { message.textContent = error.message; record.disabled = false; }
+    };
+    actions.append(copy,record);
+    section.append(text,actions,message);
+  }
+  if (['reviewed','sent'].includes(item.status)) return section;
   if (!item.actionable) section.append(element('p', item.ceoSupported
     ? 'Confira a sugestão e faça o ajuste pelo editor ou pelo monitor de ofertas.'
     : 'A alteração ainda precisa de decisão favorável do CEO.', 'hint'));

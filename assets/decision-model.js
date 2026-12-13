@@ -51,6 +51,7 @@ export function decisionResult(item) {
     return catalogChangeKinds.includes(item.kind) ? { group: 'review', label: 'Aguarda aplicação' } : { group: 'manual', label: 'Liberado para uso manual' };
   if (['approved', 'awaiting_review'].includes(item.status))
     return { group: 'review', label: 'Aguarda revisão administrativa' };
+  if (item.status === 'sent') return { group: 'closed', label: 'Envio registrado pela administração' };
   if (item.status === 'rejected') return { group: 'closed', label: 'Rejeitada' };
   if (item.status === 'vetoed') return { group: 'closed', label: 'Vetada pelo CEO' };
   if (item.status === 'unchanged') return { group: 'closed', label: 'Sem alteração no site' };
