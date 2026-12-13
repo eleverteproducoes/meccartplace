@@ -5,30 +5,41 @@ export function onRequestGet() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visão geral | MECCARTPLACE</title>
+<title>Comando executivo | MECCARTPLACE</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
+<link rel="stylesheet" href="/assets/executive.css">
 <script src="/assets/admin.js" defer></script>
-<script src="/assets/operator-queue.js" defer></script>
+<script src="/assets/operator-queue.js" type="module"></script>
 <script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
 ${sidebar('/admin')}
 <main id="visao-geral">
   <header class="page-header">
     <div>
-      <h1>Visão geral</h1>
+      <h1>Comando executivo</h1>
       <p id="status" class="admin-loading" role="status">Buscando métricas…</p>
     </div>
     <fieldset class="periods">
-      <legend>Período</legend>
+      <legend>Período do tráfego</legend>
       <label><input type="radio" name="period" value="1"><span>1 h</span></label>
       <label><input type="radio" name="period" value="6"><span>6 h</span></label>
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
-${workspaceLinks([['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
+${workspaceLinks([['comando','Comando'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
+  <section id="comando" aria-label="Centro de comando executivo">
+    <div class="exec-top"><div><h2>Resumo da operação</h2><p id="exec-status" class="hint" role="status">Consolidando indicadores…</p></div>
+    <div class="d-flex gap-2 flex-wrap"><a class="btn btn-outline-danger btn-sm" href="#piloto-automatico">Acessar freio de emergência</a><button id="exec-refresh" class="btn btn-outline-secondary btn-sm">Atualizar resumo</button></div></div>
+    <div id="exec-cards"></div>
+    <div class="exec-columns">
+    <section class="card panel"><h2>O que precisa de atenção</h2><div id="exec-actions"></div></section>
+    <section class="card panel"><h2>Oportunidades e decisões</h2><div id="exec-next"></div></section>
+    </div>
+    <p class="hint mt-3">O período do topo controla apenas os dados de tráfego e produtos. As comissões e despesas seguem o mês de caixa em São Paulo.</p>
+  </section>
   <nav class="mc-flow" aria-label="Da oferta à divulgação" data-workspace-for="visao-operacional">
     <a href="/admin/editor#catalogo"><small>01</small>Produtos</a>
     <a href="/admin/ofertas#comparar"><small>02</small>Comparar ofertas</a>
@@ -37,7 +48,7 @@ ${workspaceLinks([['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], 
     <a href="/admin/publicacao#editar-criativo"><small>05</small>Preparar publicação</a>
   </nav>
   <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
-  <section id="piloto-automatico" class="card panel" style="margin-bottom:18px">
+  <section data-workspace-for="visao-operacional" id="piloto-automatico" class="card panel" style="margin-bottom:18px">
     <div class="panel-header">
       <div><h2>Piloto automático</h2><p id="autopilot-status" class="hint" role="status">Carregando configuração…</p></div>
       <button type="button" id="autopilot-stop" class="btn btn-danger" disabled>Freio de Emergência</button>
@@ -62,7 +73,7 @@ ${workspaceLinks([['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], 
       </fieldset>
     </form>
   </section>
-  <section class="card panel" style="margin-bottom:18px" aria-labelledby="bulletin-title">
+  <section data-workspace-for="visao-operacional" class="card panel" style="margin-bottom:18px" aria-labelledby="bulletin-title">
     <h2 id="bulletin-title">Boletim Único Diário</h2>
     <div id="operator-bulletin" aria-live="polite"><p class="hint">Carregando atividade de hoje…</p></div>
   </section>
@@ -74,7 +85,7 @@ ${workspaceLinks([['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], 
     <div id="operator-pipeline" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:14px"></div>
     <div id="operator-queue" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"></div>
   </section>
-  <div class="metrics">
+  <div class="metrics" data-workspace-for="trafego">
     <section class="card"><h2>Visualizações</h2><strong id="views">—</strong><p id="view-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques em ofertas</h2><strong id="clicks">—</strong><p id="click-change">No período selecionado</p></section>
     <section class="card"><h2>Cliques por 100 visualizações</h2><strong id="click-rate">—</strong><p>Pode incluir cliques repetidos</p></section>

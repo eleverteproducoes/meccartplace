@@ -1,4 +1,7 @@
+import {executiveView} from './executive.js';
 (() => {
+ const execRefresh=document.getElementById('exec-refresh'),execStatus=document.getElementById('exec-status');
+ execRefresh.addEventListener('click',()=>load());
  const list=document.getElementById('operator-queue');
  const refresh=document.getElementById('operator-refresh');
  const status=document.getElementById('operator-status');
@@ -104,6 +107,7 @@
    saving = false;
    if (input.action === 'save') dirty = false;
    renderAutopilot(data.autopilot);
+   await load();
   } catch (error) {
    autopilotStatus.textContent = error.message || 'Não foi possível salvar.';
   } finally {
@@ -163,16 +167,22 @@
  }
 
  async function load(){
+  if(refresh.disabled)return;
+  execRefresh.disabled=true;
+  execStatus.textContent='Atualizando resumo…';
   refresh.disabled=true;
   status.textContent='Consultando pendências…';
   try{
    const response=await fetch('/admin/operator-data',{cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
    if(!response.ok)throw Error();
    const data=await response.json();
+   executiveView(data);
+   execStatus.textContent='Atualizado em '+date.format(data.now)+' · São Paulo';
    render(data);renderAutopilot(data.autopilot);renderBulletin(data.bulletin);status.textContent='Atualizada em '+date.format(data.now)+'.';
   }catch{
+   execStatus.textContent='Resumo indisponível. Os dados anteriores podem estar desatualizados.';
    status.textContent='Não foi possível atualizar a fila.'+(list.children.length?' Exibindo a última consulta.':'');
-  }finally{refresh.disabled=false;}
+  }finally{execRefresh.disabled=false;refresh.disabled=false;}
  }
  refresh.addEventListener('click',load);
  load();
