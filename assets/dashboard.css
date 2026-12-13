@@ -1,0 +1,59 @@
+/* Executive dashboard hierarchy and responsive controls */
+.dashboard-header{align-items:flex-end}
+.dashboard-title{min-width:0}
+.dashboard-eyebrow{margin:0 0 6px!important;color:var(--accent)!important;font-size:.72rem!important;font-weight:750;letter-spacing:.11em;text-transform:uppercase}
+.dashboard-intro{max-width:60ch;margin:7px 0 10px!important;color:var(--muted);font-size:.94rem}
+.dashboard-live{display:inline-flex;align-items:center;min-height:24px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:.78rem}
+.dashboard-live::before{width:7px;height:7px;margin-inline-end:7px;border-radius:50%;background:var(--accent)}
+.dashboard-live[data-state=live]::before{background:var(--chart-clicks)}
+.dashboard-live[data-state=error]::before{background:var(--error)}
+.dashboard-periods{flex:0 0 auto}
+.dashboard-command-head{align-items:flex-end;margin-block-end:14px}
+.dashboard-command-head h2{font-size:1.15rem}
+.dashboard-command-actions,.dashboard-shortcuts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dashboard-command-actions .btn,.dashboard-shortcuts .btn,.dashboard-quick-actions .btn{display:inline-flex;align-items:center;justify-content:center;min-block-size:38px}
+.dashboard-shortcuts{padding-block:0 16px;border-bottom:1px solid var(--line)}
+.exec-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;margin-block:16px}
+#exec-cards.exec-kpi-grid a{min-block-size:126px;padding:16px;border-radius:12px;background:var(--surface);border-color:var(--line);box-shadow:var(--shadow)}
+#exec-cards.exec-kpi-grid a span{color:var(--muted);font-size:.8rem}
+#exec-cards.exec-kpi-grid a b{font-size:clamp(1.25rem,2.2vw,1.8rem);line-height:1.2;font-variant-numeric:tabular-nums}
+#exec-cards.exec-kpi-grid a small{margin-block-start:auto;color:var(--muted);font-size:.78rem;line-height:1.4}
+#exec-cards.exec-kpi-grid a.exec-risk{border-inline-start:3px solid #d9901a}
+.dashboard-exec-columns{gap:14px;margin-block:0 16px}
+.dashboard-exec-columns .card.panel{padding:clamp(16px,2vw,22px)}
+.dashboard-exec-columns h2{margin-block-end:8px}
+.dashboard-exec-columns a{min-block-size:64px;padding-block:12px;padding-inline:0 28px;border-color:var(--line)}
+.dashboard-exec-columns a:last-child{border:0}
+.dashboard-exec-columns a:after{inset-inline-end:4px}
+.dashboard-quick-actions{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.mc-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:10px;margin-block:16px}
+.mc-flow a{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;gap:10px;min-block-size:62px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:650;line-height:1.35}
+.mc-flow small{display:grid;place-items:center;inline-size:30px;block-size:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:.72rem;font-weight:750}
+.dashboard-command-actions .btn:focus-visible,.dashboard-shortcuts .btn:focus-visible,.dashboard-quick-actions .btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media (hover:hover) and (pointer:fine){
+ .dashboard-command-actions .btn,.dashboard-shortcuts .btn,.dashboard-quick-actions .btn,.mc-flow a{transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),transform 150ms cubic-bezier(0.23,1,0.32,1)}
+ .dashboard-command-actions .btn:hover,.dashboard-shortcuts .btn:hover,.dashboard-quick-actions .btn:hover,.mc-flow a:hover{transform:translateY(-1px)}
+}
+@media(max-width:760px){
+ .dashboard-header{align-items:flex-start}
+ .dashboard-periods{width:max-content;max-width:100%}
+ .dashboard-command-actions{width:100%}
+ .dashboard-command-actions .btn{flex:1 1 auto}
+ .dashboard-shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+ .dashboard-shortcuts .btn{width:100%}
+ .dashboard-quick-actions{align-items:stretch}
+}
+@media(max-width:440px){
+ .dashboard-intro{font-size:.88rem}
+ .dashboard-command-actions{display:grid;grid-template-columns:1fr}
+ .dashboard-command-actions .btn{width:100%}
+ .dashboard-exec-columns a{padding-inline-end:24px}
+ .dashboard-quick-actions{display:grid;grid-template-columns:1fr}
+ .mc-flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:320px){.mc-flow{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){
+ #exec-cards a,.exec-columns a,.dashboard-command-actions .btn,.dashboard-shortcuts .btn,.dashboard-quick-actions .btn,.mc-flow a{
+  transition-property:color,background-color,border-color,opacity!important;transition-duration:.01ms!important;transform:none!important
+ }
+}

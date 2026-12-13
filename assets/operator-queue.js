@@ -1,6 +1,7 @@
 import {executiveView} from './executive.js';
 (() => {
  const execRefresh=document.getElementById('exec-refresh'),execStatus=document.getElementById('exec-status');
+ const execCards=document.getElementById('exec-cards');
  execRefresh.addEventListener('click',()=>load());
  const list=document.getElementById('operator-queue');
  const refresh=document.getElementById('operator-refresh');
@@ -177,9 +178,11 @@ import {executiveView} from './executive.js';
    if(!response.ok)throw Error();
    const data=await response.json();
    executiveView(data);
+   execCards.classList.remove('admin-skeleton');
    execStatus.textContent='Atualizado em '+date.format(data.now)+' · São Paulo';
    render(data);renderAutopilot(data.autopilot);renderBulletin(data.bulletin);status.textContent='Atualizada em '+date.format(data.now)+'.';
   }catch{
+   if(!execCards.children.length){execCards.classList.remove('admin-skeleton');execCards.append(node('p','Não foi possível carregar os indicadores. Tente atualizar o resumo.','admin-empty'));}
    execStatus.textContent='Resumo indisponível. Os dados anteriores podem estar desatualizados.';
    status.textContent='Não foi possível atualizar a fila.'+(list.children.length?' Exibindo a última consulta.':'');
   }finally{execRefresh.disabled=false;refresh.disabled=false;}

@@ -5,11 +5,12 @@ export function onRequestGet() {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Comando executivo | MECCARTPLACE</title>
+<title>Painel de controle | MECCARTPLACE</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/executive.css">
+<link rel="stylesheet" href="/assets/dashboard.css">
 <script src="/assets/operation-audit.js" type="module"></script>
 <script src="/assets/admin.js" defer></script>
 <script src="/assets/operator-queue.js" type="module"></script>
@@ -17,13 +18,15 @@ export function onRequestGet() {
 <body class="layout-fluid">
 ${sidebar('/admin')}
 <main id="visao-geral">
-  <header class="page-header">
-    <div>
-      <h1>Comando executivo</h1>
-      <p id="status" class="admin-loading" role="status">Buscando métricas…</p>
+  <header class="page-header dashboard-header">
+    <div class="dashboard-title">
+      <p class="dashboard-eyebrow">MECCARTPLACE · CENTRAL DE GESTÃO</p>
+      <h1>Painel de controle</h1>
+      <p class="dashboard-intro">Acompanhe operação, aprovações, tráfego e ações pendentes em um só lugar.</p>
+      <p id="status" class="dashboard-live" role="status">Carregando indicadores…</p>
     </div>
-    <fieldset class="periods">
-      <legend>Período do tráfego</legend>
+    <fieldset class="periods dashboard-periods">
+      <legend>Período dos indicadores de tráfego</legend>
       <label><input type="radio" name="period" value="1"><span>1 h</span></label>
       <label><input type="radio" name="period" value="6"><span>6 h</span></label>
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
@@ -32,13 +35,20 @@ ${sidebar('/admin')}
 ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
   <section id="comando" aria-label="Centro de comando executivo">
-    <div class="exec-top"><div><h2>Resumo da operação</h2><p id="exec-status" class="hint" role="status">Consolidando indicadores…</p></div>
-    <div class="d-flex gap-2 flex-wrap"><a class="btn btn-outline-danger btn-sm" href="#piloto-automatico">Acessar freio de emergência</a><button id="exec-refresh" class="btn btn-outline-secondary btn-sm">Atualizar resumo</button></div></div>
-    <a class="btn btn-outline-secondary btn-sm mb-3" href="#auditoria" id="audit-link">Abrir auditoria interna</a>
-    <a class="btn btn-outline-secondary btn-sm mb-3" href="/admin/inteligencia#previsoes">Previsões de cliques →</a>
-    <a class="btn btn-outline-secondary btn-sm mb-3" href="/admin/inteligencia#simulador">Simular cenários →</a>
-    <div id="exec-cards"></div>
-    <div class="exec-columns">
+    <div class="exec-top dashboard-command-head">
+      <div><h2>Resumo da operação</h2><p id="exec-status" class="hint" role="status">Consolidando indicadores…</p></div>
+      <div class="dashboard-command-actions">
+        <a class="btn btn-outline-danger" href="#piloto-automatico">Freio de emergência</a>
+        <button id="exec-refresh" type="button" class="btn btn-outline-secondary">Atualizar resumo</button>
+      </div>
+    </div>
+    <nav class="dashboard-shortcuts" aria-label="Atalhos de análise">
+      <a class="btn btn-outline-secondary" href="#auditoria" id="audit-link">Auditoria interna</a>
+      <a class="btn btn-outline-secondary" href="/admin/inteligencia#previsoes">Previsões de cliques</a>
+      <a class="btn btn-outline-secondary" href="/admin/inteligencia#simulador">Simular cenários</a>
+    </nav>
+    <div id="exec-cards" class="exec-kpi-grid admin-skeleton" role="group" aria-label="Indicadores da operação"></div>
+    <div class="exec-columns dashboard-exec-columns">
     <section class="card panel"><h2>O que precisa de atenção</h2><div id="exec-actions"></div></section>
     <section class="card panel"><h2>Oportunidades e decisões</h2><div id="exec-next"></div></section>
     </div>
@@ -66,7 +76,7 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
     <a href="/admin/criativos#criar-criativo"><small>04</small>Criar conteúdo</a>
     <a href="/admin/publicacao#editar-criativo"><small>05</small>Preparar publicação</a>
   </nav>
-  <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
+  <div class="quick-actions dashboard-quick-actions" role="group" aria-label="Ações rápidas"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
   <section data-workspace-for="visao-operacional" id="piloto-automatico" class="card panel" style="margin-bottom:18px">
     <div class="panel-header">
       <div><h2>Piloto automático</h2><p id="autopilot-status" class="hint" role="status">Carregando configuração…</p></div>
@@ -131,7 +141,7 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
       <tbody id="product-rows"></tbody>
     </table>
   </section>
-  <footer>O painel conta visualizações e cliques registrados pelo navegador. Atualização a cada 15 segundos.</footer>
+  <footer>O tráfego atualiza a cada 15 segundos. O resumo operacional é atualizado ao abrir esta página ou clicar em “Atualizar resumo”.</footer>
 </main>
 </body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
