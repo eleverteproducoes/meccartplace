@@ -50,7 +50,7 @@ async function loadErp() {
     detail.className=late||row?.state==='error'||(win&&!keyConfigured)?'text-warning':'text-secondary';
     detail.textContent=(win&&!keyConfigured?'Chave ausente neste ambiente. ':'')+
       (!row?'Sem registro desde a atualização':new Date(row.at_ms).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília) · '+
-      (row.state==='held'?'Freio acionado':row.state==='error'?'Erro no ciclo':row.total+(win?' ofertas para revisão':' tarefas processadas'))+
+      (row.state==='held'?'Freio acionado':row.state==='error'?'Erro no ciclo':row.total+(win?' ofertas recebidas':' tarefas processadas'))+
       (late?' · Sem atualização recente':''));
     box.append(title,detail);
     return box;
