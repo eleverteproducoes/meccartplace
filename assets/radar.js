@@ -48,7 +48,9 @@
       body.append(el('p', 'mb-2', item.fit_reason || 'Análise de coerência da marca pendente.'));
       const facts = el('div', 'd-flex flex-wrap gap-2 mb-3');
       facts.append(el('span', 'badge bg-azure-lt', item.trend_group + ' · posição #' + item.trend_position));
+      facts.append(el('span', 'badge bg-purple-lt', 'Prioridade ' + (item.strategy_score ?? '—') + '/100'));
       facts.append(el('span', 'badge bg-green-lt', money(item.price_cents)));
+      facts.append(el('span', 'badge bg-indigo-lt', 'Interesse da categoria ' + (item.category_interest_score ?? 0) + '/100'));
       if (item.sold_quantity !== null && item.sold_quantity !== undefined) facts.append(el('span', 'badge bg-secondary-lt', 'Vendas exibidas no anúncio: ' + item.sold_quantity));
       facts.append(el('span', 'badge bg-yellow-lt', 'Direito da imagem pendente'));
       facts.append(el('span', 'badge bg-secondary-lt', 'Visto em ' + date(item.last_seen)));
