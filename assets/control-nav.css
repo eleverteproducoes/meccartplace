@@ -65,3 +65,9 @@ html:has(#mc-finder[open]) {overflow:hidden}
  #mc-tools .sidebar-bottom {padding:0}
  #mc-tools .sidebar-footer-actions a {min-height:40px}
 }
+
+@media(min-width:761px) {
+ .mc-ready .mc-bar {position:sticky;top:0;z-index:30}
+ .mc-ready {scroll-padding-top:76px}
+}
+

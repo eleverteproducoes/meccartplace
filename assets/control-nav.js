@@ -34,7 +34,9 @@
   const normalize = s => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
   const section = a => a.closest('details').querySelector('summary').textContent;
   function highlight() {
-    const current = links.find(a=>a.pathname===path && a.hash===location.hash)
+    const alias = {'#importar':'#catalogo','#aparencia':'#conteudo','#seo':'#conteudo','#versoes':'#conteudo'};
+    const hash = path==='/admin/editor' ? alias[location.hash] || location.hash : location.hash;
+    const current = links.find(a=>a.pathname===path && a.hash===hash)
       || links.find(a=>a.pathname===path);
     if (!current) return;
     for (const a of links) {
@@ -45,7 +47,9 @@
     for (const item of groups) item.classList.toggle('mc-active',item===group);
     group.open = true;
     get('mc-area').textContent = section(current);
-    const tab = document.querySelector('main .workspace-nav a[aria-current]');
+    const tab = path==='/admin/editor'
+      ? [...document.querySelectorAll('.studio-tabs a')].find(a=>a.hash===(location.hash||'#catalogo'))
+      : document.querySelector('main .workspace-nav a[aria-current]');
     const title = path==='/admin/editor' ? 'Studio' : current.textContent.trim();
     get('mc-current').textContent = tab ? title+' / '+tab.textContent.trim() : title;
     if (tab) {
@@ -130,7 +134,7 @@
   bar.hidden=false;
   document.documentElement.classList.add('mc-ready');
   document.addEventListener('admin-workspace-change',highlight);
-  window.addEventListener('hashchange',()=>requestAnimationFrame(highlight));
+  window.addEventListener('hashchange',highlight);
   document.addEventListener('DOMContentLoaded',highlight);
   highlight();
 })();

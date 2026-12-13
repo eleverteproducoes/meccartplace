@@ -91,7 +91,8 @@
       const target = findTarget(location.hash);
       const entry = target && entries.find(item => item.panels.some(panel => panel.contains(target)));
       activate(entry || entries[0]);
-      if (entry) target.scrollIntoView({ block: 'start', behavior: 'instant' });
+      if (entry && target !== entry.section) target.scrollIntoView({ block: 'start', behavior: 'instant' });
+      else if (entry) window.scrollTo({top:0,behavior:'instant'});
     }
 
     function show(id, { scroll = false } = {}) {
