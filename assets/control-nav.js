@@ -44,7 +44,11 @@
       else a.removeAttribute('aria-current');
     }
     const group = current.closest('details');
-    for (const item of groups) item.classList.toggle('mc-active',item===group);
+    for (const item of groups) {
+      if (item !== group && (item.classList.contains('mc-active') || !bar.dataset.ready)) item.open=false;
+      item.classList.toggle('mc-active',item===group);
+    }
+    bar.dataset.ready='true';
     group.open = true;
     get('mc-area').textContent = section(current);
     const tab = path==='/admin/editor'

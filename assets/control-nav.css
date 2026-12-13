@@ -71,3 +71,9 @@ html:has(#mc-finder[open]) {overflow:hidden}
  .mc-ready {scroll-padding-top:76px}
 }
 
+
+#admin-navigation details.nav-group {padding:0;border:0}
+#admin-navigation details.nav-group summary {margin:0}
+.mc-ready main > .page-header {margin-block:0;padding-bottom:12px}
+.mc-ready main > .page-header h1 {margin-top:0}
+.mc-ready main > .page-header p:last-child {margin-bottom:0}
