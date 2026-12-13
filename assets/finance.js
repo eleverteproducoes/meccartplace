@@ -1,3 +1,4 @@
+import { choices,outcomes,subject,advice } from './strategy.js';
 import { decisions } from './ceo-decisions.js';
 import { commercialReport } from './commercial-model.js';
 import { categories,statuses,transitions,cents,today,validDate,csvCell } from './finance-model.js';
@@ -19,13 +20,48 @@ import { categories,statuses,transitions,cents,today,validDate,csvCell } from '.
   finally{clearSkeleton();busy=false;$('finance-save').disabled=false;$('finance-cancel').disabled=false;$('finance-refresh').disabled=false;month.disabled=false}
  }
  function stat(title,value,desc){const card=n('section','card finance-stat'),v=n('strong',value<0?'finance-negative':'',money(value));card.append(n('h2','',title),v,n('small','',desc));return card}
+ function strategyForm(d,m){
+  if(!dialog(m?'Avaliar resultado':'Registrar decisão'))return;
+  $('finance-fields').append(n('p','text-break',d.title+' · '+d.row.label));
+  const select=field(m?'Resultado observado':'Minha decisão','select','',[['','Selecione'],...Object.entries(m?outcomes:choices)]);
+  const note=field(m?'O que aconteceu? Inclua o indicador observado.':'Por que escolheu essa opção? O que vai acompanhar?','text');
+  note.maxLength=400;
+  $('finance-fields').append(n('small','hint',m?'A avaliação encerra este registro.':'Uma decisão por sugestão no mês. Recusar encerra o registro. Nenhuma campanha será alterada.'));
+  submitAction=()=>m?{action:'review',month:data.month,id:m.id,outcome:select.value,note:note.value}:
+    {action:'strategy',month:data.month,subject:subject(d),baseline:JSON.stringify(d.row),choice:select.value,note:note.value};
+ }
+ function renderMemory(){
+  if(!data)return;
+  const root=$('memory-list'),filter=$('memory-filter').value;
+  root.replaceChildren();
+  for(const m of data.memory){
+   const state=m.choice==='reject'?'reject':m.outcome?'closed':'open';
+   if(filter!=='all'&&state!==filter)continue;
+   const d=m.snapshot,r=d.row;
+   const block=n('details','card p-3 mb-2 text-break');
+   block.append(n('summary','',m.month+' · '+r.label+' · '+choices[m.choice]+(m.outcome?' · '+outcomes[m.outcome]:state==='open'?' · A avaliar':'')),
+     n('h3','mt-3',d.title),n('p','',d.reason),n('p','hint','Na decisão · Recebido '+money(r.received)+' · Pago '+money(r.paid)+' · Saldo '+money(r.net)+(r.clicks!=null?' · Cliques '+r.clicks:'')),
+     n('p','',fmt(m.created)+' · '+m.note));
+   if(m.outcome)block.append(n('p','',fmt(m.reviewed)+' · '+m.result));
+   if(state==='open')block.append(button('Avaliar resultado',()=>strategyForm(d,m)));
+   root.append(block);
+  }
+  if(!root.children.length)root.append(n('p','hint',data.memory.length?'Nenhuma decisão neste filtro.':'Ainda não há decisões. Quando surgir uma sugestão com indicadores, escolha Registrar decisão.'));
+ }
+ $('memory-filter').onchange=renderMemory;
  function render(){const s=data.summary;
+  renderMemory();
   $('ceo-period').textContent=data.month.split('-').reverse().join('/')+' · Sugestões para sua revisão. Nenhuma ação automática.';
   $('ceo-list').replaceChildren(...decisions(data).map(({title,row,reason})=>{
    const card=n('article','card finance-stat');
    card.append(n('h3','mb-2',title));
    if(row)card.append(n('b','text-break',row.label),n('p','hint',money(row.received)+' recebidos · '+money(row.paid)+' pagos · Saldo de '+money(row.net)+(row.clicks?' · '+row.clicks+' cliques':'')));
    card.append(n('p','mb-0',reason));
+   if(row){
+    const d={title,row,reason},history=advice(data.memory,d,data.month);
+    if(history.text)card.append(n('p','mt-2 text-break',history.text));
+    if(!history.current)card.append(button('Registrar decisão',()=>strategyForm(d)));
+   }
    return card;
   }));
   renderCommercial();

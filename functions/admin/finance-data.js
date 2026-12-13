@@ -1,5 +1,5 @@
 import { ensureMarketing } from '../../lib/marketing.js';
-import { assignExpense, financeData, ensureFinance, createEntry, transitionEntry, setGoal, reconcileCommission } from '../../lib/finance.js';
+import { saveStrategy, assignExpense, financeData, ensureFinance, createEntry, transitionEntry, setGoal, reconcileCommission } from '../../lib/finance.js';
 import { today, validMonth, validEntry, summarize } from '../../assets/finance-model.js';
 const fail=(error,status)=>Response.json({error},{status});
 export async function onRequestGet({env,request}){
@@ -13,7 +13,10 @@ export async function onRequestPost({env,request}){
  const b=await request.json().catch(()=>null);if(!b)return fail('Dados inválidos.',400);
  try{
   const db=env.TRAFFIC_DB;await ensureFinance(db);let ok=false;
-  if(b.action==='create'){
+  if(b.action==='strategy'||b.action==='review'){
+   ok=await saveStrategy(db,b,new URL(request.url).searchParams.get('month'));
+   if(!ok)return fail('Confira a justificativa e atualize os dados. A recomendação ou a decisão pode ter mudado.',409);
+  }else if(b.action==='create'){
    if(!validEntry(b.entry))return fail('Confira valor, categoria, situação e datas.',400);
    ok=await createEntry(db,b.entry,b.id);
   }else if(b.action==='transition'){

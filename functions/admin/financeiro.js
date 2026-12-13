@@ -12,6 +12,9 @@ ${workspaceLinks([['pendencias','Pendências'],['ceo','Decisões do CEO'],['rent
  <details class="mt-3"><summary>Como são definidas as prioridades?</summary>
  <p>As regras destacam vínculos ausentes, a campanha de menor saldo negativo e o produto divulgado com maior saldo positivo. Valores sem produto suspendem a sugestão de destaque. Cliques servem para conferir repasses. Os saldos consideram apenas o caixa do mês e podem envolver vendas anteriores.</p></details>
  <div class="quick-actions mt-3"><a href="#lancamentos" class="btn btn-primary">Conferir lançamentos</a><a href="#rentabilidade" class="btn btn-outline-secondary">Comparar resultados</a></div>
+<div class="panel-header mt-4"><div><h2>Memória estratégica</h2><p class="hint">Todos os meses · Resultados avaliados por você. Cada decisão preserva os indicadores originais.</p></div>
+<label>Mostrar<select id="memory-filter" class="form-select"><option value="all">Todas as decisões</option><option value="open">A avaliar</option><option value="closed">Avaliadas</option><option value="reject">Recusadas</option></select></label></div>
+<div id="memory-list" aria-live="polite"></div>
 </section>
 <section id="rentabilidade" class="card panel">
  <div class="panel-header"><div><h2>Inteligência comercial</h2><p class="hint" id="profit-period"></p></div>
