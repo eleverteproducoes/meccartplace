@@ -29,7 +29,14 @@ ${sidebar('/admin')}
   </header>
 ${workspaceLinks([['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
-  <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Gerenciar catálogo</a><a class="btn btn-outline-secondary" href="/admin/ofertas">Ver ofertas verificadas</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
+  <nav class="mc-flow" aria-label="Da oferta à divulgação" data-workspace-for="visao-operacional">
+    <a href="/admin/editor#catalogo"><small>01</small>Produtos</a>
+    <a href="/admin/ofertas#comparativo"><small>02</small>Comparar ofertas</a>
+    <a href="/admin/marketing#campanhas"><small>03</small>Campanhas</a>
+    <a href="/admin/criativos#criar-criativo"><small>04</small>Criar conteúdo</a>
+    <a href="/admin/publicacao#editar-criativo"><small>05</small>Preparar publicação</a>
+  </nav>
+  <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
   <section id="piloto-automatico" class="card panel" style="margin-bottom:18px">
     <div class="panel-header">
       <div><h2>Piloto automático</h2><p id="autopilot-status" class="hint" role="status">Carregando configuração…</p></div>

@@ -139,14 +139,6 @@
     setupWorkspace();
     const control=document.getElementById('control-theme');
     if(control){control.value=preference;control.addEventListener('change',()=>{preference=control.value;try{localStorage.setItem(key,preference)}catch{}apply()})}
-    function highlight(){
-      const links=[...document.querySelectorAll('.sidebar nav a')];
-      const path=location.pathname.replace(/\/$/,'')||'/admin';
-      const exact=path+location.hash;
-      const studioAliases={ '#importar':'#catalogo','#aparencia':'#conteudo','#seo':'#conteudo','#versoes':'#conteudo'};const mapped=path==='/admin/editor'&&studioAliases[location.hash]?path+studioAliases[location.hash]:exact;const target=links.find(a=>a.getAttribute('href')===mapped)||links.find(a=>a.getAttribute('href').split('#')[0]===path);
-      for(const a of links){if(a===target)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
-    }
-    highlight();window.addEventListener('hashchange',highlight);
     const urgent=document.getElementById('agent-urgent');
     if(urgent){
       const alertKey='meccartplace:agent-alerts';
