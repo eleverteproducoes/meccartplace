@@ -87,6 +87,18 @@ function renderCompare(offers) {
       }
     }
     card.append(list);
+    const referenceStates = { available:'compatível com a cotação', changed:'preço mudou', gone:'anúncio não encontrado',
+      unavailable:'indisponibilidade informada pelo anúncio', unknown:'inconclusiva', unsupported:'fonte sem suporte à verificação automática' };
+    if (item.referenceChecks?.length) {
+      const checks = document.createElement('ul');
+      for (const check of item.referenceChecks) {
+        const li = document.createElement('li');
+        const date = new Date(check.checkedAt).toLocaleString('pt-BR', { timeZone:'America/Sao_Paulo' });
+        li.textContent = `${check.listing ? 'Anúncio da vitrine' : 'Referência comparativa'} · ${referenceStates[check.result] || 'inconclusiva'} · ${date}`;
+        checks.append(li);
+      }
+      card.append(checks);
+    }
     const usage = document.createElement('p');
     usage.className = 'hint';
     usage.textContent = 'Só a cotação do anúncio da vitrine pode entrar nos criativos. Para vincular uma fonte, use o link exato da vitrine como referência.';

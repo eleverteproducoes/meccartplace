@@ -1800,3 +1800,166 @@ test('Maya video exports only the approved current version with current photos a
   assert.equal((await get({ id:next.id, version:next.version, export:1 })).status, 409);
  } finally { d.close(); }
 });
+
+test('Lucas requires two spaced failures for the exact listing and obeys the emergency brake', async t => {
+ const { auditOfferReferences, inspectReference } = await import('../lib/offer-reference-audit.js');
+ const { readStoreAutopilot, updateStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const { verifiedOffers } = await import('../lib/agent-policy.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  const site = await readSite(d);
+  const product = site.products[0];
+  const now = Date.now(), period = 6 * 3600000;
+  const campaign = {id:'c-'+'8'.repeat(24),name:'Produto',channel:'instagram',medium:'social',status:'active',date:today(),caption:'',target:product.id};
+  assert.ok(await saveCampaign(d,campaign,0));
+  await d.prepare("INSERT INTO ai_creatives(id,created_at,updated_at,requester_id,product_id,campaign_id,format,title,status) VALUES('audit-creative',1,1,'owner',?,?,'reel','Fixture','approved')").bind(product.id,campaign.id).run();
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15990,source:'mercadolivre',referenceUrl:product.link});
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15500,source:'magalu',referenceUrl:'https://www.magazinevoce.com.br/fixture'});
+  await d.prepare('UPDATE offer_price_history SET checked_at=checked_at-2 WHERE amount=15500').run();
+  const cfg = await readStoreAutopilot(d);
+  await updateStoreAutopilot(d,{action:'save',version:cfg.version,auto_approve_low_risk:false,auto_schedule_creatives:false,
+   auto_pause_broken_offers:true,max_daily_posts:1,rules:{minTicketCents:null,preferredPlatform:'',voice:''}});
+  let guarded = false;
+  let transient = true;
+  let listingReads = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+   const target = new URL(url);
+   if (target.hostname === 'www.facebook.com') return new Response(null,{status:302,headers:{Location:'https://example.test/' }});
+   if (target.hostname === 'www.magazinevoce.com.br') return new Response(null,{status:404});
+   assert.equal(target.href, product.link);
+   listingReads++;
+   if (guarded) await updateStoreAutopilot(d,{action:'stop'});
+   return new Response(null,{status:transient ? 403 : 410});
+  });
+  assert.equal((await inspectReference('https://www.facebook.com/fixture',product.name)).result, 'unsupported');
+  assert.equal((await auditOfferReferences(d,site,now)).uncertain, 1);
+  transient = false;
+  assert.equal((await auditOfferReferences(d,site,now)).checked, 0);
+  assert.equal((await auditOfferReferences(d,site,now+period)).paused, 0);
+  guarded = true;
+  assert.equal((await auditOfferReferences(d,site,now+2*period)).paused, 0);
+  const stopped = await readStoreAutopilot(d);
+  assert.equal(stopped.emergency_stop,1);
+  guarded = false;
+  await updateStoreAutopilot(d,{action:'resume',version:stopped.version});
+  assert.equal((await auditOfferReferences(d,site,now+3*period)).paused, 2);
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(campaign.id).first()).status, 'paused');
+  assert.equal((await d.prepare("SELECT status FROM ai_creatives WHERE id='audit-creative'").first()).status, 'paused_offer');
+  assert.equal((await verifiedOffers(d,site,now+3*period+1)).some(row=>row.product.id===product.id), false);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM offer_price_history').first()).total, 2);
+  assert.equal(listingReads, 4);
+ } finally { d.close(); }
+});
+
+test('Caio proposes plain description sourced from a matching listing without changing the catalog', async t => {
+ const { auditOfferReferences } = await import('../lib/offer-reference-audit.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  const base = await readSite(d);
+  const product = {...base.products[0],description:'Descrição curta'};
+  const site = {...base,revision:1,products:[product]};
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(site)).run();
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15990,source:'mercadolivre',referenceUrl:product.link});
+  const description = 'Frasco com borrifador e embalagem individual para guardar o produto.';
+  t.mock.method(globalThis,'fetch',async url=>{
+   assert.equal(new URL(url).href,product.link);
+   return new Response('<script type="application/ld+json">'+JSON.stringify({
+    '@type':'Product',name:product.name,description,offers:{'@type':'Offer',priceCurrency:'BRL',price:'159.90',availability:'https://schema.org/InStock'},
+   })+'</script>',{headers:{'Content-Type':'text/html'}});
+  });
+  await auditOfferReferences(d,site);
+  assert.equal((await runAgent({TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'},'producthunter')).status,'ok');
+  const result = await d.prepare("SELECT payload_json,status FROM ai_proposals WHERE kind='update_product'").first();
+  assert.equal(JSON.parse(result.payload_json).changes.description,description);
+  assert.equal(result.status,'voting');
+  assert.equal((await readSite(d)).products[0].description,'Descrição curta');
+ } finally { d.close(); }
+});
+
+test('fatigue uses complete comparable windows and queues only one variation per creative revision', async () => {
+ const { requestFatigueVariations } = await import('../lib/ai-team.js');
+ const { ensureCreativePublications } = await import('../lib/creative-fatigue.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  await ensureCreativePublications(d);
+  const site = await readSite(d);
+  const product = site.products[0];
+  const now = Date.parse('2026-12-12T23:30:00Z');
+  const campaign = {id:'c-'+'9'.repeat(24),name:'Série',channel:'instagram',medium:'social',status:'active',date:'2026-11-25',caption:'',target:product.id};
+  assert.ok(await saveCampaign(d,campaign,0));
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15990});
+  await d.prepare('UPDATE offer_price_history SET checked_at=?').bind(now-100).run();
+  await d.prepare("INSERT INTO ai_creatives(id,created_at,updated_at,requester_id,product_id,campaign_id,format,title,status) VALUES('original',1,1,'owner',?,?,'reel','Fixture','published')").bind(product.id,campaign.id).run();
+  await d.prepare("INSERT INTO creative_publications VALUES('original',1,?)").bind(Date.parse('2026-11-24')).run();
+  for (const [date,event,total] of [
+   ['2026-11-30','view',120],['2026-11-30',product.id,24],['2026-12-10','view',100],['2026-12-10',product.id,18],['2026-12-12',product.id,999],
+  ]) await d.prepare('INSERT INTO marketing_metrics VALUES (?,?,?,?)').bind(date,campaign.id,event,total).run();
+  assert.equal(await requestFatigueVariations(d,site,now),0);
+  await d.prepare('UPDATE marketing_metrics SET total=8 WHERE day=? AND event=?').bind('2026-12-10',product.id).run();
+  assert.equal(await requestFatigueVariations(d,site,now),1);
+  assert.equal(await requestFatigueVariations(d,site,now+500),0);
+  const req = await d.prepare("SELECT r.*,i.agent_id,i.evidence FROM ai_creative_requests r JOIN ai_creative_request_items i ON i.request_id=r.id").first();
+  assert.equal(req.agent_id,'analyst');
+  assert.equal(req.status,'open');
+  assert.match(req.evidence,/8\/100.*24\/120/);
+ } finally { d.close(); }
+});
+
+test('category guides are deduplicated, revised under the same slug, and indexed only after approval', async () => {
+ const { stageCategoryGuides } = await import('../lib/ai-team.js');
+ const { onRequestGet: sitemap } = await import('../functions/sitemap.xml.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  const env = {TRAFFIC_DB:d};
+  const base = await readSite(d);
+  const products = base.products.map((p,i)=>({...p,category:i<2?'Categoria de teste':'Outra '+i}));
+  const site = {...base,products,revision:1};
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(site)).run();
+  assert.equal(await stageCategoryGuides(env,site),1);
+  assert.equal(await stageCategoryGuides(env,site),0);
+  const first = await d.prepare("SELECT id,payload_json FROM ai_proposals WHERE kind='seo_guide'").first();
+  const firstGuide = JSON.parse(first.payload_json);
+  assert.equal(firstGuide.products.length,2);
+  const readSitemap = async () => (await sitemap({env,request:new Request('https://example.test/sitemap.xml')})).text();
+  assert.ok(!(await readSitemap()).includes(firstGuide.slug));
+  const revised = {...site,revision:2,products:products.map((p,i)=>i===0?{...p,description:'Atualização da descrição.'}:p)};
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(2,?)').bind(JSON.stringify(revised)).run();
+  await assert.rejects(reviewAgentUpdate(env,first.id,true),/A vitrine mudou/);
+  assert.equal(await stageCategoryGuides(env,revised),1);
+  const second = await d.prepare("SELECT id,payload_json FROM ai_proposals WHERE status='awaiting_review' AND kind='seo_guide'").first();
+  assert.equal(JSON.parse(second.payload_json).slug,firstGuide.slug);
+  assert.ok(await reviewAgentUpdate(env,second.id,true));
+  assert.match(await readSitemap(),new RegExp(firstGuide.slug+'.*<lastmod>'));
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM seo_guides').first()).total,1);
+ } finally { d.close(); }
+});
+
+test('Worker cron runs the scheduled reference audit through Lucas', async t => {
+ const { default: worker } = await import('../automation-worker/index.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id<>'priceintel'").run();
+  const site = await readSite(d);
+  const product = site.products[0];
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:17990,source:'mercadolivre',referenceUrl:product.link});
+  const external = t.mock.method(globalThis,'fetch',async url=>{
+   assert.equal(new URL(url).href,product.link);
+   return new Response(null,{status:403});
+  });
+  const waiting = [];
+  await worker.scheduled({}, {TRAFFIC_DB:d,AI_TEAM_SCHEDULED:'1'}, {waitUntil(promise){waiting.push(promise)}});
+  await Promise.all(waiting);
+  const audit = await d.prepare('SELECT result FROM offer_reference_checks').first();
+  assert.equal(audit.result,'unknown');
+  assert.equal(external.mock.callCount(),1);
+  const log = await d.prepare("SELECT detail FROM ai_logs WHERE agent_id='priceintel' ORDER BY created_at DESC LIMIT 1").first();
+  assert.match(log.detail,/1 verificadas, 1 inconclusivas, 0 pausas/);
+ } finally { d.close(); }
+});

@@ -40,7 +40,7 @@ ${workspaceLinks([['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], 
         <div class="quick-actions">
           <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_approve_low_risk"><span class="form-check-label">Aprovar baixo risco</span></label>
           <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_schedule_creatives"><span class="form-check-label">Preparar lembrete de criativo</span></label>
-          <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_pause_broken_offers"><span class="form-check-label">Pausar ofertas quebradas (Módulo 3)</span></label>
+          <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_pause_broken_offers"><span class="form-check-label">Pausar campanhas e criativos de ofertas com falha confirmada</span></label>
         </div>
         <details>
           <summary>Regras da Loja</summary>

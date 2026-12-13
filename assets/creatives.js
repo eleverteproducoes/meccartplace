@@ -19,6 +19,7 @@
     approved: ['Aprovado', 'ok'],
     published: ['Publicado', 'ok'],
     archived: ['Arquivado', 'error'],
+    paused_offer: ['Pausado · verificar oferta', 'warning'],
   };
 
   let busy = false;
@@ -161,7 +162,7 @@
       const actions = el('div', 'agent-actions');
       const appBtn = el('button', 'btn btn-primary', c.status === 'approved' ? 'Marcar publicado' : 'Aprovar');
       appBtn.type = 'button';
-      appBtn.disabled = busy || ['published', 'archived'].includes(c.status);
+      appBtn.disabled = busy || ['published', 'archived', 'paused_offer'].includes(c.status);
       appBtn.onclick = () => updateStatus(c.id, c.updated_at, c.status === 'approved' ? 'published' : 'approved');
 
       const inEditor = Boolean(c.reelScript?.videoPlan);

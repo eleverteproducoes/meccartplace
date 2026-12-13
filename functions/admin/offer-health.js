@@ -12,7 +12,7 @@ export async function onRequestGet({ env }) {
   try {
     const [site, monitor] = await Promise.all([readSite(db), state(db), ensureMarketing(db), ensureTeam(db)]);
     const now = Date.now();
-    const [checks, campaigns, decisions] = await Promise.all([
+    const [checks, campaigns, decisions, references] = await Promise.all([
       inspectVisibleOffers(db, site, now, monitor),
       db.prepare('SELECT target,name,status,created FROM marketing_campaigns ORDER BY created DESC').all(),
       db.prepare(`SELECT json_extract(CASE WHEN json_valid(p.payload_json) THEN p.payload_json END,'$.productId') AS product_id,
@@ -20,6 +20,8 @@ export async function onRequestGet({ env }) {
         FROM ai_proposals p LEFT JOIN ai_ceo_reviews r ON r.proposal_id=p.id AND r.decision_status=p.status
         WHERE p.kind IN ('update_image','add_gallery_images','create_product','council_decision')
         ORDER BY p.created_at DESC`).all(),
+      db.prepare(`SELECT product_id,reference_url,checked_at,result,streak FROM offer_reference_checks
+        ORDER BY checked_at DESC`).all().catch(() => ({ results: [] })),
     ]);
     const comparisons = await Promise.all(
       checks.map(offer => {
@@ -30,6 +32,8 @@ export async function onRequestGet({ env }) {
     const offers = checks.map((offer, i) => ({
       ...offer,
       comparison: comparisons[i],
+      referenceChecks: references.results.filter(row => row.product_id === offer.id).slice(0, 5)
+        .map(({ reference_url, checked_at, result, streak }) => ({ checkedAt:checked_at, result, streak, listing:reference_url === offer.link })),
       campaigns: campaigns.results.filter(row => row.target === offer.id).slice(0, 5),
       decisions: decisions.results.filter(row => row.product_id === offer.id).slice(0, 5),
     }));
