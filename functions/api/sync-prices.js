@@ -1,5 +1,5 @@
 import {readSite} from '../../lib/site.js';
-import {ensureErp,partnerOf,priceStatements} from '../../lib/erp.js';
+import {syncEvent,ensureErp,partnerOf,priceStatements} from '../../lib/erp.js';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 async function handle({env,request}){
  if(!env.SYNC_PRICE_KEY||request.headers.get('x-sync-key')!==env.SYNC_PRICE_KEY)return reply({error:'Não autorizado.'},401);
@@ -21,7 +21,7 @@ async function handle({env,request}){
   rows.push(...priceStatements(db,p,i.amount,partnerOf(p.link),'win-collector',now,a));
  }
  await ensureErp(db);
- await db.batch(rows);
+ await db.batch([...rows,syncEvent(db,"windows",items.length)]);
  return reply({ok:true,saved:items.length});
  }catch(e){return reply({error:'Não foi possível sincronizar o lote.'},e instanceof SyntaxError?400:503)}
 }

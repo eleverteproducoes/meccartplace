@@ -37,7 +37,24 @@ function decisionText(d){
 async function loadErp() {
   const res = await fetch('/admin/erp-data');
   if (!res.ok) return showMsg(`Erro ao carregar dados (${res.status})`, false);
-  const { policies = [], tasks = [], decisions = [], products = [] } = await res.json();
+  const { sync=[],keyConfigured,serverTime, policies = [], tasks = [], decisions = [], products = [] } = await res.json();
+  const hours=Math.min(24,Math.max(1,Number(policies.find(p=>p.policy_key==='price_max_age_hours')?.policy_value)||6));
+  if($('erp-sync'))$('erp-sync').replaceChildren(...['windows','worker'].map(source=>{
+    const win=source==='windows',row=sync.find(r=>r.source===source);
+    const late=row&&serverTime-row.at_ms>(win?hours*3600000:900000);
+    const box=document.createElement('div');
+    box.className='col-md-6';
+    const title=document.createElement('strong');
+    title.textContent=win?'Windows · último lote recebido':'Worker · último ciclo automático';
+    const detail=document.createElement('div');
+    detail.className=late||row?.state==='error'||(win&&!keyConfigured)?'text-warning':'text-secondary';
+    detail.textContent=(win&&!keyConfigured?'Chave ausente neste ambiente. ':'')+
+      (!row?'Sem registro desde a atualização':new Date(row.at_ms).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília) · '+
+      (row.state==='held'?'Freio acionado':row.state==='error'?'Erro no ciclo':row.total+(win?' ofertas para revisão':' tarefas processadas'))+
+      (late?' · Sem atualização recente':''));
+    box.append(title,detail);
+    return box;
+  }));
   productsById=new Map(products.map(p=>[p.id,p.link]));
   $('erp-price').value='';
   $('erp-prod').onchange=()=>{$('erp-price').value=''};

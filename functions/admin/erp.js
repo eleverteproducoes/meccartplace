@@ -8,12 +8,13 @@ export function onRequestGet() {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/erp.js" defer></script>
+<script src="/assets/erp.js?v=sync1" defer></script>
 </head><body>${sidebar('/admin/erp')}<main id="admin-content" class="container-xl py-4" tabindex="-1">
 <header class="page-header d-flex justify-content-between align-items-center mb-4">
   <div><h1>Operação ERP</h1><p class="text-secondary mb-0">Revise preços, tarefas e decisões dos agentes. Aprovar um rascunho aqui não publica nas redes.</p></div>
   <button id="erp-cycle" class="btn btn-primary" type="button">Conferir até 2 ofertas</button><button id="erp-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button>
 </header>
+<section class="card card-body mb-3"><h3>Sincronização de preços</h3><div id="erp-sync" class="row g-3" aria-live="polite">Consultando registros…</div></section>
 <div id="erp-msg" role="status" class="alert alert-info d-none mb-3"></div>
 <div class="row g-3">
   <div class="col-12"><div class="card"><div class="card-header"><h3 class="card-title">Confirmar preço do anúncio atual</h3></div><div class="card-body row g-2 align-items-end">

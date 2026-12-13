@@ -15,7 +15,8 @@ export async function onRequestGet({ env }) {
     readSite(db).catch(() => ({ products: [] })),
   ]);
   const products = (site?.products || []).filter(p => p.visible).map(p => ({ id: p.id, name: p.name, link: p.link }));
-  return respond({ policies: policies.results, tasks: tasks.results, decisions: decisions.results, products });
+  const sync=(await db.prepare("SELECT source,at_ms,total,state FROM erp_sync").all()).results;
+  return respond({ sync, keyConfigured:Boolean(env.SYNC_PRICE_KEY),serverTime:Date.now(), policies: policies.results, tasks: tasks.results, decisions: decisions.results, products });
 }
 
 export async function onRequestPost({ env, request }) {

@@ -5,6 +5,7 @@ keep_vars = true
 
 [vars]
 AI_TEAM_SCHEDULED = "1"
+ERP_SCHEDULED = "1"
 MELI_OAUTH_ORIGIN = "https://feature-control-theme.meccartplace.pages.dev"
 
 [triggers]
