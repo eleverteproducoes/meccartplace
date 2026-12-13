@@ -160,7 +160,7 @@ test('job rules, backup and executive report integrate with D1 schema',async()=>
 });
 test('every administrative module renders one active route and valid navigation destinations',async()=>{
  const pages=['index','inteligencia','editor','ofertas','equipe','revisoes','recomendacoes','sala',
-  'marketing','conexoes','financeiro','automacoes','seguranca','infraestrutura','criativos','publicacao','vitrine-criativos','parceiros'];
+  'marketing','conexoes','financeiro','erp','automacoes','seguranca','infraestrutura','criativos','publicacao','vitrine-criativos','parceiros'];
  const rendered=new Map();
  for(const name of pages){
   const {onRequestGet}=await import('../functions/admin/'+name+'.js');
