@@ -3,7 +3,7 @@
     '/admin': [["visao-operacional","Operação"],["trafego","Tráfego"],["produtos","Produtos"]],
     '/admin/inteligencia': [["prioridades","Prioridades"],["resumo-executivo","Resumo executivo"],["relatorios-executivos","Relatórios"]],
     '/admin/financeiro': [["pendencias","Pendências"],["ceo","Decisões do CEO"],["rentabilidade","Rentabilidade"],["caixa","Fluxo de caixa"],["meta","Meta mensal"],["lancamentos","Lançamentos"],["historico","Histórico"]],
-    '/admin/equipe': [["especialistas","Especialistas"],["team-proposals-panel","Propostas"],["team-conversations-panel","Conversas"],["diario","Diário"]],
+    '/admin/equipe': [["especialistas","Especialistas"],["desempenho","Metas e aprendizado"],["team-proposals-panel","Propostas"],["team-conversations-panel","Conversas"],["diario","Diário"]],
     '/admin/parceiros': [["plataformas","Plataformas & Mídias"],["estoque","Catálogo & Estoque Futuro"],["interacoes","Interações dos Agentes"]],
     '/admin/sala': [["conversa-conselho","Conversar"],["mudancas-vitrine","Mudanças aplicadas"],["deliberacoes","Deliberações"]],
     '/admin/revisoes': [["propostas","Fila de revisão"],["ocorrencias","Ocorrências"]],

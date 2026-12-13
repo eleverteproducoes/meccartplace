@@ -9,7 +9,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/team.js" defer></script>
+<script type="module" src="/assets/performance.js"></script><script src="/assets/team.js" defer></script>
 </head><body>${sidebar('/admin/equipe')}<main id="admin-content" class="team-page" tabindex="-1">
 <header class="page-header">
   <div><h1>Agentes de IA</h1><p>Acompanhe as entregas, ajuste as rotinas e abra as ferramentas de cada especialista.</p></div>
@@ -18,7 +18,7 @@ export function onRequestGet() {
     <button id="team-run-all" type="button" class="btn btn-primary" disabled>Executar rodada</button>
   </div>
 </header>
-${workspaceLinks([['especialistas','Especialistas'],['team-proposals-panel','Propostas'],['team-conversations-panel','Conversas'],['diario','Diário']])}
+${workspaceLinks([['especialistas','Especialistas'],['desempenho','Metas e aprendizado'],['team-proposals-panel','Propostas'],['team-conversations-panel','Conversas'],['diario','Diário']])}
 <section class="team-hero" aria-label="Status do Ecossistema de IA">
   <div class="team-hero-status">
     <span class="team-pill" id="team-provider-pill" data-state="idle"><span class="team-dot"></span><span id="team-provider-status">Verificando conexão…</span></span>
@@ -27,6 +27,20 @@ ${workspaceLinks([['especialistas','Especialistas'],['team-proposals-panel','Pro
   <a class="btn btn-outline-secondary" href="/admin/revisoes#propostas">Revisar propostas</a>
 </section>
 <p id="team-message" role="status"></p>
+<section id="desempenho" class="card panel">
+<div class="panel-header"><h2>Metas e aprendizado</h2><button type="button" class="btn btn-outline-secondary" id="perf-refresh">Atualizar indicadores</button></div>
+<p id="perf-msg" role="status"></p><p class="hint" id="perf-summary"></p>
+<div class="table-responsive"><table class="table"><thead><tr><th>Agente</th><th>Execuções OK / meta</th><th>Utilidade / meta</th><th>Avaliações</th></tr></thead><tbody id="perf-body"></tbody></table></div>
+<label>Ver agente<select id="perf-agent" class="form-select"></select></label>
+<div id="perf-info" class="mt-3"></div>
+<form id="perf-settings" class="d-flex flex-wrap gap-3 align-items-end my-3">
+<label>Meta em 30 dias<input required id="perf-target" type="number" min="1" max="10000" class="form-control"></label>
+<label>Utilidade mínima (%)<input required id="perf-quality" type="number" min="1" max="100" class="form-control"></label>
+<label><input id="perf-learning" type="checkbox"> Aprendizado ativo</label>
+<button class="btn btn-primary">Salvar metas e aprendizado</button></form>
+<details><summary>Como funciona o treinamento?</summary><p>As metas iniciais são 5 execuções OK e 80% de avaliações úteis. Uma execução OK pode ser uma verificação sem nova entrega. Avalie o resumo somente se houver evidência suficiente.</p>
+<p>O modelo local usa até 200 avaliações por agente. A partir de 10 com ambas as respostas, prioriza revisões por situação, duração e orientação. Nas rotinas compatíveis, alterna duas orientações até obter ao menos 5 avaliações por opção e um sinal de preferência. Depois reserva 10% para explorar a alternativa. Pausar preserva o histórico e retoma as instruções originais nas próximas execuções compatíveis.</p></details>
+<h3 class="mt-3">Revisar execuções recentes</h3><div id="perf-logs"></div></section>
 <section id="especialistas" aria-labelledby="specialists-title">
   <div class="panel-header specialists-toolbar">
     <div><h2 id="specialists-title">Especialistas</h2><p id="team-result-count" role="status"></p></div>
