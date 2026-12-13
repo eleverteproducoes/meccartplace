@@ -12,6 +12,7 @@
   let mediaRequest = 0;
   let commentsRequest = 0;
   let editing = null;
+  const mayaPending = new Set();
 
   function node(tag, text, className) {
     const element = document.createElement(tag);
@@ -91,14 +92,38 @@
           $('editor').showModal();
           $('reply').focus();
         }));
+        if (item.text) {
+          const draft = button('Pedir rascunho à Maya', () => draftWithMaya(item));
+          draft.disabled = mayaPending.has(item.id);
+          actions.append(draft);
+        }
       } else {
         const link = node('a', 'Ver na fila de revisão', 'btn btn-sm btn-outline-secondary');
-        link.href = '/admin/revisoes#propostas';
+        link.href = '/admin/revisoes?id=' + encodeURIComponent('ig-reply-' + item.id) + '#propostas';
         actions.append(link);
       }
       row.append(actions);
       return row;
     }));
+  }
+
+  async function draftWithMaya(item) {
+    if (mayaPending.has(item.id)) return;
+    const selection = commentsRequest;
+    mayaPending.add(item.id);
+    renderComments();
+    window.adminFeedback.set('ig-comments-status', 'A Maya está preparando o rascunho…', 'loading');
+    try {
+      const result = await api('agent_draft', {}, { account: $('account').value, media: activeMedia, comment: item.id });
+      item.status = result.status;
+      if (selection === commentsRequest) window.adminFeedback.set('ig-comments-status', 'Rascunho da Maya encaminhado para revisão.', 'success');
+      window.dispatchEvent(new Event('social-draft-created'));
+    } catch (error) {
+      if (selection === commentsRequest) window.adminFeedback.set('ig-comments-status', error.message, 'error');
+    } finally {
+      mayaPending.delete(item.id);
+      if (selection === commentsRequest) renderComments();
+    }
   }
 
   function merge(current, incoming) {

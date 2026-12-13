@@ -13,3 +13,32 @@
 #ig-editor::backdrop { background: rgb(0 0 0 / 55%); }
 #ig-editor-comment { overflow-wrap: anywhere; white-space: pre-wrap; }
 @media (max-width: 900px) { .ig-columns { grid-template-columns: minmax(0, 1fr); } }
+
+.social-team-detail { min-width: 0; padding: 14px; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--surface); }
+.social-team-detail h3, .social-team-detail h4 { margin: 0 0 5px; }
+.social-team-detail header .hint { margin-top: 3px; }
+.social-team-detail .inspector-tab[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--line); color: var(--text); }
+.social-team-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; list-style: none; padding: 0; margin: 10px 0 0; }
+.social-team-chart li { display: grid; justify-items: center; gap: 4px; min-width: 0; font-variant-numeric: tabular-nums; }
+.social-team-track { display: flex; align-items: end; width: min(22px, 80%); height: 64px; background: var(--hover); border-radius: 4px; overflow: hidden; }
+.social-team-bar { width: 100%; background: var(--accent); }
+.social-team-chart small { font-size: .7rem; color: var(--muted); }
+.social-team-task { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--background); }
+.social-team-task h4 { margin: 0; }
+.social-team-task .btn { justify-self: start; }
+.social-team-task .actions:empty { display: none; }
+.social-team-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr)); gap: 10px; margin-top: 12px; }
+.social-team-form label { display: grid; gap: 4px; min-width: 0; }
+.social-team-form .social-team-brief, .social-team-form .actions { grid-column: 1 / -1; }
+.social-agent-row { grid-template-columns: 32px minmax(0, 1fr); align-items: center; column-gap: 8px; }
+.social-agent-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--surface);
+}
+.social-agent-name { min-width: 0; display: grid; gap: 2px; }
+.social-agent-name strong { color: var(--text); }

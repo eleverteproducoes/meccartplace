@@ -9,15 +9,52 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/jobs.css">
 <link rel="stylesheet" href="/assets/social-inbox.css">
+<link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/social-connections.js" defer></script>
 <script src="/assets/social-inbox.js" defer></script>
+<script type="module" src="/assets/social-team.js"></script>
 </head><body>${sidebar('/admin/conexoes')}<main id="admin-content" tabindex="-1">
 <header class="page-header">
-  <div><h1>Redes Sociais e Mídias</h1><p>Acompanhe publicações, organize comentários e prepare respostas para revisão.</p></div>
+  <div><h1>Redes Sociais e Mídias</h1><p>Organize briefings, criativos e respostas da equipe de redes sociais.</p></div>
   <a href="/admin/marketing#oferta-instagram" class="btn btn-outline-secondary">Preparar oferta no Marketing</a>
 </header>
-${workspaceLinks([['instagram','Instagram'],['canais','Canais e conexões']])}
+${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'],['canais','Canais e conexões']])}
+<section id="agentes-sociais" class="card panel" aria-labelledby="social-team-title">
+  <div class="panel-header">
+    <div><h2 id="social-team-title">Equipe de redes</h2><p class="hint">Briefing, produção da Maya, revisão e envio manual.</p></div>
+    <div class="actions">
+      <button id="social-team-refresh" type="button" class="btn btn-outline-secondary">Atualizar equipe</button>
+      <a href="/admin/revisoes#propostas" class="btn btn-outline-secondary">Fila de revisão</a>
+    </div>
+  </div>
+  <p id="social-team-status" role="status">Carregando equipe de redes…</p>
+  <div class="team-feed-layout" id="social-team-workspace" hidden>
+    <div id="social-team-list" class="team-feed team-entry-list" role="group" aria-label="Agentes de redes"></div>
+    <div class="social-team-detail">
+      <header id="social-team-profile"></header>
+      <div class="inspector-tabs" role="group" aria-label="Áreas do agente">
+        <button type="button" class="inspector-tab" data-social-view="activity" aria-controls="social-team-activity" aria-pressed="true">Atividade</button>
+        <button type="button" class="inspector-tab" data-social-view="requests" aria-controls="social-team-requests" aria-pressed="false">Briefings</button>
+        <button type="button" class="inspector-tab" data-social-view="tools" aria-controls="social-team-tools" aria-pressed="false">Ferramentas</button>
+      </div>
+      <section id="social-team-activity" aria-label="Atividade do agente"></section>
+      <section id="social-team-requests" aria-label="Briefings do agente" hidden>
+        <div id="social-team-queue" class="team-feed"></div>
+      </section>
+      <section id="social-team-tools" aria-label="Ferramentas do agente" hidden>
+        <div id="social-team-shortcuts" class="actions"></div>
+        <form id="social-team-form" class="social-team-form">
+          <label>Produto<select id="social-team-product" class="form-select" required></select></label>
+          <label>Canal<select id="social-team-channel" class="form-select"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></label>
+          <label>Formato<select id="social-team-format" class="form-select"><option value="both">Story e Reel</option><option value="story">Story</option><option value="reel">Reel</option></select></label>
+          <label class="social-team-brief">Briefing para a Maya<textarea id="social-team-brief" class="form-control" maxlength="200" rows="2" required></textarea></label>
+          <div class="actions"><button id="social-team-submit" type="submit" class="btn btn-primary">Enviar briefing</button></div>
+        </form>
+      </section>
+    </div>
+  </div>
+</section>
 <section id="instagram" class="card panel social-inbox" aria-labelledby="ig-inbox-title">
   <div class="panel-header">
     <h2 id="ig-inbox-title">Instagram</h2>

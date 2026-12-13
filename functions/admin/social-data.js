@@ -87,7 +87,7 @@ export async function onRequestPost({ request, env }) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body.action !== 'string') return Response.json({ error: 'Ação inválida.' }, { status: 400 });
 
-  if (body.action === 'draft') return instagramInbox(env, 'draft', body);
+  if (['draft','agent_draft'].includes(body.action)) return instagramInbox(env, body.action, body);
 
   if (body.action === 'save') {
     const ok = await saveSocialLink(env.TRAFFIC_DB, body.id, body.handle, body.url);

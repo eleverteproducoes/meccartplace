@@ -647,6 +647,82 @@ test('Instagram inbox keeps tokens private and queues a reply to a verified comm
   auth===(path.endsWith('/me/accounts')?'test-user-token':'test-page-token')));
 });
 
+test('social team keeps briefings attributed to their agents and produces only reviewable channel-specific drafts', async t => {
+ const d=db(), env={TRAFFIC_DB:d};
+ t.after(()=>d.close());
+ const request = await import('../functions/admin/social-team-data.js');
+ const url = 'https://preview.example.test/admin/social-team-data';
+ const post = (body, from=new URL(url).origin) => request.onRequestPost({env,request:new Request(url,{
+   method:'POST',headers:{Origin:from,'Content-Type':'application/json'},body:JSON.stringify(body),
+ })});
+ const input={action:'request',agent:'researcher',product:'lattafa-asad',channel:'facebook',format:'reel',brief:'Apresentar o perfume e direcionar para a vitrine.'};
+ assert.equal((await post(input,'https://invalid.example')).status,403);
+ assert.equal((await post({...input,agent:'unknown'})).status,400);
+ assert.equal((await post({...input,product:'desconhecido'})).status,409);
+ const first=await post(input);
+ assert.equal(first.status,201);
+ const id=(await first.json()).result.id;
+ assert.equal((await (await post(input)).json()).result.id,id);
+ assert.equal((await (await post({...input,agent:'analyst'})).json()).result.id,id);
+
+ const before=await (await request.onRequestGet({env})).json();
+ assert.equal(before.agents.length,9);
+ assert.equal(before.agents.find(agent=>agent.id==='researcher').activity.at(-1).total,1);
+ assert.deepEqual(new Set(before.requests.find(row=>row.id===id).contributors),new Set(['researcher','analyst']));
+ const rejected=await post({action:'publish',id});
+ assert.equal(rejected.status,400);
+ const firstPrepare=await post({action:'prepare',id});
+ assert.equal(firstPrepare.status,201);
+ const prepared=(await firstPrepare.json()).result;
+ assert.equal((await post({action:'prepare',id})).status,409);
+ const creative=await d.prepare('SELECT format,status FROM ai_creatives WHERE id=?').bind(prepared.id).first();
+ assert.deepEqual({...creative},{format:'reel',status:'pending_review'});
+ const campaign=await d.prepare('SELECT channel,status FROM marketing_campaigns WHERE id=?').bind(prepared.campaignId).first();
+ assert.deepEqual({...campaign},{channel:'facebook',status:'planned'});
+ const after=await (await request.onRequestGet({env})).json();
+ assert.equal(after.requests.find(row=>row.id===id).creativeId,prepared.id);
+ assert.equal(after.requests.find(row=>row.id===id).status,'prepared');
+});
+
+test('Maya drafts only comments that belong to the selected Instagram publication', async t => {
+ const d=db();
+ t.after(()=>d.close());
+ const env={TRAFFIC_DB:d,GEMINI_API_KEY:'mock',MELI_TOKEN_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')};
+ await saveOAuthToken(d,'instagram','Test account','user-token',env);
+ const requests=[];
+ t.mock.method(globalThis,'fetch',async(href,options={})=>{
+   const url=new URL(href);
+   requests.push({host:url.hostname,path:url.pathname,method:options.method,body:options.body});
+   if(url.hostname==='generativelanguage.googleapis.com')return Response.json({candidates:[{content:{parts:[{text:'{"reply":"Confira os detalhes na vitrine!"}'}]}}]});
+   const fixtures={
+     '/v27.0/me/accounts':{data:[{access_token:'page-token',instagram_business_account:{id:'10',username:'store'}}]},
+     '/v27.0/20':{id:'20',owner:{id:'10'},permalink:'https://www.instagram.com/p/exemplo/'},
+     '/v27.0/30':{id:'30',media:{id:'20'},text:'Onde encontro? Meu e-mail é teste@example.com.',username:'cliente'},
+     '/v27.0/31':{id:'31',media:{id:'99'},text:'Outra publicação'},
+   };
+   return Response.json(fixtures[url.pathname] || {error:true},{status:fixtures[url.pathname]?200:404});
+ });
+ const {onRequestPost}=await import('../functions/admin/social-data.js');
+ const origin='https://preview.example.test';
+ const request=comment=>onRequestPost({env,request:new Request(origin+'/admin/social-data',{
+   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({action:'agent_draft',account:'10',media:'20',comment}),
+ })});
+ assert.equal((await request('31')).status,404);
+ assert.equal(requests.filter(item=>item.host==='generativelanguage.googleapis.com').length,0);
+ const result=await request('30');
+ assert.equal(result.status,201);
+ assert.equal((await result.json()).id,'ig-reply-30');
+ assert.equal((await request('30')).status,409);
+ const prompts=requests.filter(item=>item.host==='generativelanguage.googleapis.com');
+ assert.equal(prompts.length,1);
+ assert.doesNotMatch(prompts[0].body,/teste@example\.com|cliente/);
+ assert.ok(requests.filter(item=>item.host==='graph.facebook.com').every(item=>!item.method));
+ const stored=await d.prepare("SELECT author_id,status,payload_json FROM ai_proposals WHERE id='ig-reply-30'").first();
+ assert.equal(stored.author_id,'copywriter');
+ assert.equal(stored.status,'awaiting_review');
+ assert.equal(JSON.parse(stored.payload_json).url,'https://www.instagram.com/p/exemplo/');
+});
+
 test('weekly operation separates attributed clicks, confirmed commissions and cash dates',async()=>{
  const d=db();
  const {reconcileCommission}=await import('../lib/finance.js');
