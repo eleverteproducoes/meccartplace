@@ -61,6 +61,16 @@ export async function onRequestGet({ env, request }) {
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
+    <details class="buy-verdict" data-kind="pending">
+      <summary><span>Veredito</span><strong>Em análise</strong></summary>
+      <p class="verdict-reason">Ainda não há dados confirmados suficientes para orientar a compra deste anúncio.</p>
+      <p class="verdict-meta" hidden></p>
+      <details><summary>Como avaliamos</summary>
+        <p>Consideramos preço (30%), vendedor (25%), avaliações do produto (20%), entrega (15%) e garantia e suporte (10%). A comissão não entra na nota.</p>
+        <p>Exigimos preço de menos de 24 horas, 7 dias anteriores com registros nos últimos 30 dias e 10 avaliações. Abaixo de 60 pontos, de 80% de reputação ou de 3 estrelas, orientamos evitar. A partir de 75 pontos, sem bloqueios e sem superar a média de preço, orientamos comprar. Nos demais casos com dados completos, orientamos esperar.</p>
+        <p>A entrega considera uma cotação de referência. Confirme o vendedor, o preço e o frete para seu CEP antes de comprar.</p>
+      </details>
+    </details>
     <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: ${escape(item.name)} (abre em nova aba)">VER OFERTA ↗</a></div>
   </article>`;}).join('');
   const options = [...categories.keys()].map(name => `<option value="${escape(name)}">${escape(name)}</option>`).join('');

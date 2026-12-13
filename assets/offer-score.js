@@ -14,12 +14,14 @@
     clearTimeout(expiry);
     if(data.fresh)expiry=setTimeout(()=>{
       el('result').textContent='Cotação vencida';
+      el('verdict').textContent='Em análise · Atualize a cotação.';
       el('criteria').replaceChildren();
       el('reasons').textContent='Atualize o Score após registrar uma nova cotação.';
       el('detail').hidden=true;
       current=null;
     },Math.max(0,data.checked+86400001-Date.now()));
-    el('result').textContent=data.total===null?data.label:data.total+' / 100 · '+data.label;
+    el('result').textContent=data.total===null?data.label:'Score · '+data.total+' / 100';
+    el('verdict').textContent=data.verdict.title+' · '+data.verdict.reason;
     el('price').textContent=data.amount
       ? money(data.amount)+' em '+new Date(data.checked).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' · '+data.days+' dias anteriores'+(data.mean?' · Média '+money(data.mean):'')
       : 'Sem registros vinculados a este anúncio nos últimos 30 dias.';

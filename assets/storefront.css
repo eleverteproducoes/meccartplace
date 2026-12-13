@@ -208,3 +208,16 @@ body[data-store-layout=compact] .product-grid{gap:12px}
 .product-thumb{width:32px;height:32px;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;background:#fff;cursor:pointer;display:block}
 .product-thumb.is-active{border-color:var(--accent,#d6b66b)}
 .product-thumb img{width:100%;height:100%;object-fit:cover;padding:0;display:block}
+
+.product-info .buy-verdict{--tone:#455264;--tint:#f1f4f8;margin:8px 0 12px;padding:10px 12px;border-radius:12px;background:var(--tint);color:var(--tone);font-size:13px}
+.buy-verdict[data-kind="buy"]{--tone:#166044;--tint:#eaf7ef}
+.buy-verdict[data-kind="wait"]{--tone:#805105;--tint:#fff4d9}
+.buy-verdict[data-kind="avoid"]{--tone:#932b39;--tint:#fceef0}
+.buy-verdict summary{cursor:pointer;line-height:1.6;font-weight:700}
+.buy-verdict>summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;list-style:none}
+.buy-verdict>summary::-webkit-details-marker{display:none}
+.buy-verdict>summary span{font-size:10px;text-transform:uppercase;letter-spacing:.08em;margin-right:auto}
+.buy-verdict>summary::after{content:"+";font-size:16px}
+.buy-verdict[open]>summary::after{content:"−"}
+.product-info .buy-verdict p{margin:8px 0;color:#344052;font-size:12px;line-height:1.55}
+.buy-verdict summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}

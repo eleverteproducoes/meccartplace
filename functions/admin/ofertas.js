@@ -15,7 +15,7 @@ ${workspaceLinks([['comparar','Comparador inteligente'],['comparativo','Cotaçõ
   <p id="cmp-missing" hidden>Há cotações sem link válido. Registre novamente com o endereço HTTPS do anúncio para incluí-las.</p>
   <div class="quick-actions mt-3"><a href="#comparativo" class="btn btn-primary">Registrar cotação</a><a href="#historico-precos" class="btn btn-outline-secondary">Histórico de preços</a></div>
   <details><summary>Como escolhemos a oferta</summary>
-    <p>Usamos a cotação mais recente de cada link nos últimos 30 dias. Para recomendar, exigimos dois anúncios distintos com a mesma identificação de destino, frete confirmado, preço de até 24 horas e Score mínimo de 75 sem bloqueios. Comparamos o total de produto e frete, depois a maior nota e o menor prazo. Empates completos ficam sem vencedor único.</p>
+    <p>Usamos a cotação mais recente de cada link nos últimos 30 dias. Para recomendar, exigimos dois anúncios distintos com a mesma identificação de destino, frete confirmado, preço de até 24 horas e Score mínimo de 75 sem bloqueios e preço igual ou inferior à média anterior. Comparamos o total de produto e frete, depois a maior nota e o menor prazo. Empates completos ficam sem vencedor único.</p>
     <p>Os dados são manuais. Confirme vendedor, estoque, descontos e condições finais na loja. Nenhum link da vitrine é alterado.</p>
   </details>
 </section>
@@ -55,6 +55,7 @@ ${workspaceLinks([['comparar','Comparador inteligente'],['comparativo','Cotaçõ
   <a href="#comparar" class="btn btn-outline-secondary mb-2">Voltar ao comparador</a>
   <div id="sc-output" hidden>
     <div class="panel-header"><h3 id="sc-result"></h3><a id="sc-link" target="_blank" rel="noopener noreferrer">Conferir anúncio ↗</a></div>
+    <p class="p-3 rounded bg-blue-lt" id="sc-verdict"></p>
     <p id="sc-price"></p><ul id="sc-reasons"></ul>
     <div class="table-responsive"><table class="table"><thead><tr><th>Critério</th><th>Peso</th><th>Pontos</th></tr></thead><tbody id="sc-criteria"></tbody></table></div>
     <details id="sc-detail"><summary>Dados conferidos no anúncio</summary>
@@ -85,7 +86,7 @@ ${workspaceLinks([['comparar','Comparador inteligente'],['comparativo','Cotaçõ
       <li>Entrega (15%). Média entre prazo e frete. Cada parcela começa em 100 e vai até zero. Descontamos 10 por dia após o primeiro e 5 por ponto percentual do preço gasto em frete.</li>
       <li>Garantia e pós-venda (10%). Cada mês vale 5 até 60 pontos. Canal de suporte disponível soma 40.</li>
     </ul>
-    <p>Arredondamos a soma ponderada. De 90 a 100, excelente oportunidade. De 75 a 89, compra recomendada. De 60 a 74, considere esperar. Abaixo de 60, não recomendamos. A reputação inferior a 80% ou a nota do produto inferior a 3 estrelas bloqueia a recomendação, mesmo com pontuação alta. Limites experimentais.</p>
+    <p>O veredito “Comprar agora” exige ao menos 75 pontos, ausência de bloqueios e preço igual ou inferior à média dos dias anteriores. Acima da média, orientamos esperar mesmo com Score alto. Arredondamos a soma ponderada. De 90 a 100, excelente oportunidade. De 75 a 89, compra recomendada. De 60 a 74, considere esperar. Abaixo de 60, não recomendamos. A reputação inferior a 80% ou a nota do produto inferior a 3 estrelas bloqueia a recomendação, mesmo com pontuação alta. Limites experimentais.</p>
   </details>
 </section>
 <section class="card panel" id="ofertas-vitrine">

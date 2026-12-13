@@ -29,13 +29,14 @@ function render(){
     const card=node('article','','card panel');
     const fresh=o.fresh && now-o.checked<=86400000;
     const reason=!fresh?'Cotação vencida':o.blocked?'Recomendação bloqueada':o.total!==null&&o.total<75?'Score abaixo de 75':
-      !o.destination?'Informe o destino no Score':o.destination!==place.value?'Outro destino':o.total===null?'Score pendente':
+      o.verdict?.kind==='wait'?'Aguardar':!o.destination?'Informe o destino no Score':o.destination!==place.value?'Outro destino':o.total===null?'Score pendente':
       o===winner?'Recomendada':eligible.length===1?'Elegível':'Posição '+(eligible.indexOf(o)+1);
     card.append(node('span',reason,'badge align-self-start '+(o===winner?'bg-green-lt':'bg-blue-lt')),
       node('h3',name(o),'mt-3'),node('strong',money(o.cost),'fs-2'),
       node('p','Produto '+money(o.amount)+' + frete '+money(o.freight)),
       node('p','Score '+(o.total===null?'pendente':o.total+'/100')+' · '+(o.delivery==null?'Prazo pendente':o.delivery+' dias')+' · '+(o.destination||'Sem destino')),
       node('p','Coleta em '+new Date(o.checked).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),'hint'));
+    if(fresh && o.verdict)card.append(node('strong',o.verdict.title),node('p',o.verdict.reason,'hint'));
     if(o.reasons.length)card.append(node('p',o.reasons.join(' '),'hint'));
     const actions=node('div','','quick-actions');
     const link=node('a','Abrir anúncio ↗','btn btn-outline-secondary');

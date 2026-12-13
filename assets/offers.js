@@ -1,7 +1,7 @@
 async function updateOffers() {
-  const response = await fetch('/api/offers');
+  const response = await fetch('/api/offers',{cache:'no-store'});
   if (!response.ok) return;
-  const { offers } = await response.json();
+  const { offers, verdicts } = await response.json();
   const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const time = new Intl.DateTimeFormat('pt-BR', {
     dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
@@ -11,6 +11,28 @@ async function updateOffers() {
     const offer = offers?.[card.dataset.product];
     const detail = card.querySelector('.offer-detail');
     const button = card.querySelector('.product-button');
+    const box=card.querySelector('.buy-verdict');
+    const verdict=verdicts?.[card.dataset.product];
+    if(box && button && verdict && verdict.link===button.getAttribute('href')){
+      const title=box.querySelector('strong'), reason=box.querySelector('.verdict-reason'), meta=box.querySelector('.verdict-meta');
+      const expire=()=>{
+        box.dataset.kind='pending';
+        title.textContent='Em análise';
+        reason.textContent='A cotação precisa ser atualizada.';
+        meta.hidden=true;
+        meta.textContent='';
+      };
+      const ttl=verdict.expires-Date.now();
+      if(verdict.kind==='pending')reason.textContent=verdict.reason;
+      else if(ttl>0 && ttl<=86400000){
+        box.dataset.kind=verdict.kind;
+        title.textContent=verdict.title;
+        reason.textContent=verdict.reason;
+        meta.textContent='Score '+verdict.score+'/100 · Conferência manual em '+time.format(verdict.checked)+' (Brasília).';
+        meta.hidden=false;
+        setTimeout(expire,ttl);
+      }else expire();
+    }
     if (!detail || !button || !offer || !Number.isFinite(offer.price) || offer.price <= 0
       || offer.link !== button.href || !Number.isFinite(offer.checkedAt)) return;
     const remaining = offer.checkedAt + 3600000 - Date.now();
