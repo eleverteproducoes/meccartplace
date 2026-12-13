@@ -221,3 +221,26 @@ body[data-store-layout=compact] .product-grid{gap:12px}
 .buy-verdict[open]>summary::after{content:"−"}
 .product-info .buy-verdict p{margin:8px 0;color:#344052;font-size:12px;line-height:1.55}
 .buy-verdict summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
+.pa-trigger,#price-dialog button,#price-news button{font:inherit;cursor:pointer;min-height:42px;border:1px solid var(--line);border-radius:10px;color:#332b1b;background:white;font-size:13px;font-weight:700;padding:8px 12px}
+.pa-trigger{margin-top:5px;background:var(--cream);border-color:#d9d1c1;line-height:1.4}
+.pa-trigger:hover,#price-dialog button:hover{border-color:#95752d}
+#price-dialog{width:min(94vw,460px);max-height:88dvh;margin:auto;padding:22px;border:0;border-radius:20px;color:#201e1a;background:white;box-shadow:0 16px 72px #0004}
+#price-dialog::backdrop{background:#14100c94}
+html:has(#price-dialog[open]){overflow:hidden}
+#price-dialog .pa-head,#pa-list article div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#price-dialog .pa-head{justify-content:space-between}
+#price-dialog h2{font-size:22px;letter-spacing:-.4px}
+#price-dialog h3{font-size:16px;overflow-wrap:anywhere}
+#price-dialog p{font-size:13px;line-height:1.55;color:#5d5850;margin:9px 0}
+#price-dialog label{display:block;margin:16px 0 6px;font-size:14px;font-weight:700}
+#pa-value{width:100%;font:inherit;font-size:18px;border:1px solid #afa58e;padding:12px;border-radius:10px}
+#price-dialog #pa-error{color:#96282a}
+#price-dialog #pa-close{font-size:22px;line-height:1}
+#price-dialog .pa-primary{width:100%;background:#191919;color:#fff}
+#pa-form,#pa-list article{border-top:1px solid var(--line);padding:15px 0}
+#pa-list article div{margin-top:12px}
+#pa-list strong{font-size:14px}
+#pa-list .pa-hit{color:#17633e}
+#price-news button{width:100%;color:#135438;background:#e9f7ef;border-color:#b7ddca;margin:0 0 14px}
+#price-alerts[hidden],#price-news[hidden],#price-dialog [hidden]{display:none}

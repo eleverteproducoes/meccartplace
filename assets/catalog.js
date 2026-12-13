@@ -27,7 +27,7 @@
     if (sort.value === 'az' || sort.value === 'za') ordered.sort((a, b) => (sort.value === 'az' ? 1 : -1) * collator.compare(title(a), title(b)));
     let visible = 0;
     for (const card of ordered) {
-      const text = normalize([...card.querySelectorAll('.product-info > :not(.buy-verdict)')].map(el=>el.textContent).join(' '));
+      const text = normalize([...card.querySelectorAll('.product-info > :not(.buy-verdict):not(.pa-trigger)')].map(el=>el.textContent).join(' '));
       card.hidden = (category.value && card.dataset.category !== category.value) || (onlySaved && !saved.has(card.dataset.product)) || !words.every(word => text.includes(word));
       if (!card.hidden) visible++;
       const button = card.querySelector('.save-product');

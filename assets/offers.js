@@ -1,7 +1,18 @@
+import {setupAlerts} from './price-alerts.js';
+const timers=new WeakMap();
+let busy=false;
+const alerts=setupAlerts(refresh);
+async function refresh(){
+  if(busy)return;
+  busy=true;
+  try{await updateOffers();}catch{alerts.update();}
+  finally{busy=false;}
+}
 async function updateOffers() {
-  const response = await fetch('/api/offers',{cache:'no-store'});
-  if (!response.ok) return;
+  const response = await fetch('/api/offers',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if (!response.ok)throw Error();
   const { offers, verdicts } = await response.json();
+  alerts.update(offers,verdicts);
   const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const time = new Intl.DateTimeFormat('pt-BR', {
     dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
@@ -13,6 +24,14 @@ async function updateOffers() {
     const button = card.querySelector('.product-button');
     const box=card.querySelector('.buy-verdict');
     const verdict=verdicts?.[card.dataset.product];
+    if(detail){clearTimeout(timers.get(detail));detail.hidden=true;}
+    if(box){
+      clearTimeout(timers.get(box));
+      box.dataset.kind='pending';
+      box.querySelector('strong').textContent='Em análise';
+      box.querySelector('.verdict-reason').textContent='Ainda não há dados confirmados suficientes para orientar a compra deste anúncio.';
+      box.querySelector('.verdict-meta').hidden=true;
+    }
     if(box && button && verdict && verdict.link===button.getAttribute('href')){
       const title=box.querySelector('strong'), reason=box.querySelector('.verdict-reason'), meta=box.querySelector('.verdict-meta');
       const expire=()=>{
@@ -30,7 +49,7 @@ async function updateOffers() {
         reason.textContent=verdict.reason;
         meta.textContent='Score '+verdict.score+'/100 · Conferência manual em '+time.format(verdict.checked)+' (Brasília).';
         meta.hidden=false;
-        setTimeout(expire,ttl);
+        timers.set(box,setTimeout(expire,ttl));
       }else expire();
     }
     if (!detail || !button || !offer || !Number.isFinite(offer.price) || offer.price <= 0
@@ -40,8 +59,8 @@ async function updateOffers() {
     detail.textContent = currency.format(offer.price) + ' · Verificado em '
       + time.format(offer.checkedAt) + ' · Sem frete';
     detail.hidden = false;
-    setTimeout(() => { detail.hidden = true; }, remaining);
+    timers.set(detail,setTimeout(() => { detail.hidden = true; }, remaining));
   });
 }
 
-updateOffers().catch(() => {});
+refresh();

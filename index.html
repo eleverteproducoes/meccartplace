@@ -110,8 +110,9 @@
   <label>Ordenar
     <select id="catalog-sort"><option value="featured">Seleção original</option><option value="az">Nome A–Z</option><option value="za">Nome Z–A</option></select>
   </label>
-  <div class="catalog-summary"><p id="catalog-results" role="status"></p><div class="catalog-actions"><button type="button" class="catalog-button" id="catalog-saved" aria-pressed="false">Salvos (0)</button><button type="button" class="catalog-button" id="catalog-reset">Limpar filtros</button></div></div>
+  <div class="catalog-summary"><p id="catalog-results" role="status"></p><div class="catalog-actions"><button type="button" class="catalog-button" id="catalog-saved" aria-pressed="false">Salvos (0)</button><button type="button" class="catalog-button" id="price-alerts" hidden>Meus alertas</button><button type="button" class="catalog-button" id="catalog-reset">Limpar filtros</button></div></div>
 </div>
+<div id="price-news" role="status" hidden></div>
 <div class="product-grid" id="novidades">
 
   <!-- LATTAFA YARA -->
@@ -229,7 +230,21 @@
  </div>
 </footer>
 <script src="assets/menu.js" defer></script>
-<script src="assets/offers.js" defer></script>
+<dialog id="price-dialog" aria-labelledby="price-title">
+  <div class="pa-head"><h2 id="price-title">Meus alertas</h2><button type="button" id="pa-close" aria-label="Fechar alertas">×</button></div>
+  <p id="pa-info">Avisos nesta vitrine, apenas neste navegador. Conferimos ao abrir e a cada 5 minutos com a página visível. Sem mensagens com o site fechado.</p>
+  <form id="pa-form" hidden>
+    <h3 id="pa-name"></h3>
+    <label for="pa-value">Quero pagar até (R$, sem frete)</label>
+    <input id="pa-value" inputmode="decimal" maxlength="16" placeholder="Ex. 159,90" required autocomplete="off" aria-describedby="pa-error">
+    <p role="alert" id="pa-error"></p>
+    <button type="submit" class="pa-primary">Salvar alerta</button>
+  </form>
+  <div id="pa-list"></div>
+  <p id="pa-feedback" role="status"></p>
+  <button type="button" id="pa-back" hidden>Ver meus alertas</button>
+</dialog>
+<script src="assets/offers.js" type="module"></script>
 <script src="assets/traffic.js" defer></script>
 <script src="assets/catalog.js" defer></script>
 </body>
