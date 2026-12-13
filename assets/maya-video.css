@@ -1,0 +1,14 @@
+.maya-video { margin-bottom: 18px; }
+.maya-video-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.25rem; }
+.maya-video-layout label { display: block; min-width: 0; }
+.maya-video :is(.form-control, .form-select) { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.maya-video-controls, .maya-video-scene { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.maya-video-controls, .maya-video-scene, .maya-video-actions { margin-block: .75rem; }
+.maya-video-scene { padding: .75rem; border: 1px solid var(--tblr-border-color); border-radius: .65rem; }
+.maya-video-scene legend { float: none; width: auto; margin: 0; font-size: .9rem; font-weight: 600; }
+#maya-video-preview { width: min(100%, 320px); height: auto; aspect-ratio: 9/16; border-radius: .8rem; display: block; background: #10121a; }
+#maya-video-audio { max-width: 100%; }
+.maya-video-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (max-width: 760px) {
+  .maya-video-layout { grid-template-columns: minmax(0, 1fr); }
+}

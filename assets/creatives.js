@@ -164,8 +164,9 @@
       appBtn.disabled = busy || ['published', 'archived'].includes(c.status);
       appBtn.onclick = () => updateStatus(c.id, c.updated_at, c.status === 'approved' ? 'published' : 'approved');
 
-      const pubLink = el('a', 'btn btn-outline-primary', 'Simular e exportar');
-      pubLink.href = `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
+      const inEditor = Boolean(c.reelScript?.videoPlan);
+      const pubLink = el('a', 'btn btn-outline-primary', inEditor ? 'Editar e exportar vídeo' : 'Simular e exportar');
+      pubLink.href = inEditor ? `/admin/criativos?video=${encodeURIComponent(c.id)}#editor-video` : `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
 
       const winBtn = el('button', 'btn btn-outline-secondary', '★ Marcar Sucesso');
       winBtn.type = 'button';
@@ -327,5 +328,6 @@
   document.querySelectorAll('.cr-req-btn').forEach((b) => {
     b.onclick = () => requestCreative(b.dataset.req || 'researcher', false);
   });
+  document.addEventListener('maya-video-saved', load);
   load();
 })();

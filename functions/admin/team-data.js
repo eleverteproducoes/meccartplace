@@ -160,6 +160,7 @@ export async function onRequestPost({ request, env }) {
   if (body.action === 'creative_export') {
     const creative = await approvedCreative(env.TRAFFIC_DB, body.id, body.version);
     if (!creative) return Response.json({ error: 'A versão precisa de aprovação ou o preço deixou de ser válido. Recarregue o criativo.' }, { status: 409 });
+    if (creative.reelScript.videoPlan) return Response.json({ error: 'Exporte esta montagem pelo Editor de Vídeo 9:16.' }, { status: 409 });
     return Response.json({ creative });
   }
   if (body.action === 'creative_schedule_cancel') {

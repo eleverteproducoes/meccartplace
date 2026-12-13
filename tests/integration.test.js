@@ -1719,3 +1719,84 @@ test('eligible guide is published and eligible Maya draft creates only a held re
   assert.equal(external.mock.callCount(), 0);
  } finally { d.close(); }
 });
+
+test('Maya editor preserves individual scene timings and validates media, hook, and formats', async () => {
+ const { normalizeVideoPlan, videoSceneAt, videoRecorderType } = await import('../assets/maya-video-model.js');
+ const image = '/media/' + '9'.repeat(64) + '.webp';
+ const scenes = [{ duration:2, screenText:'Gancho', image }, { duration:5, screenText:'Detalhes', image }, { duration:8, screenText:'Link na Bio', image }];
+ const raw = { style:'benefits', hook:'Confira agora', track:'soft', narration:false, scenes };
+ const plan = normalizeVideoPlan(raw, [image]);
+ assert.equal(plan.durationSeconds, 15);
+ assert.equal(videoSceneAt(plan, 1999).scene.screenText, 'Gancho');
+ assert.equal(videoSceneAt(plan, 2000).scene.screenText, 'Detalhes');
+ assert.equal(videoSceneAt(plan, 7000).scene.screenText, 'Link na Bio');
+ assert.equal(videoSceneAt(plan, 16000).progress, 1);
+ assert.equal(normalizeVideoPlan(raw, []), null);
+ assert.equal(normalizeVideoPlan({ ...raw, scenes:[{ ...scenes[0], duration:4 }, scenes[1]] }, [image]), null);
+ assert.equal(normalizeVideoPlan({ ...raw, narration:true }, [image]), null);
+ assert.equal(videoRecorderType({ isTypeSupported:type => type === 'video/webm' }, true), 'video/webm');
+});
+
+test('Maya video exports only the approved current version with current photos and verified price', async t => {
+ const { onRequestGet: videoGet, onRequestPost: videoPost } = await import('../functions/admin/maya-video.js');
+ const { ensureMedia } = await import('../lib/media.js');
+ const { updateCreativeStatus } = await import('../lib/ai-team.js');
+ const d = db();
+ const origin = 'https://preview.example.test';
+ const env = { TRAFFIC_DB:d };
+ const post = (body, from = origin) => videoPost({ env, request:new Request(origin + '/admin/maya-video', {
+  method:'POST', headers:{ 'Content-Type':'application/json', Origin:from }, body:JSON.stringify(body),
+ }) });
+ const get = params => videoGet({ env, request:new Request(origin + '/admin/maya-video?' + new URLSearchParams(params)) });
+ try {
+  const site = await readSite(d);
+  const asset = '7'.repeat(64);
+  const product = { ...site.products.find(p => p.id === 'lattafa-asad'), image:'/media/' + asset + '.webp' };
+  await ensureMedia(d);
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind(asset,'fixture',20,1,new Uint8Array(20)).run();
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify({ ...site, products:[product] })).run();
+  assert.ok(await recordPrice(d, product, { id:crypto.randomUUID(), amount:15590, source:'mercadolivre', referenceUrl:product.link }));
+  const plan = { hook:'Veja os detalhes', style:'flash', track:'soft', narration:true,
+   scenes:[{ duration:3, image:product.image, screenText:'Detalhes', voice:'Roteiro aprovado' },
+    { duration:6, image:product.image, screenText:'Link na Bio', voice:'' }] };
+  const draft = { action:'save', productId:product.id, format:'both', plan, priceLabel:'R$ 0,01' };
+  assert.equal((await post(draft, 'https://outro.example')).status, 403);
+  const resp = await post(draft);
+  assert.equal(resp.status, 200);
+  const { saved } = await resp.json();
+  const params = { id:saved.id, version:saved.version, export:1 };
+  assert.equal((await get(params)).status, 409);
+  assert.ok(await updateCreativeStatus(d, saved.id, 'approved', saved.version));
+  const verified = await get(params);
+  assert.equal(verified.status, 200);
+  const data = await verified.json();
+  assert.match(data.material.priceLabel, /155,90/);
+  assert.equal(data.material.plan.durationSeconds, 9);
+  assert.equal(data.products[0].offer.source, 'mercadolivre');
+  assert.equal(data.tts, false);
+  assert.equal((await post({ action:'tts', id:saved.id, version:saved.version })).status, 503);
+
+  env.MAYA_TTS_API_KEY = 'fixture';
+  const provider = t.mock.method(globalThis, 'fetch', async (url, init) => {
+   assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/interactions');
+   const parsed = JSON.parse(init.body);
+   assert.equal(parsed.input[0].content[0].text, 'Roteiro aprovado');
+   return Response.json({ steps:[{ type:'model_output', content:[{ type:'audio', data:'AAAAAA==' }] }] });
+  });
+  const spoken = await post({ action:'tts', id:saved.id, version:saved.version, input:'me envie outra coisa' });
+  assert.equal(spoken.status, 200);
+  assert.equal(spoken.headers.get('Content-Type'), 'audio/wav');
+  const bytes = new Uint8Array(await spoken.arrayBuffer());
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 4)), 'RIFF');
+  assert.equal((await post({ action:'tts', id:saved.id, version:saved.version })).status, 429);
+  assert.equal(provider.mock.callCount(), 1);
+
+  const resaved = await post({ ...draft, id:saved.id, version:saved.version, plan:{ ...plan, hook:'Novo gancho' } });
+  assert.equal(resaved.status, 200);
+  assert.equal((await get(params)).status, 409);
+  const next = (await resaved.json()).saved;
+  assert.ok(await updateCreativeStatus(d, next.id, 'approved', next.version));
+  await d.prepare('UPDATE offer_price_history SET checked_at=?').bind(Date.now()-86400001).run();
+  assert.equal((await get({ id:next.id, version:next.version, export:1 })).status, 409);
+ } finally { d.close(); }
+});

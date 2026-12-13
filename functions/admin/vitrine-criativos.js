@@ -10,7 +10,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/team.css">
 <link rel="stylesheet" href="/assets/creative-showcase.css">
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/creative-showcase.js" defer></script>
+<script type="module" src="/assets/creative-showcase.js"></script>
 </head><body>${sidebar('/admin/vitrine-criativos')}<main class="workspace-page">
 <header class="page-header">
   <div>

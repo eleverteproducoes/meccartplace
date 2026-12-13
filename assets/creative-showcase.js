@@ -1,3 +1,4 @@
+import { drawMayaFrame, loadMayaImages } from './maya-video-render.js';
 (() => {
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, txt) => {
@@ -237,6 +238,18 @@
     ctx.restore();
   }
 
+  function renderPlayer(p, mode) {
+    const ctx = p.canvas.getContext('2d');
+    const creative = p.creative;
+    if (creative.reelScript?.videoPlan) {
+      const plan = creative.reelScript.videoPlan;
+      drawMayaFrame(ctx, plan, { name:creative.title.replace(/^Vídeo 9:16 · /, ''), priceLabel:Date.now() < plan.priceDeadline ? creative.price_label : '' },
+        p.mayaImages, mode === 'story' ? 0 : p.elapsedMs % (plan.durationSeconds * 1000),
+        matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } else if (mode === 'story') drawStoryCard(ctx, p.canvas.width, p.canvas.height, creative, p.img);
+    else drawReelCard(ctx, p.canvas.width, p.canvas.height, creative, p.img, p.elapsedMs);
+  }
+
   function tickAnimations(ts) {
     let anyPlaying = false;
     const mode = $('vit-view-mode').value;
@@ -246,12 +259,7 @@
       const dt = p.lastTs ? ts - p.lastTs : 16;
       p.lastTs = ts;
       p.elapsedMs += dt;
-      const ctx = p.canvas.getContext('2d');
-      if (mode === 'story') {
-        drawStoryCard(ctx, p.canvas.width, p.canvas.height, p.creative, p.img);
-      } else {
-        drawReelCard(ctx, p.canvas.width, p.canvas.height, p.creative, p.img, p.elapsedMs);
-      }
+      renderPlayer(p, mode);
     }
     if (anyPlaying) {
       rafId = requestAnimationFrame(tickAnimations);
@@ -330,16 +338,15 @@
       playBtn.type = 'button';
       playBtn.style.display = mode === 'reel' ? 'inline-block' : 'none';
 
-      const stateObj = { creative: c, canvas, img: null, playing: false, elapsedMs: 0, lastTs: 0, playBtn };
+      const stateObj = { creative: c, canvas, img: null, mayaImages: new Map(), playing: false, elapsedMs: 0, lastTs: 0, playBtn };
       players.set(c.id, stateObj);
 
-      const redraw = () => {
-        const ctx = canvas.getContext('2d');
-        if (mode === 'story') drawStoryCard(ctx, canvas.width, canvas.height, c, stateObj.img);
-        else drawReelCard(ctx, canvas.width, canvas.height, c, stateObj.img, stateObj.elapsedMs);
-      };
-
-      if (c.image_url) {
+      const redraw = () => renderPlayer(stateObj, mode);
+      if (c.reelScript?.videoPlan) {
+        redraw();
+        loadMayaImages(c.reelScript.videoPlan.scenes.map(scene => scene.image))
+          .then(loaded => { stateObj.mayaImages = loaded; redraw(); }).catch(redraw);
+      } else if (c.image_url) {
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => {
@@ -373,7 +380,7 @@
 
       const actions = el('div', 'vit-actions');
       const editLink = el('a', 'btn btn-primary', 'Editar e simular');
-      editLink.href = `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
+      editLink.href = c.reelScript?.videoPlan ? `/admin/criativos?video=${encodeURIComponent(c.id)}#editor-video` : `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
 
       const appBtn = el('button', 'btn btn-outline-primary', c.status === 'approved' ? 'Marcar publicado' : 'Aprovar');
       appBtn.type = 'button';
