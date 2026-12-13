@@ -199,7 +199,7 @@ function render(item) {
   const actions = element('div', undefined, 'actions review-actions');
   const appliesToSite = catalogChangeKinds.includes(item.kind);
   const approveLabel = appliesToSite ? 'Aprovar e aplicar no site' :
-    item.kind === 'campaign_draft' ? 'Aprovar e criar rascunho' : 'Liberar para uso manual';
+    item.kind === 'campaign_draft' ? 'Aprovar e criar rascunho' : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
   for (const approve of item.actionable ? [true,false] : [false]) {
     const button = element('button', approve ? approveLabel : 'Rejeitar', approve ? 'btn btn-primary' : 'btn btn-outline-secondary');
     button.type = 'button';

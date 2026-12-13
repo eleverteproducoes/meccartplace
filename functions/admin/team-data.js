@@ -199,7 +199,7 @@ export async function onRequestPost({ request, env }) {
   if (body.action === 'seo_guide_generate') {
     try {
       const site = await readSite(env.TRAFFIC_DB);
-      const guide = await generateSeoGuide(env, body.productId || '', { site });
+      const guide = await generateSeoGuide(env, body.productId || '', { site, stage: true });
       return await respond({ guide }, site);
     } catch (err) {
       return Response.json({ error: err?.message || 'Falha ao gerar guia SEO.' }, { status: 400 });

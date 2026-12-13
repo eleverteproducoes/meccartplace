@@ -293,7 +293,7 @@
         if (!r.ok) throw Error(data.error || 'Falha ao gerar guia SEO.');
         busy = false;
         render(data);
-        window.adminFeedback.set('cr-status', `Guia SEO publicado em /guia?slug=${data.guide?.slug || ''}`, 'success');
+        window.adminFeedback.set('cr-status', 'Guia preparado. Abra Revisões & Aprovações para conferir.', 'success');
       } catch (e) {
         window.adminFeedback.set('cr-status', e.message, 'error');
       } finally {

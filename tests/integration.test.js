@@ -1566,3 +1566,156 @@ test('bio attributes only a published, approved creative for an active matching 
   assert.match(await page(), /href="\/#lattafa-asad"/);
  } finally { d.close(); }
 });
+
+test('store rules are validated and emergency stop survives a concurrent settings save', async () => {
+ const { validateStoreRules, updateStoreAutopilot, readStoreAutopilot, autopilotGuard, rulesForAgent } = await import('../lib/store-autopilot.js');
+ const { onRequestPost } = await import('../functions/admin/autopilot-data.js');
+ const d = db();
+ try {
+  assert.equal(validateStoreRules({ minTicketCents: 40.1, preferredPlatform:'magalu', voice:'Direto' }), null);
+  assert.equal(validateStoreRules({ minTicketCents: null, preferredPlatform:'outra', voice:'Direto' }), null);
+  const original = await readStoreAutopilot(d);
+  assert.equal(original.auto_approve_low_risk, 0);
+  const rules = { minTicketCents:2000, preferredPlatform:'magalu', voice:'  Direto e claro ' };
+  const save = { action:'save', version:original.version, auto_approve_low_risk:true,
+   auto_schedule_creatives:true, auto_pause_broken_offers:true, max_daily_posts:1, rules };
+  assert.equal(await updateStoreAutopilot(d, save), 'ok');
+  assert.match(await rulesForAgent(d, 'Contexto'), /"voice":"Direto e claro"/);
+  const active = await readStoreAutopilot(d);
+  const guard = autopilotGuard(active.version, today(), Date.now() + 60000);
+  assert.ok(await d.prepare('SELECT 1 AS allowed WHERE 1=1 ' + guard.sql).bind(...guard.args).first());
+  assert.equal(await updateStoreAutopilot(d, { action:'stop' }), 'ok');
+  assert.equal(await d.prepare('SELECT 1 AS allowed WHERE 1=1 ' + guard.sql).bind(...guard.args).first(), null);
+  assert.equal(await updateStoreAutopilot(d, { ...save, version:active.version }), 'stale');
+  const stopped = await readStoreAutopilot(d);
+  assert.equal(stopped.emergency_stop, 1);
+  assert.equal(await updateStoreAutopilot(d, { action:'resume', version:stopped.version }), 'ok');
+  const crossOrigin = new Request('https://example.test/admin/autopilot-data', {
+   method:'POST', body:JSON.stringify({action:'stop'}), headers:{Origin:'https://elsewhere.test','Content-Type':'application/json'},
+  });
+  assert.equal((await onRequestPost({ request:crossOrigin, env:{ TRAFFIC_DB:d } })).status, 403);
+ } finally { d.close(); }
+});
+
+test('CEO autopilot requires exact listing, local media, fresh prices and photo unanimity', async t => {
+ const { updateStoreAutopilot, readStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  const env = { TRAFFIC_DB:d, GEMINI_API_KEY:'fixture' };
+  t.mock.method(globalThis,'fetch',async () => Response.json({candidates:[{content:{parts:[{text:'{"reviews":[]}' }]}}]}));
+  await (await import('../lib/media.js')).ensureMedia(d);
+  const current = await readStoreAutopilot(d);
+  assert.equal(await updateStoreAutopilot(d, {
+   action:'save', version:current.version, auto_approve_low_risk:true, auto_schedule_creatives:false,
+   auto_pause_broken_offers:false, max_daily_posts:1, rules:{ minTicketCents:null, preferredPlatform:'', voice:'' },
+  }), 'ok');
+  const site = await readSite(d);
+  const product = site.products.find(p => p.id === 'lattafa-asad');
+  const image = '/media/' + 'a'.repeat(64) + '.webp';
+  const votes = Object.fromEntries(['researcher','producthunter','priceintel','analyst','publisher'].map(id => [id,{approve:true,reason:'Mesmo anúncio'}]));
+  let counter = 0;
+  const proposal = async (id, kind, payload, ballot = votes, outcome = 'support') => {
+   await d.prepare(`INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,votes_json,status,detail)
+     VALUES(?,?,'producthunter',?,?,?,?,'awaiting_review','')`).bind(id, ++counter, kind, id, JSON.stringify(payload), JSON.stringify(ballot)).run();
+   await d.prepare("INSERT INTO ai_executive_decisions VALUES(?,?, 'Parecer','Lição','{}',1)").bind(id, outcome).run();
+  };
+  const status = async id => (await d.prepare('SELECT status FROM ai_proposals WHERE id=?').bind(id).first()).status;
+  const payload = { productId:product.id, sourceLink:product.link, imageUrl:image };
+  await proposal('wrong-link', 'update_image', { ...payload, sourceLink:'https://meli.la/outro' });
+  await proposal('missing-vote', 'update_image', payload, {});
+  await proposal('rejected-veto', 'update_image', payload, votes, 'veto');
+  await proposal('unexpected-price', 'update_product', { ...payload, changes:{ price:'1' } });
+  await proposal('create', 'create_product', payload);
+  await proposal('good', 'update_image', payload);
+  assert.ok(await recordPrice(d, product, { id:crypto.randomUUID(), amount:12500 }));
+  await d.prepare('UPDATE offer_price_history SET checked_at=?').bind(Date.now()-86400001).run();
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal(await status('good'), 'awaiting_review');
+  assert.ok(await recordPrice(d, product, { id:crypto.randomUUID(), amount:12500 }));
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal(await status('good'), 'awaiting_review');
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind('a'.repeat(64),'fixture',20,1,new Uint8Array(20)).run();
+  await updateStoreAutopilot(d, { action:'stop' });
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal(await status('good'), 'awaiting_review');
+  const stopped = await readStoreAutopilot(d);
+  await updateStoreAutopilot(d, { action:'resume', version:stopped.version });
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal(await status('good'), 'applied');
+  assert.equal((await readSite(d)).products.find(p => p.id === product.id).image, image);
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind('b'.repeat(64),'fixture2',20,1,new Uint8Array(20)).run();
+  await proposal('gallery', 'add_gallery_images', { ...payload, imageUrls:['/media/' + 'b'.repeat(64) + '.webp'] });
+  await runAgent(env, 'ceo', 'scheduled');
+  for (const id of ['gallery','wrong-link','missing-vote','rejected-veto','unexpected-price','create']) assert.equal(await status(id), 'awaiting_review');
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM store_autopilot_actions').first()).total, 1);
+  assert.equal((await d.prepare('PRAGMA table_info(ai_logs)').all()).results.length, 7);
+  assert.equal((await d.prepare('PRAGMA table_info(offer_price_history)').all()).results.length, 5);
+ } finally { d.close(); }
+});
+
+test('autopilot daily bulletin separates clicks, accrued commissions, and cash', async () => {
+ const { dailyBulletin, ensureStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const { requiresReview } = await import('../lib/operator-queue.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await ensureFinance(d);
+  await ensureStoreAutopilot(d);
+  const now = Date.parse('2026-12-13T01:30:00Z');
+  const day = '2026-12-12';
+  const minute = Math.floor(now/60000);
+  for (const [m, event, total] of [[minute,'lattafa-asad',4],[minute,'view',100],[minute-1440,'lattafa-asad',3]]) {
+   await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(m,event,total).run();
+  }
+  for (const [status, amount, eventDate, cashDate] of [['estimated',100,day,null],['approved',200,day,null],['received',300,'2026-12-11',day]]) {
+   await createEntry(d,{kind:'commission',category:'Outros parceiros',description:'Fixture',amount,status,event_date:eventDate,cash_date:cashDate},crypto.randomUUID());
+  }
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status,detail) VALUES('pending',1,'publisher','seo_guide','Guia','{}','awaiting_review','')").run();
+  const bulletin = await dailyBulletin(d,requiresReview,now);
+  assert.equal(bulletin.day, day);
+  assert.equal(bulletin.clicks, 4);
+  assert.deepEqual({ ...bulletin.finance }, {estimated:100,confirmed:200,received:300});
+  assert.deepEqual(bulletin.pending.map(row => row.id), ['pending']);
+ } finally { d.close(); }
+});
+
+test('eligible guide is published and eligible Maya draft creates only a held reminder', async t => {
+ const { generateSeoGuide } = await import('../lib/ai-team.js');
+ const { readStoreAutopilot, updateStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const { ensureMedia } = await import('../lib/media.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  await ensureMedia(d);
+  const external = t.mock.method(globalThis, 'fetch', async () => { throw Error('external call'); });
+  const env = { TRAFFIC_DB:d, GEMINI_API_KEY:'fixture' };
+  const config = await readStoreAutopilot(d);
+  await updateStoreAutopilot(d, { action:'save', version:config.version, auto_approve_low_risk:true,
+   auto_schedule_creatives:true, auto_pause_broken_offers:false, max_daily_posts:2,
+   rules:{ minTicketCents:10000, preferredPlatform:'mercadolivre', voice:'Direto' } });
+  const site = await readSite(d);
+  const original = site.products.find(p => p.id === 'lattafa-asad');
+  const asset = 'a'.repeat(64);
+  const product = { ...original, image:'/media/'+asset+'.webp' };
+  const current = { ...site, products:[product] };
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind(asset,'fixture',20,1,new Uint8Array(20)).run();
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(current)).run();
+  await recordPrice(d, product, { id:crypto.randomUUID(), amount:12500 });
+  const draftGuide = await generateSeoGuide(env, product.id, { site:current, stage:true });
+  assert.equal(draftGuide.pending, true);
+  assert.equal(await d.prepare('SELECT slug FROM seo_guides').first(), null);
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal((await d.prepare('SELECT slug FROM seo_guides').first()).slug, draftGuide.slug);
+  const campaign = { id:'c-'+'4'.repeat(24), name:'Maya', channel:'instagram', medium:'social', status:'planned', date:today(), caption:'', target:product.id };
+  assert.ok(await saveCampaign(d, campaign, 0));
+  const creative = { campaignId:campaign.id, productId:product.id, name:product.name, link:product.link, imagePath:product.image };
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status,detail) VALUES('maya',?,'copywriter','social_creative','Maya',?,'awaiting_review','')").bind(Date.now(), JSON.stringify(creative)).run();
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id='maya'").first()).status, 'reviewed');
+  assert.equal((await d.prepare('SELECT status FROM ai_publish_queue').first()).status, 'held');
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns').first()).status, 'planned');
+  assert.equal(external.mock.callCount(), 0);
+ } finally { d.close(); }
+});

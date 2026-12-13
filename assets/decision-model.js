@@ -11,7 +11,7 @@ export const impactNames = {
 
 export const decisionNames = {
   update_image: 'Foto principal', add_gallery_images: 'Galeria', create_product: 'Novo produto',
-  update_seo: 'SEO global', update_product: 'Edição de produto',
+  seo_guide: 'Guia SEO', update_seo: 'SEO global', update_product: 'Edição de produto',
   campaign_draft: 'Rascunho de campanha', social_reply: 'Resposta de Instagram',
   social_creative: 'Story e Reel da Maya', council_decision: 'Deliberação estratégica',
 };
@@ -20,7 +20,7 @@ export const catalogChangeKinds = ['update_image', 'add_gallery_images', 'create
 
 export function decisionImpact(item) {
   if (['update_image', 'add_gallery_images'].includes(item.kind)) return 'media';
-  if (item.kind === 'update_seo') return 'seo';
+  if (['update_seo', 'seo_guide'].includes(item.kind)) return 'seo';
   if (item.kind === 'update_product') {
     if ((item.payload?.changes || item.payload?.product)?.price !== undefined) return 'price';
     return 'catalog';
@@ -39,7 +39,7 @@ export function decisionImpact(item) {
 }
 
 export function decisionResult(item) {
-  if (item.status === 'applied' && catalogChangeKinds.includes(item.kind))
+  if (item.status === 'applied' && (catalogChangeKinds.includes(item.kind) || item.kind === 'seo_guide'))
     return { group: 'applied', label: 'Aplicada no site' };
   if (item.kind === 'council_decision')
     return { group: 'debate', label: { vetoed: 'Debate vetado pelo CEO', rejected: 'Debate sem maioria' }[item.status] || 'Apenas debate' };

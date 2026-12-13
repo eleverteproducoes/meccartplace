@@ -30,6 +30,35 @@ ${sidebar('/admin')}
 ${workspaceLinks([['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
   <div class="quick-actions"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Gerenciar catálogo</a><a class="btn btn-outline-secondary" href="/admin/ofertas">Ver ofertas verificadas</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
+  <section id="piloto-automatico" class="card panel" style="margin-bottom:18px">
+    <div class="panel-header">
+      <div><h2>Piloto automático</h2><p id="autopilot-status" class="hint" role="status">Carregando configuração…</p></div>
+      <button type="button" id="autopilot-stop" class="btn btn-danger" disabled>Freio de Emergência</button>
+    </div>
+    <form id="autopilot-form">
+      <fieldset id="autopilot-fields" disabled>
+        <div class="quick-actions">
+          <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_approve_low_risk"><span class="form-check-label">Aprovar baixo risco</span></label>
+          <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_schedule_creatives"><span class="form-check-label">Preparar lembrete de criativo</span></label>
+          <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_pause_broken_offers"><span class="form-check-label">Pausar ofertas quebradas (Módulo 3)</span></label>
+        </div>
+        <details>
+          <summary>Regras da Loja</summary>
+          <div class="row g-2 mb-3">
+            <label class="col-sm-6 col-lg-3">Limite diário de ações automáticas<input class="form-control" type="number" name="max_daily_posts" min="0" max="20" required></label>
+            <label class="col-sm-6 col-lg-3">Ticket mínimo (R$)<input class="form-control" inputmode="decimal" name="minTicket" maxlength="10"></label>
+            <label class="col-sm-6 col-lg-3">Plataforma preferida<select class="form-select" name="preferredPlatform"><option value="">Sem preferência</option><option value="magalu">Magalu</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="mercadolivre">Mercado Livre</option><option value="amazon">Amazon</option><option value="shopee">Shopee</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option></select></label>
+            <label class="col-sm-6 col-lg-3">Tom de voz<input class="form-control" name="voice" maxlength="240"></label>
+          </div>
+        </details>
+        <button type="submit" class="btn btn-primary">Salvar regras</button>
+      </fieldset>
+    </form>
+  </section>
+  <section class="card panel" style="margin-bottom:18px" aria-labelledby="bulletin-title">
+    <h2 id="bulletin-title">Boletim Único Diário</h2>
+    <div id="operator-bulletin" aria-live="polite"><p class="hint">Carregando atividade de hoje…</p></div>
+  </section>
   <section id="visao-operacional" class="card panel" style="margin-bottom:18px">
     <div class="panel-header">
       <div><h2>Visão operacional</h2><p id="operator-status" class="hint" role="status">Carregando sequência operacional…</p></div>
