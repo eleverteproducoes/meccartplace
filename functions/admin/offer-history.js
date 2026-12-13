@@ -1,3 +1,4 @@
+import { dailySeries } from '../../lib/price-series.js';
 import { comparePricesBySource, offerProduct, priceHistory, recordPrice } from '../../lib/offer-history.js';
 import { productId } from '../../assets/marketing-model.js';
 
@@ -17,6 +18,11 @@ async function withProduct({ env, request }, action) {
 
 export function onRequestGet(context) {
   return withProduct(context, async (db, product) => {
+    const period=new URL(context.request.url).searchParams.get('days');
+    if (period!==null) {
+      if (!['7','30','90'].includes(period)) return fail('Período inválido.',400);
+      return Response.json(await dailySeries(db,product,Number(period)));
+    }
     const [history, comparison] = await Promise.all([
       priceHistory(db, product),
       comparePricesBySource(db, product),

@@ -179,7 +179,15 @@ function renderCompare(offers) {
       }
     });
 
-    card.append(form);
+    const historyButton = document.createElement('button');
+    historyButton.type='button';
+    historyButton.className='btn btn-outline-secondary mt-2';
+    historyButton.textContent='Ver histórico de preços';
+    historyButton.onclick=()=>{
+      ph('product').value=item.id;
+      window.adminWorkspace.show('historico-precos',{scroll:true});
+    };
+    card.append(form,historyButton);
     compareList.append(card);
   }
 
@@ -199,6 +207,11 @@ async function load() {
       fetch('/admin/offer-health', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : { offers: [] }).catch(() => ({ offers: [] })),
     ]);
 
+    const selected=ph('product').value;
+    const options=s.products.filter(p=>p.visible).map(p=>new Option(p.name,p.id,false,p.id===selected));
+    ph('product').replaceChildren(...options);
+    if(location.hash==='#historico-precos') fetchSeries();
+    else ph('status').textContent=options.length?'Escolha o produto e o período.':'Nenhum produto visível.';
     const healthMap = new Map((h.offers || []).map(item => [item.id, item]));
     if (rows) rows.replaceChildren();
     let count = 0;
@@ -234,6 +247,7 @@ async function load() {
     if (status) status.textContent = `${count} ofertas conferidas · ${new Date().toLocaleTimeString('pt-BR')}`;
     if (Array.isArray(h.offers) && h.offers.length) renderCompare(h.offers);
   } catch {
+    if (!ph('product').value) ph('status').textContent='Não foi possível carregar os produtos. Tente atualizar.';
     if (rows) rows.replaceChildren();
     if (status) status.textContent = 'Não foi possível consultar as ofertas.';
     if (compareStatus) compareStatus.textContent = 'Não foi possível carregar o comparativo.';
@@ -245,4 +259,87 @@ async function load() {
 
 if (button) button.addEventListener('click', load);
 if (refreshCompare) refreshCompare.addEventListener('click', load);
+const ph = key=>document.getElementById('ph-'+key);
+const reais = value=>money.format(value/100);
+const localTime = new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+let series, requestNumber=0;
+async function fetchSeries() {
+  const product=ph('product').value;
+  const number=++requestNumber;
+  ph('data').hidden=true;
+  series=null;
+  ph('source').disabled=true;
+  if(!product) return;
+  ph('status').textContent='Consultando histórico…';
+  try {
+    const query=new URLSearchParams({product,days:ph('days').value});
+    const response=await fetch('/admin/offer-history?'+query,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw Error();
+    const result=await response.json();
+    if(number!==requestNumber)return;
+    const previous=ph('source').value;
+    const sources=[...new Set(result.rows.map(row=>row.source))];
+    ph('source').replaceChildren(...sources.map(key=>new Option(SOURCE_LABELS[key]||key,key,false,key===previous)));
+    if(!sources.length)ph('source').add(new Option('Sem cotações',''));
+    ph('source').disabled=!sources.length;
+    series=result;
+    drawHistory();
+  } catch {
+    if(number===requestNumber)ph('status').textContent='Histórico indisponível. Tente atualizar.';
+  }
+}
+function drawHistory(){
+  if(!series)return;
+  const values=series.rows.filter(r=>r.source===ph('source').value);
+  ph('data').hidden=!values.length;
+  if(!values.length){
+    ph('status').textContent='Nenhuma cotação neste período para o link atual. Amplie o período ou registre uma cotação.';
+    return;
+  }
+  const last=values[0],low=Math.min(...values.map(r=>r.low)),high=Math.max(...values.map(r=>r.high));
+  const mean=Math.round(values.reduce((sum,r)=>sum+r.amount,0)/values.length);
+  ph('status').textContent=values.length+' de '+series.days+' dias com registros · Última coleta em '+localTime.format(last.checked_at);
+  ph('stats').replaceChildren();
+  for(const [label,value] of [['Último preço',last.amount],['Média diária',mean],['Menor preço',low],['Maior preço',high]]){
+    const box=document.createElement('div'), strong=document.createElement('strong');
+    strong.className='d-block fs-2';
+    strong.textContent=reais(value);
+    box.append(label,strong);
+    ph('stats').append(box);
+  }
+  const svg=(name,attrs)=>{
+    const node=document.createElementNS('http://www.w3.org/2000/svg',name);
+    for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+    return node;
+  };
+  const chart=svg('svg',{viewBox:'0 0 600 146',width:'100%',role:'img','aria-label':'Últimos preços diários. Valores disponíveis na tabela abaixo.'});
+  for(const y of [12,65,118])chart.append(svg('path',{d:'M12 '+y+'H588',stroke:'currentColor',opacity:0.15}));
+  ph('rows').replaceChildren();
+  let prev;
+  for(const row of values){
+    const x=12+576*(row.day-series.first)/(series.days-1);
+    const y=high===low?65:118-106*(row.amount-low)/(high-low);
+    if(prev && prev.day-row.day===1)chart.append(svg('path',{d:'M'+prev.x+' '+prev.y+'L'+x+' '+y,stroke:'var(--accent)','stroke-width':2}));
+    const dot=svg('circle',{cx:x,cy:y,r:row===last?5:3,fill:'var(--accent)'});
+    const title=svg('title',{});
+    title.textContent=localTime.format(row.checked_at)+' · '+reais(row.amount);
+    dot.append(title);
+    chart.append(dot);
+    prev={x,y,day:row.day};
+    const tr=ph('rows').insertRow();
+    for(const text of [localTime.format(row.checked_at),reais(row.amount),reais(row.low),reais(row.high)])tr.insertCell().textContent=text;
+  }
+  for(const [day,x,anchor] of [[series.first,12,'start'],[series.first+series.days-1,588,'end']]){
+    const label=svg('text',{x,y:142,'text-anchor':anchor,fill:'currentColor','font-size':15});
+    label.textContent=new Date(day*86400000).toLocaleDateString('pt-BR',{timeZone:'UTC'});
+    chart.append(label);
+  }
+  ph('chart').replaceChildren(chart);
+}
+ph('product').onchange=ph('days').onchange=fetchSeries;
+ph('source').onchange=drawHistory;
+ph('update').onclick=()=>ph('product').value?fetchSeries():load();
+document.addEventListener('admin-workspace-change',e=>{
+  if(e.detail==='historico-precos')fetchSeries();
+});
 load();
