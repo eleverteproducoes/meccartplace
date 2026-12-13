@@ -175,7 +175,8 @@ test('every administrative module renders one active route and valid navigation 
   assert.equal(new Set(ids).size,ids.length,'Duplicate IDs in '+path);
   rendered.set(path,{html,ids:new Set(ids)});
   for(const m of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)){
-   assert.doesNotThrow(()=>readFileSync('.'+m[1]),name+': '+m[1]);
+   const assetPath=m[1].split('?')[0];
+   assert.doesNotThrow(()=>readFileSync('.'+assetPath),name+': '+assetPath);
   }
  }
  for(const [path,{html}] of rendered){
