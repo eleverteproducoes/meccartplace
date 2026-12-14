@@ -1,4 +1,4 @@
-import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
+﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -25,7 +25,7 @@ ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'
     <div><h2 id="social-team-title">Equipe de redes</h2><p class="hint">Briefing, produção da Maya, revisão e envio manual.</p></div>
     <div class="actions">
       <button id="social-team-refresh" type="button" class="btn btn-outline-secondary">Atualizar equipe</button>
-      <a href="/admin/revisoes#propostas" class="btn btn-outline-secondary">Fila de revisão</a>
+      
     </div>
   </div>
   <p id="social-team-status" role="status">Carregando equipe de redes…</p>
@@ -151,3 +151,4 @@ ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'
 </details>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
+

@@ -1,4 +1,4 @@
-import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
+﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet() {
   return new Response(`<!doctype html>
 <html lang="pt-BR" data-bs-theme="light">
@@ -64,7 +64,7 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
       <p>Recupera até 10 registros ausentes por ciclo a partir do diário de 80 execuções. Preserva avaliações existentes. Uma avaliação perdida ou a orientação usada pelo agente não podem ser reconstruídas pelo diário.</p>
       <div class="d-flex flex-wrap gap-2"><button id="audit-toggle" class="btn btn-primary" disabled>Configurar recuperação</button><button id="audit-repair" class="btn btn-outline-secondary" disabled>Recuperar agora</button></div>
       <p class="hint mt-3">O freio de emergência bloqueia reparos. As demais ocorrências exigem revisão humana.</p>
-      <a href="#piloto-automatico">Ver piloto automático</a>
+      
       <h3 class="mt-4">Histórico de ações</h3><div id="audit-history"></div>
      </section>
     </div>
@@ -145,3 +145,4 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
 </main>
 </body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
+

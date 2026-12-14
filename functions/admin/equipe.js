@@ -1,4 +1,4 @@
-import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
+﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet() {
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -24,7 +24,7 @@ ${workspaceLinks([['especialistas','Especialistas'],['desempenho','Metas e apren
     <span class="team-pill" id="team-provider-pill" data-state="idle"><span class="team-dot"></span><span id="team-provider-status">Verificando conexão…</span></span>
     <span class="team-pill" id="team-active-count">Contando agentes…</span>
   </div>
-  <a class="btn btn-outline-secondary" href="/admin/revisoes#propostas">Revisar propostas</a>
+  
 </section>
 <p id="team-message" role="status"></p>
 <section class="card panel" id="laboratorio">
@@ -117,3 +117,4 @@ ${workspaceLinks([['especialistas','Especialistas'],['desempenho','Metas e apren
 </section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
+
