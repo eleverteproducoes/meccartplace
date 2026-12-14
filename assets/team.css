@@ -403,3 +403,7 @@
 .review-version-after{color:var(--text);font-weight:600}
 .review-archive-form{display:grid;gap:8px;padding:6px}
 .review-archive-form button{justify-self:start;min-height:44px}
+.review-decision-summary{margin:.75rem 0;padding:.7rem .85rem;border-inline-start:3px solid var(--accent);background:var(--hover);border-radius:.35rem;overflow-wrap:anywhere}
+.review-extra summary,.review-filters-extra summary{cursor:pointer}
+.review-filters-extra:not([open]){align-self:end}
+.review-filters-extra[open]>label{display:block;margin-top:.5rem}

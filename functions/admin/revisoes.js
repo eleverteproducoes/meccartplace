@@ -21,15 +21,16 @@ ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências'
  </div>`:''}
  <div class="decision-filters">
  <label>Buscar proposta<input id="review-search" type="search" class="form-control" placeholder="Produto ou proposta"></label>
+ ${modern?'<details class="review-comparison review-filters-extra"><summary>Mais filtros</summary>':''}
  <label>Agente<select id="review-agent" class="form-select"><option value="">Todos</option><option value="researcher">Lívia</option><option value="copywriter">Maya</option>
  <option value="siteeditor">Sofia</option><option value="analyst">Rafaela</option><option value="producthunter">Caio</option>
- <option value="priceintel">Lucas</option><option value="publisher">Beatriz</option><option value="partnerhunter">Gabriel</option>
+ <option value="priceintel">Lucas</option><option value="publisher">Helena</option><option value="partnerhunter">Gabriel</option>
  <option value="ceo">CEO</option><option value="council">Conselho</option></select></label>
  <label>Área de impacto<select id="review-impact" class="form-select"><option value="">Todos</option><option value="catalog">Vitrine &amp; Catálogo</option><option value="media">Fotos &amp; Mídias</option>
  <option value="price">Preços &amp; Estoque</option><option value="seo">SEO &amp; Textos</option><option value="marketing">Marketing &amp; Criativos</option>
  <option value="audit">Auditoria Geral</option></select></label>
  <label>Situação<select id="review-state" class="form-select"><option value="">Todas</option><option value="review">Aguarda revisão</option>
- <option value="manual">Liberadas para uso manual</option></select></label></div>
+ <option value="manual">Liberadas para uso manual</option></select></label>${modern?'</details>':''}</div>
  <p id="review-status" role="status">Buscando propostas…</p>
  <div id="review-items" class="team-feed-layout review-workspace">
    <div id="review-list" class="team-feed team-entry-list" role="group" aria-label="Escolher proposta"></div>

@@ -238,6 +238,15 @@ function render(item) {
     element('span', preview.result.label, 'decision-pill decision-status'));
   if (item.created_at > 0) meta.append(element('time', clock.format(item.created_at)));
   section.append(meta, element('h3', item.title));
+  const compact=modern&&view==='pending'&&!historyStatuses.has(item.status);
+  const extra=compact?element('details',undefined,'review-comparison review-extra'):section;
+  if(compact){
+    extra.append(element('summary','Ver detalhes, histórico e votos'));
+    const effect=catalogChangeKinds.includes(item.kind)?'Aplica a alteração na vitrine após a conferência da versão.':
+      ['campaign_draft','organic_editorial'].includes(item.kind)?'Cria apenas um rascunho. O link de afiliado ainda precisa ser conferido antes da divulgação.':
+      item.kind==='seo_guide'?'Publica o guia na vitrine, não nas redes sociais.':'Libera o material para uso manual. Nada é enviado automaticamente.';
+    section.append(element('p',item.actionable?'Se aprovar: '+effect:'Aprovação indisponível nesta etapa.','review-decision-summary'));
+  }
   if (item.versionChanges?.length)
     section.append(element('p','Nova versão · Alterado: '+item.versionChanges.join(', ')+'. A revisão anterior não é transferida.','review-alert'));
   if(item.previousVersion?.differences.length) {
@@ -269,16 +278,16 @@ function render(item) {
     }
     history.append(list);
     if(item.duplicateCount>12)history.append(element('p','Mostrando as 12 ocorrências mais recentes. O total mantém todo o histórico.','hint'));
-    section.append(history);
+    extra.append(history);
   }
 
   if (preview.product) section.append(productPreview(preview.product));
-  section.append(element('p', [decisionNames[item.kind], item.detail].filter(Boolean).join(' · '), 'feed-detail'));
+  extra.append(element('p', [decisionNames[item.kind], item.detail].filter(Boolean).join(' · '), 'feed-detail'));
 
   const path = element('ol', undefined, 'review-path');
   path.setAttribute('aria-label', 'Caminho da alteração');
   for (const part of preview.path) path.append(element('li', part));
-  section.append(path);
+  extra.append(path);
 
   const links = element('div', undefined, 'actions');
   if (preview.siteUrl) links.append(link('Ver na vitrine', preview.siteUrl));
@@ -294,7 +303,7 @@ function render(item) {
   }
   if(modern&&view!=='history'&&item.versionGroup)
     links.append(link('Histórico deste assunto','/admin/revisoes?view=history&assunto='+encodeURIComponent(item.versionGroup)+'#propostas'));
-  section.append(links);
+  extra.append(links);
   for (const alert of preview.alerts) section.append(element('p', alert, 'review-alert'));
   if (item.kind === 'social_reply' && item.payload.comment) section.append(element('p', 'Comentário original: ' + item.payload.comment));
   if (preview.changes.length && (item.kind !== 'create_product' || !preview.product)) {
@@ -308,7 +317,7 @@ function render(item) {
     const material=element('div',undefined,'review-comparison');
     material.append(element('h3','Legenda para revisão'));
     const caption=element('textarea',undefined,'form-control');
-    caption.value=item.payload.caption||'';caption.rows=8;caption.readOnly=true;
+    caption.value=item.payload.caption||'';caption.rows=compact?5:8;caption.readOnly=true;
     caption.setAttribute('aria-label','Legenda editorial');
     material.append(caption,element('p','Evidência conferida em '+(item.payload.verifiedOn||'data não registrada')+'.','hint'));
     const sources=element('ul');
@@ -318,7 +327,7 @@ function render(item) {
       const reference=link(source.title,url.href);reference.target='_blank';reference.rel='noopener noreferrer';
       const li=element('li');li.append(reference);sources.append(li);
     }
-    material.append(sources);
+    if(compact)extra.append(sources);else material.append(sources);
     if(item.status==='applied'){
       const copy=element('button','Copiar legenda aprovada','btn btn-outline-secondary');copy.type='button';
       copy.onclick=async()=>{try{await navigator.clipboard.writeText(caption.value);copy.textContent='Legenda copiada';}catch{caption.select();}};
@@ -327,10 +336,16 @@ function render(item) {
     }
     section.append(material);
   }
-  if (item.kind === 'social_creative' && Array.isArray(item.payload.scenes)) section.append(creativeReview(item));
+  if (item.kind === 'social_creative' && Array.isArray(item.payload.scenes)){
+    if(compact){
+      section.append(element('h4','Legenda proposta'),element('p',item.payload.caption,'creative-caption'));
+      const piece=element('details',undefined,'review-comparison');
+      piece.append(element('summary','Ver peça e roteiro'),creativeReview(item));section.append(piece);
+    }else section.append(creativeReview(item));
+  }
   const votes = votesBlock(item);
-  if (votes) section.append(votes);
-  if (item.executive_rationale) section.append(element('p', 'Parecer do CEO: ' + item.executive_rationale, 'decision-rationale'));
+  if (votes) extra.append(votes);
+  if (item.executive_rationale) extra.append(element('p', 'Parecer do CEO: ' + item.executive_rationale, 'decision-rationale'));
   if (item.kind === 'social_reply' && item.status === 'reviewed') {
     const actions = element('div', undefined, 'actions');
     const text = element('textarea', undefined, 'form-control');
@@ -394,6 +409,7 @@ function render(item) {
   section.append(actions);
   const archive=archiveForm(item);
   if(archive)section.append(archive);
+  if(compact)section.append(extra);
   return section;
 }
 

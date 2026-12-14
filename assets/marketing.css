@@ -25,3 +25,16 @@
 #draft-batch-dialog ul{max-height:36vh;overflow:auto;padding-inline-start:1.3rem;overflow-wrap:anywhere}
 .draft-select{display:inline-flex;align-items:center;gap:.4rem}
 #shopee-manual-fields[hidden]{display:none}
+#flow-filters[hidden],#flow-priority[hidden]{display:none}
+#flow-filters{margin:.35rem 0 .85rem}
+#flow-filters button[aria-pressed=true]{color:var(--text);border-color:var(--text);font-weight:700}
+.flow-priority{border:1px solid var(--border);border-radius:.75rem;padding:1rem;margin:.65rem 0;min-width:0;overflow-wrap:anywhere}
+.flow-priority h3,.flow-row h3{font-size:1.05rem;margin:.25rem 0}
+.flow-eyebrow{font-size:.85rem;font-weight:700;margin-bottom:.2rem}
+.flow-more{margin:.7rem 0}
+.flow-more summary{cursor:pointer;margin-bottom:.65rem;font-weight:600}
+.flow-row{border-top:1px solid var(--border);padding:.8rem 0;overflow-wrap:anywhere}
+#admin-content:has(#fluxo:not([hidden]):not([data-workspace-inactive]))>.quick-actions,
+#admin-content:has(#fluxo:not([hidden]):not([data-workspace-inactive]))>#marketing-metrics,
+#admin-content:has(#fluxo:not([hidden]):not([data-workspace-inactive]))>#marketing-message,
+#admin-content:has(#fluxo:not([hidden]):not([data-workspace-inactive]))>.page-header>.actions{display:none}
