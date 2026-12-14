@@ -2453,3 +2453,59 @@ test('review exact key preserves different reply destinations, source, image and
   assert.equal((await d.prepare('SELECT COUNT(DISTINCT exact_key) AS n FROM review_exact_index').first()).n,6);
  }finally{d.close();}
 });
+
+test('Preview review board separates pending and history, exposes version diffs, and audits explicit archiving',async()=>{
+ const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
+ const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/review-data.js');
+ const {onRequestGet:page}=await import('../functions/admin/revisoes.js');
+ const d=db(),env={TRAFFIC_DB:d},path='/admin/review-data',now=Date.now()-12000;
+ const vote=JSON.stringify({ceo:{approve:true,reason:'Mantenha o texto.'}});
+ const payload={productId:'lattafa-asad',link:'https://meli.la/original',amount:15990,caption:'Leg A',day:'2026-12-14'};
+ const put=(id,delta,p,status='awaiting_review')=>d.prepare("INSERT INTO ai_proposals(id,kind,title,author_id,created_at,status,payload_json,votes_json,detail) VALUES(?,'campaign_draft','Asad Story','copywriter',?,?,?,?,?)")
+  .bind(id,now+delta,status,JSON.stringify(p),vote,'Contexto original preservado.').run();
+ const view=async name=>{
+  const response=await get({env,request:new Request(REVIEW_PREVIEW+path+'?view='+name)});
+  assert.equal(response.status,200,await response.clone().text());
+  return (await response.json()).items;
+ };
+ const send=(body,origin=REVIEW_PREVIEW)=>post({env,request:new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ try{
+  await ensureTeam(d);
+  await put('done-before',1,payload,'applied');
+  await put('old-before',2,{...payload,amount:14990});
+  await put('latest-after',3,{...payload,amount:13990,caption:'Leg B',link:'https://meli.la/alternate'});
+  await put('no-prior-review',4,{...payload,productId:'lattafa-yara'});
+  await put('unreviewed-yara',5,{...payload,productId:'lattafa-yara',amount:9500});
+  const pending=await view('pending'),history=await view('history'),changed=await view('changes');
+  assert.equal(pending.length,4);
+  assert.deepEqual(history.map(x=>x.id),['done-before']);
+  assert.deepEqual(changed.map(x=>x.id),['latest-after','old-before']);
+  const old=pending.find(x=>x.id==='old-before'),latest=pending.find(x=>x.id==='latest-after');
+  assert.equal(old.versionGroup,latest.versionGroup);
+  assert.equal(old.replacement.id,'latest-after');
+  assert.equal(latest.replacement,null);
+  assert.deepEqual(latest.previousVersion.differences.find(x=>x.label==='Preço'),{label:'Preço',before:'R$ 149,90',after:'R$ 139,90'});
+  assert.ok(latest.previousVersion.differences.some(x=>x.label==='Link da oferta'));
+  assert.equal(changed[0].previousVersion.id,'done-before');
+  const action={action:'archive_version',id:old.id,replacementId:latest.id,reason:'Nova oferta com preço e link atualizados.',reviewFingerprint:old.reviewFingerprint,replacementFingerprint:latest.reviewFingerprint};
+  assert.equal((await send({...action,reason:'  '})).status,400);
+  assert.equal((await send(action,'https://meccartplace.pages.dev')).status,404);
+  assert.equal((await send({...action,replacementFingerprint:'a'.repeat(64)})).status,409);
+  assert.equal((await send({...action,replacementId:'unreviewed-yara',replacementFingerprint:pending.find(x=>x.id==='unreviewed-yara').reviewFingerprint})).status,409);
+  assert.equal((await send({...action,id:latest.id,replacementId:old.id,reviewFingerprint:latest.reviewFingerprint,replacementFingerprint:old.reviewFingerprint})).status,409);
+  assert.equal((await send(action)).status,200);
+  assert.equal((await send(action)).status,409);
+  assert.equal((await view('pending')).some(x=>x.id===old.id),false);
+  const archived=(await view('history')).find(x=>x.id===old.id);
+  assert.equal(archived.status,'archived');
+  assert.equal(archived.actionable,false);
+  assert.equal(archived.archive_reason,action.reason);
+  assert.equal(archived.replacement_id,latest.id);
+  const written=await d.prepare('SELECT status,votes_json,detail FROM ai_proposals WHERE id=?').bind(old.id).first();
+  assert.deepEqual({...written},{status:'archived',votes_json:vote,detail:'Contexto original preservado.'});
+  const substitute=await d.prepare('SELECT status FROM ai_proposals WHERE id=?').bind(latest.id).first();
+  assert.equal(substitute.status,'awaiting_review');
+  assert.match(await page({request:new Request(REVIEW_PREVIEW+'/admin/revisoes')}).text(),/data-review-view="changes"/);
+  assert.doesNotMatch(await page({request:new Request('https://meccartplace.pages.dev/admin/revisoes')}).text(),/data-review-view/);
+ }finally{d.close();}
+});

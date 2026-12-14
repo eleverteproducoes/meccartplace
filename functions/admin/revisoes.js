@@ -1,6 +1,8 @@
+import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet(){
+export function onRequestGet({request}={}){
+ const modern=request && new URL(request.url).origin===REVIEW_PREVIEW;
  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1"><title>Revisões dos agentes | MECCARTPLACE</title>
  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-theme.js"></script>
@@ -12,6 +14,11 @@ ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências'
  <section id="propostas" class="card panel">
  <div class="panel-header"><div><h2>Propostas para revisão</h2><p id="review-count"></p></div>
  <button id="review-refresh" class="btn btn-outline-secondary" type="button">Atualizar fila</button></div>
+ ${modern?`<div id="review-view-switch" class="review-view-switch" role="group" aria-label="Visão das revisões">
+ <button class="btn btn-outline-secondary" type="button" data-review-view="pending" aria-pressed="true">Pendentes</button>
+ <button class="btn btn-outline-secondary" type="button" data-review-view="history" aria-pressed="false">Histórico</button>
+ <button class="btn btn-outline-secondary" type="button" data-review-view="changes" aria-pressed="false">Mudou desde a última revisão</button>
+ </div>`:''}
  <div class="decision-filters">
  <label>Buscar proposta<input id="review-search" type="search" class="form-control" placeholder="Produto ou proposta"></label>
  <label>Agente<select id="review-agent" class="form-select"><option value="">Todos</option><option value="researcher">Lívia</option><option value="copywriter">Maya</option>

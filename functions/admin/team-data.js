@@ -1,4 +1,5 @@
-﻿import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
+﻿import { reviewViews } from '../../lib/review-versions.js';
+import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import {
   AGENT_DEFS,
   addCreativeBenchmark,
@@ -74,10 +75,10 @@ const getScope = request => {
   return supportedScopes.has(value) ? value : undefined;
 };
 
-async function responseData(env, scope, selected, site, dedupe=false) {
+async function responseData(env, scope, selected, site, dedupe=false, reviewView='legacy') {
   const db = env.TRAFFIC_DB;
   if (scope === 'council' || scope === 'reviews')
-    return { configured: Boolean(env.GEMINI_API_KEY), ...await teamStatus(db, scope, { selected,dedupe }) };
+    return { configured: Boolean(env.GEMINI_API_KEY), ...await teamStatus(db, scope, { selected,dedupe,reviewView }) };
   const [data, insights] = await Promise.all([teamStatus(db, scope), loadInsights(db, { scope, site })]);
   return { configured: Boolean(env.GEMINI_API_KEY), ...data, insights };
 }
@@ -85,7 +86,11 @@ async function responseData(env, scope, selected, site, dedupe=false) {
 export async function onRequestGet({ env, request }) {
   if (!env.TRAFFIC_DB) return Response.json({ error: 'Banco indisponível.' }, { status: 503 });
   const selected = request ? new URL(request.url).searchParams.get('id') : '';
-  return Response.json(await responseData(env, getScope(request), selected?.length <= 128 ? selected : '', undefined, Boolean(request&&new URL(request.url).origin===REVIEW_PREVIEW)));
+  const url=request?new URL(request.url):null;
+  const dedupe=url?.origin===REVIEW_PREVIEW;
+  const view=url?.searchParams.get('view');
+  return Response.json(await responseData(env,getScope(request),selected?.length<=128?selected:'',undefined,dedupe,
+    dedupe&&reviewViews.has(view)?view:'legacy'),{headers:{'Cache-Control':'no-store'}});
 }
 
 export async function onRequestPost({ request, env }) {

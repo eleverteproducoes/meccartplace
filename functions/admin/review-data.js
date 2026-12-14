@@ -1,4 +1,5 @@
-﻿import { claimReview, ensureReviewDedupe, releaseReview, reviewHandle, REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
+﻿import { archiveOlderReview, reviewViews } from '../../lib/review-versions.js';
+import { claimReview, ensureReviewDedupe, releaseReview, reviewHandle, REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { reviewRepresentative } from '../../lib/review-preview.js';
 import { reviewAgentUpdate, teamStatus, ensureTeam } from '../../lib/ai-team.js';
 
@@ -14,7 +15,8 @@ export async function onRequestGet({env,request}){
     return json({alerts});
   }
   const id=searchParams.get('id');
-  return json(await teamStatus(db,'reviews',{selected:id && id.length<=128?id:'',dedupe:new URL(request.url).origin===REVIEW_PREVIEW}));
+  const dedupe=new URL(request.url).origin===REVIEW_PREVIEW,view=searchParams.get('view');
+  return json(await teamStatus(db,'reviews',{selected:id&&id.length<=128?id:'',dedupe,reviewView:dedupe&&reviewViews.has(view)?view:'legacy'}));
  }catch{return json({error:'Fila de revisão indisponível.'},503);}
 }
 
@@ -22,6 +24,18 @@ export async function onRequestPost({request,env}){
  if(request.headers.get('Origin')!==new URL(request.url).origin||request.headers.get('Content-Type')!=='application/json')
   return json({error:'Origem ou formato inválido.'},403);
  const body=await request.json().catch(()=>null);
+ if(body?.action==='archive_version'){
+  if(new URL(request.url).origin!==REVIEW_PREVIEW)return json({error:'Disponível apenas no Preview.'},404);
+  if(typeof body.id!=='string'||body.id.length>128||!body.id)return json({error:'Proposta inválida.'},400);
+  try{
+   await ensureTeam(env.TRAFFIC_DB);
+   const original=await reviewRepresentative(env.TRAFFIC_DB,body.id);
+   if(!original||original.id!==body.id||!['approved','awaiting_review'].includes(original.status))
+    return json({error:'Não é possível arquivar esta ocorrência. Atualize e abra a versão principal pendente.'},409);
+   const {status,...result}=await archiveOlderReview(env.TRAFFIC_DB,body);
+   return json(result,status);
+  }catch{return json({error:'Não foi possível arquivar a versão.'},503);}
+ }
  if (body?.action === 'record_reply_sent') {
   if (typeof body.id !== 'string' || !/^ig-reply-\d{1,30}$/.test(body.id)) return json({error:'Resposta inválida.'},400);
   try {

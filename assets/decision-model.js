@@ -52,6 +52,7 @@ export function decisionResult(item) {
   if (['approved', 'awaiting_review'].includes(item.status))
     return { group: 'review', label: 'Aguarda revisão administrativa' };
   if (item.status === 'sent') return { group: 'closed', label: 'Envio registrado pela administração' };
+  if (item.status === 'archived') return { group: 'closed', label: 'Arquivada sem exclusão' };
   if (item.status === 'rejected') return { group: 'closed', label: 'Rejeitada' };
   if (item.status === 'vetoed') return { group: 'closed', label: 'Vetada pelo CEO' };
   if (item.status === 'unchanged') return { group: 'closed', label: 'Sem alteração no site' };

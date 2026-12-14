@@ -11,6 +11,18 @@ let loading = false;
 const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 let queue = [];
 let reviewing = false;
+const viewSwitch=$('review-view-switch');
+const modern=Boolean(viewSwitch);
+const viewButtons=modern?[...viewSwitch.querySelectorAll('[data-review-view]')]:[];
+const query=new URLSearchParams(location.search);
+let view=modern&&['pending','history','changes'].includes(query.get('view'))?query.get('view'):'pending';
+let subject=modern&&view==='history'&&/^[a-f0-9]{64}$/.test(query.get('assunto')||'')?query.get('assunto'):'';
+
+const expandedSubjects=new Set();
+const historyStatuses=new Set(['reviewed','sent','applied','unchanged','rejected','vetoed','archived']);
+function updateViewButtons(){
+ for(const button of viewButtons) button.setAttribute('aria-pressed',String(button.dataset.reviewView===view));
+}
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -172,6 +184,49 @@ async function submit(item, approve, actions) {
   }
 }
 
+function versionDiff(differences){
+ const result=element('dl',undefined,'review-version-diff');
+ for(const d of differences||[]){
+  const row=element('div');
+  row.append(element('dt',d.label),element('dd','Antes: '+d.before,'review-version-before'),element('dd','Agora: '+d.after,'review-version-after'));
+  result.append(row);
+ }
+ return result;
+}
+
+function archiveForm(item){
+ const next=item.replacement;
+ if(!modern||!item.reviewFingerprint||!next?.fingerprint||!['awaiting_review','approved'].includes(item.status))return null;
+ const box=element('details',undefined,'review-archive');
+ box.append(element('summary','Arquivar esta versão anterior'));
+ const form=element('form',undefined,'review-archive-form');
+ form.append(element('p','Substituta: '+next.title+' · '+clock.format(next.createdAt)+'. Os votos ficam no histórico; a substituta não será aprovada.','hint'));
+ if(next.differences?.length)form.append(versionDiff(next.differences));
+ const label=element('label','Motivo do arquivamento','form-label');
+ const input=element('textarea',undefined,'form-control');
+ input.rows=2;input.minLength=5;input.maxLength=240;input.required=true;
+ label.append(input);form.append(label);
+ const btn=element('button','Arquivar e manter no histórico','btn btn-outline-secondary');btn.type='submit';
+ const status=element('p',undefined,'hint');status.setAttribute('role','status');form.append(btn,status);box.append(form);
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();const reason=input.value.trim();
+  if(reason.length<5){status.textContent='Informe um motivo com pelo menos 5 caracteres.';return;}
+  if(reviewing||loading)return;
+  btn.disabled=true;reviewing=true;$('review-refresh').disabled=true;status.textContent='Arquivando…';
+  try{
+   const res=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    action:'archive_version',id:item.id,replacementId:next.id,reason,reviewFingerprint:item.reviewFingerprint,replacementFingerprint:next.fingerprint,
+   })});
+   const result=await res.json();
+   if(!res.ok)throw Error(result.error||'Não foi possível arquivar.');
+   selectedId=next.id;
+   await load('Versão arquivada. O histórico e os votos foram preservados.','success');
+  }catch(err){status.textContent=err.message;}
+  finally{reviewing=false;btn.disabled=false;$('review-refresh').disabled=false;}
+ });
+ return box;
+}
+
 function render(item) {
   const preview = item.preview;
   const section = element('article', undefined, 'review-entry decision-card');
@@ -185,6 +240,17 @@ function render(item) {
   section.append(meta, element('h3', item.title));
   if (item.versionChanges?.length)
     section.append(element('p','Nova versão · Alterado: '+item.versionChanges.join(', ')+'. A revisão anterior não é transferida.','review-alert'));
+  if(item.previousVersion?.differences.length) {
+    section.append(element('h4',modern&&view==='changes'?'Diferenças desde a última revisão':'Diferenças em relação à versão anterior'));
+    section.append(versionDiff(item.previousVersion.differences));
+  }
+  if(item.archive_reason){
+    const recorded=element('div',undefined,'review-alert');
+    recorded.append(element('strong','Versão arquivada'),element('p','Motivo: '+item.archive_reason));
+    if(item.archived_at)recorded.append(element('p','Registrado em '+clock.format(item.archived_at)+'. Os votos permanecem nesta versão.'));
+    if(item.replacement_id)recorded.append(link('Abrir versão substituta','/admin/revisoes?id='+encodeURIComponent(item.replacement_id)+'#propostas'));
+    section.append(recorded);
+  }
   if(item.duplicateCount){
     const history=element('details',undefined,'decision-votes');
     history.append(element('summary',item.duplicateCount+' ocorrência(s) idêntica(s) agrupada(s)'));
@@ -226,6 +292,8 @@ function render(item) {
       links.append(external);
     }
   }
+  if(modern&&view!=='history'&&item.versionGroup)
+    links.append(link('Histórico deste assunto','/admin/revisoes?view=history&assunto='+encodeURIComponent(item.versionGroup)+'#propostas'));
   section.append(links);
   for (const alert of preview.alerts) section.append(element('p', alert, 'review-alert'));
   if (item.kind === 'social_reply' && item.payload.comment) section.append(element('p', 'Comentário original: ' + item.payload.comment));
@@ -273,12 +341,12 @@ function render(item) {
     actions.append(copy,record);
     section.append(text,actions,message);
   }
-  if (['reviewed','sent'].includes(item.status)) {
+  if (historyStatuses.has(item.status)) {
     const doneActions = element('div', undefined, 'actions review-actions');
     const delBtn = element('button', 'Excluir da fila', 'btn btn-outline-danger');
     delBtn.type = 'button';
     delBtn.onclick = () => removeProposal(item, delBtn);
-    if (!item.duplicateCount) doneActions.append(delBtn);
+    if (!modern&&!item.duplicateCount) doneActions.append(delBtn);
     section.append(doneActions);
     return section;
   }
@@ -299,24 +367,32 @@ function render(item) {
   const delPending = element('button', 'Excluir', 'btn btn-outline-danger');
   delPending.type = 'button';
   delPending.onclick = () => removeProposal(item, delPending);
-  if (!item.duplicateCount) actions.append(delPending);
+  if (!modern&&!item.duplicateCount) actions.append(delPending);
   section.append(actions);
+  const archive=archiveForm(item);
+  if(archive)section.append(archive);
   return section;
 }
 
 function renderFiltered() {
   const [agent, impact, status] = filters.map(id => $(id).value);
   const term = normalize($('review-search').value.trim());
-  const visible = queue.filter(item => (matchesDecision(item, { agent, impact, status }) || (agent && item.occurrences?.some(x=>x.author_id===agent) && matchesDecision(item, { agent:'', impact, status }))) &&
+  const visible = queue.filter(item => (!subject || item.versionGroup===subject) && (matchesDecision(item, { agent, impact, status }) || (agent && item.occurrences?.some(x=>x.author_id===agent) && matchesDecision(item, { agent:'', impact, status }))) &&
     normalize([item.title, item.preview.product?.title, item.preview.product?.category].join(' ')).includes(term));
-  $('review-count').textContent = `${visible.length} de ${queue.length} propostas`;
+  const groups=new Map();
+  for(const item of visible){
+    const key=modern&&item.versionGroup?item.versionGroup:item.id;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(item);
+  }
+  $('review-count').textContent = modern?`${groups.size} assunto(s) · ${visible.length} versão(ões)`:`${visible.length} de ${queue.length} propostas`;
 
   const list = $('review-list');
   const detail = $('review-detail');
   list.replaceChildren();
   detail.hidden = !visible.length;
   if (!visible.length) {
-    list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : 'Nenhuma proposta pendente.', 'admin-empty'));
+    list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : (modern&&view==='history'?'Nenhuma decisão no histórico.':modern&&view==='changes'?'Nenhuma versão pendente difere da última revisão registrada.':'Nenhuma proposta pendente.'), 'admin-empty'));
     detail.replaceChildren();
     return;
   }
@@ -331,17 +407,32 @@ function renderFiltered() {
       card.scrollIntoView({ block: 'start' });
     }
   }
-  for (const item of visible) {
-    const button = element('button', undefined, 'team-entry');
-    button.type = 'button';
-    button.setAttribute('aria-controls', 'review-detail');
-    button.append(element('strong', item.preview.product?.title || item.title),
-      element('span', [decisionNames[item.kind], item.preview.result.label, item.duplicateCount ? '+'+item.duplicateCount+' idêntica(s)' : '', item.versionChanges?.length?'Nova versão':''].filter(Boolean).join(' · ')));
-    button.onclick = () => select(item, true);
-    buttons.set(item.id, button);
-    list.append(button);
+  function entry(item,label){
+    const button=element('button',undefined,'team-entry');
+    button.type='button';button.setAttribute('aria-controls','review-detail');
+    button.append(element('strong',label || item.preview.product?.title || item.title),
+      element('span',[decisionNames[item.kind],item.preview.result.label,item.duplicateCount?'+'+item.duplicateCount+' idêntica(s)':'',
+        item.versionChanges?.length?'Nova versão':'',modern?clock.format(item.created_at):''].filter(Boolean).join(' · ')));
+    button.onclick=()=>select(item,true);buttons.set(item.id,button);
+    return button;
   }
-  select(visible.find(item => item.id === selectedId) || visible[0]);
+  for(const [key,items] of groups){
+    if(!modern||items.length===1){list.append(entry(items[0]));continue;}
+    items.sort((a,b)=>b.created_at-a.created_at||b.id.localeCompare(a.id));
+    const latest=items[0],topic=element('section',undefined,'review-topic');
+    topic.setAttribute('aria-label',latest.preview.product?.title||latest.title);
+    topic.append(entry(latest));
+    const other=items.slice(1);
+    const pending=other.filter(x=>!historyStatuses.has(x.status)).length;
+    const versions=element('details',undefined,'review-version-list');
+    versions.open=expandedSubjects.has(key)||other.some(x=>x.id===selectedId);
+    versions.addEventListener('toggle',()=>versions.open?expandedSubjects.add(key):expandedSubjects.delete(key));
+    const suffix=pending?` · ${pending} pendente(s)`:'';
+    versions.append(element('summary',`Ver ${other.length} versão(ões) anterior(es)${suffix}`));
+    for(const old of other)versions.append(entry(old,old.title));
+    topic.append(versions);list.append(topic);
+  }
+  select(visible.find(item=>item.id===selectedId)||[...groups.values()][0][0]);
 }
 
 async function load(message, tone) {
@@ -350,11 +441,20 @@ async function load(message, tone) {
   $('review-refresh').disabled = true;
   window.adminFeedback.set('review-status', 'Buscando propostas…', 'loading');
   try {
-    const params = new URLSearchParams({ scope: 'reviews' });
-    if (selectedId) params.set('id', selectedId);
-    const response = await fetch('/admin/team-data?' + params, { cache: 'no-store' });
-    if (!response.ok) throw Error('Fila de revisão indisponível.');
-    const data = await response.json();
+    async function fetchView(selectedView){
+      const params=new URLSearchParams({scope:'reviews'});
+      if(selectedId)params.set('id',selectedId);
+      if(modern)params.set('view',selectedView);
+      const response=await fetch('/admin/team-data?'+params,{cache:'no-store'});
+      if(!response.ok)throw Error('Fila de revisão indisponível.');
+      return response.json();
+    }
+    let data=await fetchView(view);
+    if(modern&&focusPending&&requested&&view==='pending'&&!data.items.some(x=>x.id===requested||x.selected_match)){
+      const history=await fetchView('history');
+      if(history.items.some(x=>x.id===requested||x.selected_match)){view='history';data=history;}
+    }
+    updateViewButtons();
     queue = data.items;
     if(selectedId && !queue.some(item=>item.id===selectedId)) selectedId=queue.find(item=>item.selected_match)?.id || selectedId;
     $('review-alerts').replaceChildren(...(data.alerts.length ? data.alerts.map(agent =>
@@ -379,5 +479,11 @@ async function load(message, tone) {
 for (const id of filters) $(id).addEventListener('change', renderFiltered);
 $('review-search').addEventListener('input', renderFiltered);
 $('review-refresh').onclick = () => load();
+updateViewButtons();
+for(const button of viewButtons)button.addEventListener('click',()=>{
+ if(loading||reviewing||view===button.dataset.reviewView)return;
+ view=button.dataset.reviewView;selectedId=null;focusPending=false;
+ $('review-state').value='';updateViewButtons();load();
+});
 load();
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { existsSync,readFileSync } from 'node:fs';
 import { onRequestGet as admin } from '../functions/admin/index.js';
+import { onRequestGet as reviews } from '../functions/admin/revisoes.js';
 import { onRequestGet as offers } from '../functions/admin/ofertas.js';
 
 const require=createRequire(import.meta.url);
@@ -18,6 +19,16 @@ try{
  const context=await browser.newContext({viewport:{width:375,height:780},isMobile:true,deviceScaleFactor:1,hasTouch:true});
  const page=await context.newPage();
  const errors=[];page.on('pageerror',err=>errors.push(err.message));
+ const now=Date.now();
+ const newId='reel-atual',oldId='reel-anterior'; let archived=false;
+ const difference={label:'Preço',before:'R$ 159,90',after:'R$ 149,90'};
+ const preview={impact:'marketing',result:{label:'Aguardando revisão',group:'review'},path:['Campanhas'],siteUrl:null,editorUrl:'/admin/marketing',revision:0,changes:[],alerts:[],product:{title:'Lattafa Asad EDP 100 ml'}};
+ const core={kind:'campaign_draft',title:'Reel do Asad',author_id:'copywriter',status:'awaiting_review',duplicateCount:0,occurrences:[],
+  payload:{},actionable:true,votes:{},versionGroup:'f'.repeat(64),preview};
+ const latest={...core,id:newId,created_at:now,reviewFingerprint:'a'.repeat(64),versionChanges:['Preço'],previousVersion:{differences:[difference]}};
+ const old={...core,id:oldId,created_at:now-10000,reviewFingerprint:'b'.repeat(64),versionChanges:[],
+  replacement:{id:newId,title:core.title,createdAt:now,fingerprint:latest.reviewFingerprint,differences:[difference]}};
+
  // Exercise actual HTML and assets without live credentials, writes or real affiliate traffic.
  await page.route('**/*',async route=>{
    const url=new URL(route.request().url());
@@ -29,11 +40,19 @@ try{
      const type=p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'application/octet-stream';
      return route.fulfill({status:200,contentType:type,body:readFileSync('.'+p)});
    }
-   if(p==='/admin'||p==='/admin/ofertas'){
-     const response=(p==='/admin'?admin:offers)({request:new Request(url)});
+   if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'){
+     const response=(p==='/admin'?admin:p==='/admin/ofertas'?offers:reviews)({request:new Request(url)});
      return route.fulfill({status:response.status,contentType:'text/html',body:await response.text()});
    }
+   if(p==='/admin/review-data'&&route.request().method()==='POST'){
+     const body=route.request().postDataJSON();
+     assert.deepEqual(body,{action:'archive_version',id:oldId,replacementId:newId,reason:'O preço foi atualizado.',reviewFingerprint:old.reviewFingerprint,replacementFingerprint:latest.reviewFingerprint});
+     archived=true;return route.fulfill({json:{ok:true,id:oldId,replacementId:newId}});
+   }
+   const archiveCard={...old,status:'archived',actionable:false,replacement:null,archive_reason:'O preço foi atualizado.',
+    replacement_id:newId,archived_at:now+2000,preview:{...preview,result:{group:'closed',label:'Arquivada sem exclusão'}}};
    const data={
+    '/admin/team-data':{items:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
     '/admin/offer-health':{offers:[limited,other]},
     '/admin/offer-fallback-data':{products:[body,another],sources:[]},
     '/admin/site':{products:[body,another]},
@@ -77,6 +96,21 @@ try{
    await page.keyboard.press('Escape');
    await page.waitForFunction(()=>!document.getElementById('mc-finder')?.open && document.getElementById('mc-open')?.getAttribute('aria-expanded')==='false');
  }
+ await page.goto(base+'/admin/revisoes#propostas');
+ await page.getByText('1 assunto(s) · 2 versão(ões)',{exact:true}).waitFor();
+ await page.getByText('Agora: R$ 149,90',{exact:true}).waitFor();
+ await page.getByText('Ver 1 versão(ões) anterior(es) · 1 pendente(s)',{exact:true}).click();
+ await page.locator('.review-version-list button').click();
+ await page.getByText('Arquivar esta versão anterior',{exact:true}).click();
+ await page.getByRole('textbox',{name:'Motivo do arquivamento'}).fill('O preço foi atualizado.');
+ await page.getByRole('button',{name:'Arquivar e manter no histórico'}).click();
+ await page.getByText('1 assunto(s) · 1 versão(ões)',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Histórico',exact:true}).click();
+ await page.getByText('Motivo: O preço foi atualizado.',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Aprovar e criar rascunho'}).count(),0);
+ await page.getByRole('button',{name:'Mudou desde a última revisão',exact:true}).click();
+ await page.getByRole('heading',{name:'Diferenças desde a última revisão',exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  const desktop=await browser.newContext({viewport:{width:1280,height:900}});
  const p2=await desktop.newPage();
  await p2.route('**/*',async route=>{
