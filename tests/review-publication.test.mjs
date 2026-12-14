@@ -280,3 +280,34 @@ test('Feed Preview renders a live, reviewed campaign without contacting Meta or 
  sql.exec("UPDATE marketing_campaigns SET status='paused'");
  assert.match(await (await feed({request,env})).text(),/Nenhuma campanha orgânica/);
 });
+
+test('Navegador mostra a versão exata do banco antes e depois da conferência; não usa a próxima peça',async()=>{
+ const {socialReviewPreview}=await import('../lib/social-review-preview.js');
+ const {publicationFingerprint}=await import('../lib/review-publication.js');
+ const {db,sql,add}=await fixture();
+ const row={...old,payload_json:JSON.stringify({productId:product.id,caption,maya:{art:{kind:'text'},headline:'Asad: qual versão?' }})};
+ await add(row,true);
+ const version=await publicationFingerprint(row);
+ let result=await socialReviewPreview(db,row.id,version);
+ assert.equal(result.formats.instagram.feed.name,'Asad: qual versão?');
+ assert.equal(result.formats.instagram.feed.caption,caption);
+ assert.equal(result.affiliate,'');
+ assert.deepEqual(Object.keys(result.formats.instagram),['feed']);
+ assert.equal(await confirm(db),true);
+ result=await socialReviewPreview(db,row.id,version);
+ assert.equal(result.affiliate,product.link);
+ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM publication_review_receipts").get().n,0);
+ await add(fresh);
+ assert.deepEqual(await socialReviewPreview(db,row.id,version),{state:'changed'});
+ assert.deepEqual(await socialReviewPreview(db,fresh.id,version),{state:'changed'});
+ assert.equal((await socialReviewPreview(db,fresh.id)).affiliate,'');
+});
+
+test('Versão da Maya não promete mídia ou formato que não foi salvo',async()=>{
+ const {previewFormats}=await import('../lib/social-review-preview.js');
+ const p={name:'Redmi',caption:'Link no Story. Publicidade.',disclosure:'Publicidade',scenes:[{time:'0–3 s',text:'Gancho'}]};
+ const v=previewFormats({kind:'social_creative'},p,'').instagram;
+ assert.equal(v.story.kind,'story');assert.equal(v.reel.kind,'script');
+ assert.equal(v.feed,undefined);
+ assert.deepEqual(previewFormats({kind:'organic_editorial'},p,''),{});
+});

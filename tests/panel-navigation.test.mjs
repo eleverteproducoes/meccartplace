@@ -10,8 +10,8 @@ for(const [path,render] of handlers){
 }
 const title=(n)=>n.replace(/&amp;/g,'&');
 const anchorExists=(html,id)=>(html.match(new RegExp('\\bid="'+id+'"','g'))||[]).length===1;
-test('cobertura de todas as páginas HTML do painel, exceto login de segurança',()=>{
- const actual=readdirSync('functions/admin').filter(f=>f.endsWith('.js')&&f!=='_middleware.js'&&
+test('cobertura de todas as páginas HTML do painel, exceto login e iframe auxiliar',()=>{
+ const actual=readdirSync('functions/admin').filter(f=>f.endsWith('.js')&&!['_middleware.js','social-profile-embed.js'].includes(f)&&
    /<!doctype html|<html lang/.test(readFileSync('functions/admin/'+f,'utf8')))
   .map(f=>f==='index.js'?'/admin':'/admin/'+f.slice(0,-3)).sort();
  assert.deepEqual(Object.keys(adminModules).sort(),actual);

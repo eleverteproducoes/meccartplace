@@ -18,6 +18,7 @@ if(panel){
   const c=frame.getContext('2d'),play=button(reduced.matches?'Avançar cena':'Reproduzir prévia'),exporter=button('Baixar vídeo de teste',true);
   const buttons=e('div','','direction-actions');buttons.append(play,exporter);
   const hint=e('p','Prévia editorial de 15 s, sem áudio, imagem do produto ou oferta. Não publica na vitrine nem no Instagram.','hint');
+  buttons.append(Object.assign(e('a','Ver Reel de teste nas redes','btn btn-outline-secondary'),{href:'/admin/previews-redes?piloto=maya'}));
   const area=e('div');area.append(e('h3','Prévia escolhida'),frame,buttons,hint);
   drawDirectionFrame(c,d,0,true);
   let step=0,recording=false;

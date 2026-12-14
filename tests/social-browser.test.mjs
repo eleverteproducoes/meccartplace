@@ -28,3 +28,9 @@ test('Todas as conexões têm formato; links são oficiais e não aceitam redire
  assert.equal(instagramPost('https://instagram.com/p/XYZ/?test=1'),'https://instagram.com/p/XYZ/');
  assert.equal(instagramPost('https://instagram.com/l.php?x=1'),'');
 });
+
+test('Canal do YouTube usa apenas ID UC válido no player oficial',async()=>{
+ const {uploadsPlayer}=await import('../functions/admin/redes-ao-vivo.js');
+ assert.equal(uploadsPlayer('UC'+'x'.repeat(22)),'https://www.youtube-nocookie.com/embed/videoseries?list=UU'+'x'.repeat(22));
+ assert.equal(uploadsPlayer('@meccartplace'),'');
+});

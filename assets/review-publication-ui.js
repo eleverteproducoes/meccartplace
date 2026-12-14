@@ -110,6 +110,10 @@ if(publication){
     const primary=!actions.children.length;
     (primary?actions:extras).append(href(label,reviewHref(row.id,{fromPublication:true}),primary?'btn btn-primary':undefined));
    }
+   if(row.review&&!['closed','recorded'].includes(row.state)){
+    const params=new URLSearchParams({revisao:row.id,versao:row.version});
+    actions.append(href('Ver nas redes','/admin/previews-redes?'+params));
+   }
    extras.append(href('Ver histórico desta versão',publicationHref(row.id,true)));
    item.append(actions);
    if(extras.children.length){

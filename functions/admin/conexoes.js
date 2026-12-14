@@ -18,7 +18,7 @@ export function onRequestGet({request}={}) {
 </head><body>${sidebar('/admin/conexoes',{socialPreview:preview})}<main id="admin-content" tabindex="-1">
 <header class="page-header">
   <div><h1>Redes Sociais e Mídias</h1><p>Organize briefings, criativos e respostas da equipe de redes sociais.</p></div>
-  <div class="actions">${preview?'<a href="/admin/previews-redes" class="btn btn-outline-secondary">Abrir Prévia das Redes</a>':''}
+  <div class="actions">${preview?'<a href="/admin/previews-redes?visao=no-ar" class="btn btn-outline-secondary">Ver redes no painel</a>':''}
   <a href="/admin/marketing#oferta-instagram" class="btn btn-outline-secondary">Preparar oferta no Marketing</a></div>
 </header>
 ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'],['canais','Canais e conexões']])}

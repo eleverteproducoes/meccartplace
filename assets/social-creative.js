@@ -11,7 +11,7 @@ function textLines(ctx,text,limit) {
  return line?[...lines,line]:lines;
 }
 
-async function storyBlob(material) {
+export async function storyBlob(material) {
  const canvas=document.createElement('canvas');
  canvas.width=1080;canvas.height=1920;
  const ctx=canvas.getContext('2d');

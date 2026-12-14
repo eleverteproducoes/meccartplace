@@ -14,7 +14,7 @@ export async function onRequest(context){
   response=new Response('Serviço temporariamente indisponível.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
  }
  const headers=new Headers(response.headers);
- headers.set('X-Content-Type-Options','nosniff');headers.set('X-Frame-Options','DENY');headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');headers.set('Strict-Transport-Security','max-age=31536000');
+ headers.set('X-Content-Type-Options','nosniff');headers.set('X-Frame-Options',path==='/admin/social-profile-embed'&&url.origin==='https://feature-control-theme.meccartplace.pages.dev'&&response.ok?'SAMEORIGIN':'DENY');headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');headers.set('Strict-Transport-Security','max-age=31536000');
  if(!headers.has('Referrer-Policy'))headers.set('Referrer-Policy','no-referrer');
  if(!headers.has('Content-Security-Policy'))headers.set('Content-Security-Policy',"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
  if(url.hostname.endsWith('.meccartplace.pages.dev'))headers.set('X-Robots-Tag','noindex, nofollow');
