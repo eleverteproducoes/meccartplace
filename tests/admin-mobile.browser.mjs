@@ -133,6 +133,8 @@ try{
       reason:reviewRevoked?'Proposta rejeitada.':'Versão revisada e link conferido.',review:'/admin/revisoes?id='+editorialId+'#propostas'}]},
     '/admin/team-data':{creatives:[],publishQueue:[],items:url.searchParams.get('id')===editorialId?[organic]:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
     '/admin/editorial-data':{products:[{...body,brief:pilotEditorial,status:queued?'awaiting_review':'ready',proposalId:queued?editorialId:''}]},
+    '/admin/campaign-pace':{level:0,version:1,current:{name:'Piloto',active:1,planned:3,launches:1},capacity:{active:1,planned:3},used:1,
+      nextStart:now+86400000,evidence:{clicks:2,commissionCampaigns:0},history:[],next:{name:'Expansão controlada',clicks:25,commissionCampaigns:1},canAdvance:false},
     '/admin/marketing-flow':{review:{count:1,items:[{id:editorialId,name:'Editorial do Asad',label:'Aguardando revisão',note:'Aprovar cria apenas um rascunho.',action:'Abrir revisão',href:'/admin/revisoes?id='+editorialId+'#propostas'}]},
       blocked:{count:1,items:[{id:plannedId,name:campaignFixture.name,label:'Falta conferir o link de afiliado',note:'O link ainda não foi confirmado.',action:'Conferir link',href:'/admin/marketing?campanha='+plannedId+'&produto='+body.id+'#links-afiliado'}]},
       ready:{count:0,items:[]}, active:{count:0,items:[]},audit:{checked:1,editorial:0,price:0,hold:1}},
@@ -216,6 +218,10 @@ try{
  const flow=page.locator('#fluxo');
  await flow.getByRole('heading',{name:'Próximo passo do marketing'}).waitFor();
  await flow.getByRole('link',{name:'Abrir revisão'}).waitFor();
+ await flow.getByRole('heading',{name:'Ritmo das campanhas Piloto'}).waitFor();
+ await flow.getByText('1 de 1 ativas · 3 de 3 planejadas · 1 de 1 ativações nos últimos 7 dias.',{exact:true}).waitFor();
+ await flow.getByText('Sinais de demanda e mudança de nível',{exact:true}).click();
+ await flow.getByText('Cliques não são vendas.',{exact:false}).waitFor();
  await flow.getByRole('button',{name:'Resolver pendência · 1'}).click();
  await flow.getByRole('link',{name:'Conferir link',exact:true}).waitFor();
  await flow.getByText('Conferência de informações',{exact:true}).click();
@@ -234,6 +240,11 @@ try{
  await page.getByRole('link',{name:'Abrir na revisão',exact:true}).click();
  await page.getByRole('textbox',{name:'Legenda editorial'}).waitFor();
  assert.match(await page.getByRole('textbox',{name:'Legenda editorial'}).inputValue(),/Publicidade/);
+ const area=page.getByRole('group',{name:'Áreas de decisão'});
+ await area.getByRole('button',{name:'Produto e imagens · 0',exact:true}).click();
+ await page.getByText('Nenhuma proposta corresponde aos filtros.',{exact:true}).waitFor();
+ await area.getByRole('button',{name:'Marketing · 1',exact:true}).click();
+ await page.getByRole('textbox',{name:'Legenda editorial'}).waitFor();
  assert.ok(await page.getByRole('button',{name:'Aprovar e criar rascunho',exact:true}).isVisible());
  await page.getByText('Se aprovar: Cria apenas um rascunho.',{exact:false}).waitFor();
  assert.equal(await page.locator('details.review-extra').getAttribute('open'),null);
@@ -243,13 +254,12 @@ try{
  const shopee=page.locator('#links-shopee');
  await shopee.getByRole('heading',{name:'Links Shopee',exact:true}).waitFor();
  await page.waitForFunction(id=>document.querySelector('#shopee-campaign')?.value===id,plannedId);
- assert.equal(await shopee.getByLabel('Sub ID usado no portal').isVisible(),false);
- await shopee.getByLabel('Operação').selectOption('manual');
  assert.equal(await shopee.getByLabel('Sub ID usado no portal').isVisible(),true);
  await shopee.getByLabel('Operação').selectOption('queue');
+ assert.equal(await shopee.getByLabel('Sub ID usado no portal').isVisible(),false);
  await shopee.getByLabel('Link direto do anúncio').fill(shopeeOrigin);
  await shopee.getByRole('checkbox').check();
- await shopee.getByRole('button',{name:'Salvar solicitação'}).click();
+ await shopee.getByRole('button',{name:'Deixar pedido na fila'}).click();
  await shopee.getByText('Na fila da API',{exact:false}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  await page.goto(base+'/admin/marketing?campanha='+plannedId+'#campanhas');
@@ -260,7 +270,7 @@ try{
  const verify=page.locator('#links-afiliado');
  await verify.getByRole('heading',{name:'Links de afiliado',exact:true}).waitFor();
  await page.waitForFunction(()=>document.querySelector('#release-item')?.value==='catalog:lattafa-asad');
- await verify.getByLabel('Anúncio direto do mesmo produto').fill('https://produto.mercadolivre.com.br/MLB-123456789-asad');
+ await verify.getByLabel('Anúncio direto do Mercado Livre').fill('https://produto.mercadolivre.com.br/MLB-123456789-asad');
  await verify.getByRole('checkbox').check();
  await verify.getByRole('button',{name:'Confirmar link'}).click();
  await verify.getByText('Link conferido. A publicação continua manual.').waitFor();
