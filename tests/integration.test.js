@@ -2807,3 +2807,40 @@ test('a previously confirmed Redmi Shopee listing is held if assigned to the Asa
   assert.equal(releaseLinkDecision(p,job,null,t).reason,'shopee_wrong_product');
  }finally{d.close();}
 });
+
+test('organic funnel starts clean, keeps human counts separate, and refuses impossible send counts',async()=>{
+ const {FUNNEL_PREVIEW,readOrganicFunnel,saveOrganicFunnelCounts}=await import('../lib/organic-funnel.js');
+ const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/organic-funnel.js');
+ const {onRequestGet:marketing}=await import('../functions/admin/marketing.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ const prod='https://meccartplace.pages.dev';
+ const request=(path,body,base=FUNNEL_PREVIEW)=>new Request(base+path,body?{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ try{
+  const first=await readOrganicFunnel(d);
+  assert.equal(first.requests,0);assert.equal(first.nextSite,false);assert.equal(first.commission,null);
+  assert.equal(first.pilot.state,'needs-review');
+  assert.equal(await saveOrganicFunnelCounts(d,{date:first.date,requests:3,links:5}),false);
+  const saved=await post({env,request:request('/admin/organic-funnel',{date:first.date,requests:5,links:2})});
+  assert.equal(saved.status,200,await saved.clone().text());
+  assert.equal((await saved.json()).nextSite,true);
+  assert.equal(await saveOrganicFunnelCounts(d,{date:first.date,requests:3,links:1}),true);
+  assert.equal((await readOrganicFunnel(d)).requests,3);
+  assert.equal((await get({env,request:request('/admin/organic-funnel',null,prod)})).status,404);
+  assert.doesNotMatch(await marketing({request:request('/admin/marketing',null,prod)}).text(),/funil-organico/);
+ }finally{d.close();}
+});
+
+test('explicit Preview QA click is discarded without changing historical evidence',async()=>{
+ const {onRequestPost:post}=await import('../functions/api/traffic.js');
+ const base='https://feature-control-theme.meccartplace.pages.dev';
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  await d.prepare('CREATE TABLE IF NOT EXISTS traffic(minute,event,total,PRIMARY KEY(minute,event))').run();
+  const min=Math.floor(Date.now()/60000);
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(min,'redmi-buds-6-play',7).run();
+  const payload='redmi-buds-6-play|utm_qa';
+  const request=new Request(base+'/api/traffic',{method:'POST',headers:{Origin:base,'Content-Length':String(payload.length),'Sec-Fetch-Site':'same-origin'},body:payload});
+  assert.equal((await post({request,env})).status,204);
+  assert.equal((await d.prepare('SELECT SUM(total) AS n FROM traffic').first()).n,7);
+ }finally{d.close();}
+});
