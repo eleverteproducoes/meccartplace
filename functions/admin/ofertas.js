@@ -96,10 +96,11 @@ ${workspaceLinks([['comparar','Comparador inteligente'],['comparativo','Cotaçõ
   </div>
   <p id="offer-status" role="status">Carregando…</p>
   <p class="hint">Exibe os links de afiliado cadastrados e os preços conferidos recentemente. Preço sem frete.</p>
-  <div class="table-responsive"><table class="table"><thead><tr><th>Produto</th><th>Preço verificado</th><th>Fonte</th><th>Oferta</th></tr></thead><tbody id="offer-rows"></tbody></table></div>
+  <div class="table-responsive"><table class="table"><thead><tr><th>Produto</th><th>Preço verificado</th><th>Fonte</th><th>Status da coleta</th><th>Oferta</th></tr></thead><tbody id="offer-rows"></tbody></table></div>
 </section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
+
 
 
 
