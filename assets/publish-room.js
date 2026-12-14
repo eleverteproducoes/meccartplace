@@ -779,11 +779,13 @@
       }
     };
     const buildWhatsappBlast = (c, customLink = '') => {
-      const link = customLink || `${location.origin}/?mc_campaign=${encodeURIComponent(c.campaignId || 'whatsapp')}&utm_source=whatsapp&utm_medium=status${c.productId ? '#' + encodeURIComponent(c.productId) : ''}`;
+      const prod = state.catalog.find(p => p.id === c.productId);
+      const affiliateLink = prod?.link || '';
+      const link = affiliateLink || customLink || `${location.origin}/?mc_campaign=${encodeURIComponent(c.campaignId || 'whatsapp')}&utm_source=whatsapp&utm_medium=status${c.productId ? '#' + encodeURIComponent(c.productId) : ''}`;
       const head = c.storyHeadline || c.title || 'Oferta conferida';
       const priceLine = c.priceLabel ? `💰 *${c.priceLabel}* (conferido)\n\n` : '\n';
-      const body = (c.caption || c.storyCta || 'Confira os detalhes na vitrine.').trim();
-      return `🔥 *${head}*\n${priceLine}${body}\n\n👉 Confira na vitrine: ${link}`;
+      const body = (c.caption || c.storyCta || 'Confira os detalhes da oferta.').trim();
+      return `🔥 *${head}*\n${priceLine}${body}\n\n👉 Comprar com desconto: ${link}`;
     };
     if ($('pub-copy-whatsapp')) {
       $('pub-copy-whatsapp').onclick = async () => {
@@ -875,4 +877,5 @@
     window.adminFeedback.set('pub-status', 'Não foi possível carregar a Sala de Publicação.');
   });
 })();
+
 
