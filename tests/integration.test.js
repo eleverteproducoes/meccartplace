@@ -1815,7 +1815,7 @@ test('scheduled reference audit collects public competitor prices into D1',async
    assert.equal(new URL(url).href,reference);
    return new Response('<script type="application/ld+json">'+JSON.stringify(listing)+'</script>',{headers:{'Content-Type':'text/html'}});
   });
-  const result=await auditOfferReferences(d,site,Date.now());
+  const result=await auditOfferReferences(d,site,Date.now()+1000);
   assert.equal(result.checked,1);
   assert.equal(result.collected,1);
   const rows=await d.prepare('SELECT h.amount,h.checked_at,s.source,s.reference_url,s.note FROM offer_price_history h JOIN offer_price_sources s USING(observation_id) WHERE h.product_id=? ORDER BY h.checked_at DESC').bind(product.id).all();
