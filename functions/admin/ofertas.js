@@ -1,8 +1,9 @@
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
-  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ofertas | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-offers.js" defer></script><script src="/assets/offer-score.js" defer></script><script type="module" src="/assets/compare-offers.js"></script><script src="/assets/admin-theme.js"></script></head><body>${sidebar('/admin/ofertas')}<main><h1>Monitor e comparativo de ofertas</h1>
-${workspaceLinks([['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']])}
+export function onRequestGet({request}={}) {
+  const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
+  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ofertas | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-offers.js" defer></script><script src="/assets/offer-score.js" defer></script><script type="module" src="/assets/compare-offers.js"></script><script src="/assets/admin-theme.js"></script>${preview ? '<script type="module" src="/assets/offer-fallback-ui.js"></script>' : ''}</head><body>${sidebar('/admin/ofertas')}<main><h1>Monitor e comparativo de ofertas</h1>
+${workspaceLinks([...(preview ? [['fontes-alternativas','Fontes alternativas']] : []),['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']])}
 <section class="card panel" id="comparar">
   <div class="panel-header"><h2>Comparador inteligente</h2><button class="btn btn-outline-primary" type="button" id="cmp-refresh">Atualizar comparação</button></div>
   <div class="grid">
@@ -19,6 +20,17 @@ ${workspaceLinks([['comparar','Comparador inteligente'],['comparativo','Cotaçõ
     <p>Os dados são manuais. Confirme vendedor, estoque, descontos e condições finais na loja. Nenhum link da vitrine é alterado.</p>
   </details>
 </section>
+${preview ? `<section class="card panel" id="fontes-alternativas">
+<div class="panel-header"><h2>Fontes alternativas de preço</h2><button type="button" class="btn btn-outline-secondary" id="fallback-refresh">Atualizar</button></div>
+<p class="hint">Cadastre um anúncio direto da mesma variante, apenas quando a leitura for permitida. Não substitui o link de afiliado. Sem fonte válida, use conteúdo sem alegação de preço.</p>
+<form id="fallback-form" class="grid">
+<label>Produto<select id="fallback-product" class="form-select" required></select></label>
+<label>URL direta do anúncio<input id="fallback-url" type="url" class="form-control" maxlength="500" required></label>
+<label><input id="fallback-authorized" type="checkbox" required> Confirmei a variante e que a leitura é permitida.</label>
+<div class="actions"><button type="submit" class="btn btn-primary" disabled>Cadastrar fonte</button></div>
+</form>
+<p id="fallback-status" class="hint" role="status">Carregando…</p><ul id="fallback-list"></ul>
+</section>` : ''}
 <section class="card panel" id="comparativo">
   <div class="panel-header">
     <h2>Registrar e consultar cotações</h2>

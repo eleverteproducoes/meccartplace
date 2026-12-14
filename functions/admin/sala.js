@@ -1,6 +1,7 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sala do Conselho | MECCARTPLACE</title>
@@ -10,7 +11,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/chatroom.js" type="module"></script>
-</head><body>${sidebar('/admin/sala')}<main>
+${preview ? '<script type="module" src="/assets/council-actions-ui.js"></script>' : ''}</head><body>${sidebar('/admin/sala')}<main>
 <header class="page-header">
   <div><h1>Sala do Conselho</h1><p>Convoque especialistas e acompanhe o resultado de cada deliberação.</p></div>
   <div class="actions">
@@ -19,8 +20,14 @@ export function onRequestGet() {
     <a href="/admin/equipe" class="btn btn-outline-secondary">Ecossistema de IA</a>
   </div>
 </header>
-${workspaceLinks([['conversa-conselho', 'Conversar'], ['mudancas-vitrine', 'Mudanças aplicadas'], ['deliberacoes', 'Deliberações']])}
+${workspaceLinks([...(preview ? [['fila-de-decisoes','Fila de decisões']] : []),['conversa-conselho', 'Conversar'], ['mudancas-vitrine', 'Mudanças aplicadas'], ['deliberacoes', 'Deliberações']])}
 
+${preview ? `<section class="card panel" id="fila-de-decisoes">
+<div class="panel-header"><div><h2>Fila de decisões</h2><p class="hint">Próxima ação por produto, com motivo. A aprovação e a publicação continuam manuais.</p></div>
+<button type="button" class="btn btn-outline-secondary" id="council-actions-refresh">Atualizar fila</button></div>
+<p id="council-actions-status" role="status">Consultando as evidências…</p>
+<div id="council-actions-list" class="grid"></div>
+</section>` : ''}
 <p id="chat-status" role="status"></p>
 <section class="card panel" aria-labelledby="council-filters-title">
  <div class="panel-header"><div><h2 id="council-filters-title">Filtrar deliberações</h2><p id="chat-count"></p></div></div>

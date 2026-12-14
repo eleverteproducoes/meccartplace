@@ -4,6 +4,8 @@ compatibility_date = "2026-12-10"
 keep_vars = true
 
 [vars]
+PRICE_FALLBACK_PREVIEW = "1"
+COMMERCIAL_EVIDENCE_PREVIEW = "1"
 AI_TEAM_SCHEDULED = "1"
 ERP_SCHEDULED = "1"
 MELI_OAUTH_ORIGIN = "https://feature-control-theme.meccartplace.pages.dev"

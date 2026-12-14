@@ -1,10 +1,31 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
-export function onRequestGet(){return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script></head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
+export function onRequestGet({request}={}){
+const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
+return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script>${preview ? '<script type="module" src="/assets/affiliate-reconciliation-ui.js"></script>' : ''}</head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
 <header class="page-header"><div><h1>Marketing</h1><p>Crie campanhas, divulgue seus links e acompanhe resultados.</p></div><button type="button" id="marketing-new" class="btn btn-primary" disabled>+ Nova campanha</button></header>
-${workspaceLinks([['campanhas','Campanhas'],['experimentos','Experimentos'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']])}
+${workspaceLinks([...(preview ? [['conciliacao','Conciliação']] : []),['campanhas','Campanhas'],['experimentos','Experimentos'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']])}
 <div class="quick-actions"><select id="marketing-period" class="form-select" aria-label="Período"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select><button type="button" id="marketing-refresh" class="btn btn-outline-secondary">Atualizar</button><button type="button" id="marketing-export" class="btn btn-outline-secondary" disabled>Exportar relatório</button></div>
 <p id="marketing-message" class="admin-loading" role="status">Buscando campanhas…</p><div id="marketing-metrics" class="metrics"></div>
 <section id="campanhas" class="card panel"><h2>Campanhas</h2><p class="hint">Crie um link por canal. Apenas campanhas ativas registram métricas. Os links levam à vitrine, não substituem links de afiliados.</p><div class="catalog-tools"><input id="marketing-search" class="form-control" type="search" placeholder="Buscar campanha"><select id="marketing-filter" class="form-select" aria-label="Situação"><option value="all">Todas</option><option value="planned">Planejadas</option><option value="active">Ativas</option><option value="paused">Pausadas</option><option value="finished">Encerradas</option></select></div><div id="marketing-campaigns"></div></section>
+${preview ? `<section id="conciliacao" class="card panel">
+<div class="panel-header"><h2>Conciliação de afiliados</h2><button type="button" class="btn btn-outline-secondary" id="affiliate-refresh">Atualizar</button></div>
+<p class="hint">Vincule uma etiqueta oficial por peça. Compare visualizações e cliques da campanha com o relatório do parceiro; as janelas podem ser diferentes. A importação não altera o Financeiro. Cole apenas resultados de links oficiais que realmente usaram a etiqueta; vincular a etiqueta não altera o link público da vitrine.</p>
+<div id="affiliate-reconcile">
+<form id="affiliate-map-form" class="grid">
+<label>Parceiro<select id="affiliate-partner" class="form-select"><option value="mercadolivre">Mercado Livre</option><option value="magalu">Magalu</option><option value="shopee">Shopee</option></select></label>
+<label>Etiqueta oficial<input id="affiliate-label" class="form-control" maxlength="80" required></label>
+<label>Campanha (UTM)<select id="affiliate-campaign" class="form-select" required></select></label>
+<div class="actions"><button class="btn btn-primary" type="submit" disabled>Vincular etiqueta</button></div>
+</form>
+<form id="affiliate-import-form">
+<label for="affiliate-rows">Colar linhas normalizadas do relatório</label>
+<p id="affiliate-format" class="hint"><code>parceiro;etiqueta;referencia;situacao;centavos;data</code>. Use referência única do relatório sem dados do comprador, status pendente, aprovada ou estornada, valor em centavos e data da atualização AAAA-MM-DD. Este formulário não aceita o CSV original sem adaptação.</p>
+<textarea id="affiliate-rows" class="form-control" rows="4" maxlength="40000" aria-describedby="affiliate-format" required></textarea>
+<button class="btn btn-primary mt-2" type="submit" disabled>Importar resultados</button>
+</form>
+<p id="affiliate-status" role="status" class="hint">Carregando…</p><div id="affiliate-results"></div>
+</div>
+</section>` : ''}
 <section id="oferta-instagram" class="card panel">
  <h2>Oferta para Instagram</h2>
  <p class="hint">Confira o preço e a disponibilidade no Mercado Livre antes de gerar a legenda e o Story.</p>

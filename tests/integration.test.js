@@ -2227,3 +2227,119 @@ test('Preview sync script rejects any other API host before asking for a key', a
   assert.match(run.stderr,/aceita somente/);
  }
 });
+
+test('Preview panels are absent from production and reconciliation CSV is portable', async()=>{
+ const preview='https://feature-control-theme.meccartplace.pages.dev', prod='https://meccartplace.pages.dev';
+ const panels=[['marketing','conciliacao'],['ofertas','fontes-alternativas'],['sala','fila-de-decisoes']];
+ for(const [page,id] of panels){
+  const {onRequestGet}=await import('../functions/admin/'+page+'.js');
+  assert.match(await onRequestGet({request:new Request(preview+'/admin/'+page)}).text(),new RegExp('id="'+id+'"'));
+  assert.doesNotMatch(await onRequestGet({request:new Request(prod+'/admin/'+page)}).text(),new RegExp('id="'+id+'"'));
+ }
+ const {readManualRows}=await import('../assets/affiliate-reconciliation-ui.js');
+ const text='parceiro;etiqueta;referencia;situacao;centavos;data\nmercadolivre;asad-a;linha-01;aprovada;1200;2026-12-14';
+ assert.deepEqual(readManualRows(text),[{partner:'mercadolivre',label:'asad-a',reference:'linha-01',status:'approved',amountCents:1200,reportedOn:'2026-12-14'}]);
+ assert.throws(()=>readManualRows(text.replace('1200','12,00')));
+ assert.throws(()=>readManualRows(text.replace('mercadolivre','offsite')));
+});
+
+test('affiliate reconciliation links actual reports and drives human-only Council queue', async()=>{
+ const {PREVIEW,onRequestGet:get,onRequestPost:post,ensureAffiliateReconciliation}=await import('../functions/admin/affiliate-reconciliation.js');
+ const {onRequestGet:council}=await import('../functions/admin/council-action-data.js');
+ const {ensureCloudPriceReview}=await import('../lib/cloud-price-review.js');
+ const {ensureReferenceAudit}=await import('../lib/offer-reference-audit.js');
+ const d=db(),env={TRAFFIC_DB:d,ADMIN_PASSWORD:'x'.repeat(40)},path='/admin/affiliate-reconciliation';
+ const id1='c-'+'b'.repeat(24),id2='c-'+'c'.repeat(24),day=new Date().toISOString().slice(0,10);
+ const req=(body,origin=PREVIEW,host=PREVIEW)=>new Request(host+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const send=body=>post({env,request:req(body)});
+ const read=async()=>await (await get({env,request:new Request(PREVIEW+path)})).json();
+ try{
+  const site=await readSite(d),product=site.products.find(x=>x.visible);
+  const councilStates=async()=>{const response=await council({env,request:new Request(PREVIEW+'/admin/council-action-data')});assert.equal(response.status,200);return (await response.json()).items.find(x=>x.productId===product.id).actions.map(x=>x.status);};
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+  assert.equal((await council({env,request:new Request('https://meccartplace.pages.dev/admin/council-action-data')})).status,404);
+  await ensureAffiliateReconciliation(d);
+  await ensureFinance(d);
+  const ledgerBefore=(await d.prepare("SELECT COUNT(*) AS n FROM finance_entries").first()).n;
+  for(const id of [id1,id2])await d.prepare(`INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated)
+   VALUES(?,'Asad Reel','instagram','social','active',?,'',?,1,1)`).bind(id,day,product.id).run();
+  assert.equal((await adminAuth({request:new Request(PREVIEW+path,{headers:{Accept:'application/json'}}),env,next:()=>get({env,request:new Request(PREVIEW+path)})})).status,401);
+  const map={action:'link',partner:'mercadolivre',label:'asad-a',campaignId:id1};
+  assert.equal((await post({env,request:req(map,PREVIEW,'https://meccartplace.pages.dev')})).status,404);
+  assert.equal((await post({env,request:req(map,'https://outside.example')})).status,403);
+  assert.equal((await send(map)).status,200);
+  assert.equal((await send({...map,campaignId:id2})).status,409);
+  assert.equal((await send({...map,label:'asad-b',campaignId:id2})).status,200);
+  const row={partner:map.partner,label:map.label,reference:'stable-01',status:'pending',amountCents:1200,reportedOn:day};
+  const imp=(...rows)=>send({action:'import',rows});
+  assert.equal((await imp(row,{...row,reference:'unknown',label:'not-mapped'})).status,409);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM affiliate_commissions').first()).n,0);
+  assert.deepEqual(await (await imp(row)).json(),{applied:1,ignored:0});
+  assert.deepEqual(await (await imp(row)).json(),{applied:0,ignored:1});
+  const approve={...row,status:'approved'};
+  assert.deepEqual(await (await imp(approve)).json(),{applied:1,ignored:0});
+  assert.deepEqual(await (await imp(row)).json(),{applied:0,ignored:1});
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+  const second={...approve,label:'asad-b',reference:'stable-02'};
+  await imp(second);
+  assert.equal((await read()).totals.approvedCents,2400);
+  const {affiliateEvidence,evidenceBrief}=await import('../lib/affiliate-evidence.js');
+  const rollup=await affiliateEvidence(d);
+  assert.equal(rollup.length,2);
+  assert.equal(rollup.reduce((n,x)=>n+x.approvedCents,0),2400);
+  assert.match(evidenceBrief(rollup),/2 aprovada/);
+  assert.deepEqual(await councilStates(),['review','hold','review']);
+  await imp({...second,status:'reversed'});
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+  assert.equal((await read()).totals.reversedCents,1200);
+  assert.match((await d.prepare('SELECT reference_hash FROM affiliate_commissions').first()).reference_hash,/^[a-f0-9]{64}$/);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM finance_entries').first()).n,ledgerBefore);
+  await Promise.all([ensureCloudPriceReview(d),ensureReferenceAudit(d)]);
+  const asOf=Date.now()-1000;
+  const observe=async(link,at)=>{
+   await d.prepare('INSERT INTO offer_cloud_comparisons VALUES(?,?,?,?,?,?,?,?,?)').bind(product.id,product.link,product.name,link,'mercadolivre',at,15990,'04006381333931','Pix').run();
+   await d.prepare('INSERT OR REPLACE INTO offer_reference_checks(product_id,reference_url,observation_id,checked_at,result,amount,streak) VALUES(?,?,?,?,?,?,?)')
+    .bind(product.id,link,'test',at,'available',15990,1).run();
+  };
+  await observe('https://www.mercadolivre.com.br/alternate',asOf);
+  await observe(product.link,asOf-86400000);
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+  await observe(product.link,asOf);
+  assert.deepEqual(await councilStates(),['review','review','hold']);
+  await d.prepare("UPDATE offer_reference_checks SET result='unavailable' WHERE reference_url=?").bind(product.link).run();
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+ }finally{d.close();}
+});
+
+test('Preview fallback waits for checkpoint, keeps original links, and invalidates disabled evidence',async t=>{
+ const {onRequestPost, onRequestGet}=await import('../functions/admin/offer-fallback-data.js');
+ const {FALLBACK_AFTER,PREVIEW_ORIGIN}=await import('../lib/offer-fallback.js');
+ const {auditOfferReferences}=await import('../lib/offer-reference-audit.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  const site=await readSite(d), product=site.products.find(p=>p.visible);
+  const url='https://www.magazineluiza.com.br/asad-100ml/p/ac3d8d250a/pf/ppfm/';
+  const post=body=>onRequestPost({env,request:new Request(PREVIEW_ORIGIN+'/admin/offer-fallback-data',{method:'POST',headers:{Origin:PREVIEW_ORIGIN,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+  const data={productId:product.id,url,authorized:true};
+  assert.equal((await post({...data,authorized:false})).status,400);
+  assert.equal((await post({...data,url:'https://meli.la/example'})).status,400);
+  assert.equal((await onRequestGet({env,request:new Request('https://meccartplace.pages.dev/admin/offer-fallback-data')})).status,404);
+  assert.equal((await post(data)).status,200);
+  const fetch=t.mock.method(globalThis,'fetch',async target=>{
+   assert.equal(String(target),url);
+   const item={'@type':'Product',name:product.name,offers:{'@type':'Offer',priceCurrency:'BRL',price:'149.90',availability:'https://schema.org/InStock'}};
+   return new Response('<script type="application/ld+json">'+JSON.stringify(item)+'</script>',{headers:{'Content-Type':'text/html'}});
+  });
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER-1,{fallback:true})).checked,0);
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER)).checked,0);
+  assert.equal(fetch.mock.callCount(),0);
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER,{fallback:true})).collected,1);
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER+300000,{fallback:true})).checked,0);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM offer_price_history').first()).n,0);
+  assert.equal((await d.prepare('SELECT amount FROM offer_cloud_comparisons').first()).amount,14990);
+  assert.equal((await readSite(d)).products.find(p=>p.id===product.id).link,product.link);
+  assert.equal((await post({productId:product.id,url,action:'disable'})).status,200);
+  assert.equal((await d.prepare('SELECT result FROM offer_reference_checks WHERE reference_url=?').bind(url).first()).result,'unsupported');
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER+86400000,{fallback:true})).checked,0);
+ }finally{d.close();}
+});
