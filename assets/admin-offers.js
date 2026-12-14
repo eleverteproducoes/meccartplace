@@ -234,10 +234,17 @@ async function load() {
       const sourceLabel = health?.source ? (SOURCE_LABELS[health.source] || health.source) : (official ? 'Monitor oficial' : 'Pendente');
 
       if (rows) {
+        const latestCheck = Array.isArray(health?.referenceChecks) && health.referenceChecks.length
+          ? (health.referenceChecks.find(c => c.listing) || health.referenceChecks[0])
+          : null;
+        const checkLabel = latestCheck
+          ? `${CHECK_LABELS[latestCheck.result] || latestCheck.result}${latestCheck.streak > 1 ? ` (${latestCheck.streak}x)` : ''} · ${localTime.format(latestCheck.checkedAt)}`
+          : (verifiedAmount ? 'Sem alerta recente' : 'Aguardando primeira coleta');
         const row = rows.insertRow();
         row.insertCell().textContent = p.name;
         row.insertCell().textContent = verifiedAmount ? money.format(verifiedAmount) : 'Não verificada';
         row.insertCell().textContent = verifiedAmount ? sourceLabel : 'Sem conferência recente';
+        row.insertCell().textContent = checkLabel;
         const cell = row.insertCell();
         cell.style.display = 'flex';
         cell.style.gap = '8px';
@@ -385,4 +392,5 @@ document.addEventListener('admin-workspace-change',e=>{
   if(e.detail==='historico-precos')fetchSeries();
 });
 load();
+
 
