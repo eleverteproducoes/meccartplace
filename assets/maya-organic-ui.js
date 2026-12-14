@@ -55,6 +55,19 @@ if(section){
    for(const source of brief.sources){const li=e('li');li.append(Object.assign(a(source.title,source.url),{target:'_blank',rel:'noopener noreferrer'}));sources.append(li);}
    facts.append(sources);
   }
+  if(data.reference?.facts?.length){
+   const ref=e('details'),list=e('ul');
+   ref.append(e('summary','Banco de referências do piloto'),e('p',data.reference.variant,'hint'));
+   for(const row of data.reference.facts){
+    const url=new URL(row.source);
+    if(url.protocol!=='https:'||!['www.mi.com','lattafa.com'].includes(url.hostname))continue;
+    const item=e('li',row.statement+' ');
+    item.append(Object.assign(a(row.sourceTitle,url.href),{target:'_blank',rel:'noopener noreferrer'}));
+    list.append(item);
+   }
+   ref.append(list,e('p','O banco descreve o produto. Não confirma qual anúncio vende essa versão.','hint'));
+   facts.append(ref);
+  }
   const details=e('details');details.append(e('summary',brief?'Atualizar a ficha':'Adicionar ficha'));
   const form=e('form'), fields={};
   const field=(key,label,value='',multiline=false)=>{const l=e('label',label),n=e(multiline?'textarea':'input','','form-control');n.value=value;

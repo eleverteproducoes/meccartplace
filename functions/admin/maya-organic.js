@@ -1,3 +1,4 @@
+import { productReference } from '../../lib/reference-pilot.js';
 import { ensureTeam } from '../../lib/ai-team.js';
 import { ensureBrandSelection, SELECTION_REVIEW, selectionHolds } from '../../lib/brand-selection.js';
 import { buildOrganicEditorial, editorialBriefs, ORGANIC_PREVIEW, queueOrganicEditorial, redmiEditorial, saveOrganicBrief } from '../../lib/organic-editorial.js';
@@ -21,7 +22,7 @@ async function view(db,id){
   const piece=buildOrganicEditorial(product,brief,{angle,art});
   return piece?[{angle,label:mayaAngles[angle],caption:piece.caption}]:[];
  }):[];
- return {products,product:{id:product.id,name:product.name,category:product.category},brief,art,drafts,
+ return {products,product:{id:product.id,name:product.name,category:product.category},brief,art,drafts,reference:productReference(product),
   learning:mayaPreference(decisions),recent:decisions.slice(0,6).map(({id,angle,outcome,reason,reviewedAt})=>({id,angle,outcome,reason,reviewedAt})),
   outcomes:await mayaOutcomes(db,decisions),mode:'preview'};
 }

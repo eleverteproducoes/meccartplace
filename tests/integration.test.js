@@ -2899,3 +2899,30 @@ test('the archived Asad–Redmi link can be repaired only to the approved Redmi 
   assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM affiliate_release_links WHERE key=?').bind(from).first()).n,1);
  }finally{d.close();}
 });
+
+test('Maya e Pesquisa recebem referências auditáveis pelas entradas reais sem disparar publicação', async t=>{
+ const d=db(), base='https://feature-control-theme.meccartplace.pages.dev';
+ const env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture',MAYA_ORGANIC_PREVIEW:'1',MELI_OAUTH_ORIGIN:base};
+ const captured=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  if(new URL(url).hostname!=='generativelanguage.googleapis.com')return new Response(null,{status:503});
+  const data=JSON.parse(options.body);
+  try{captured.push(JSON.parse(data.contents[0].parts[0].text));}catch{}
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({title:'Referência consultada',summary:'Somente fatos com fonte.'})}]}}]});
+ });
+ try{
+  const {onRequestGet}=await import('../functions/admin/maya-organic.js');
+  const res=await onRequestGet({request:new Request(base+'/admin/maya-organic?produto=redmi-buds-6-play'),env});
+  assert.equal(res.status,200);
+  const visible=(await res.json()).reference;
+  assert.match(visible.facts.find(r=>r.key==='ruido').source,/KA-309446/);
+  const {createCreativeDemand}=await import('../lib/ai-team.js');
+  await createCreativeDemand(env,{productId:'redmi-buds-6-play',requesterId:'owner'});
+  await runAgent(env,'researcher');
+  const maya=captured.find(p=>p.fichaVerificada)?.referenciasDoPiloto.entries;
+  const research=captured.find(p=>Array.isArray(p.products)&&p.referenciasDoPiloto)?.referenciasDoPiloto.entries;
+  assert.deepEqual(maya,[visible]);
+  assert.deepEqual(research?.map(x=>x.productId),['lattafa-asad','redmi-buds-6-play']);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS n FROM marketing_campaigns WHERE status='active'").first()).n,0);
+ }finally{d.close();}
+});
