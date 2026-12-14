@@ -6,7 +6,7 @@
 
 $ErrorActionPreference = "Stop"
 if (-not $SyncKey) {
-  $sec = Read-Host "Digite a SYNC_PRICE_KEY (ou defina $env:MECCART_SYNC_KEY)" -AsSecureString
+  $sec = Read-Host "Digite a SYNC_PRICE_KEY" -AsSecureString
   $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
   $SyncKey = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
 }
@@ -23,14 +23,35 @@ if (-not $products -or $products.Count -eq 0) {
   exit 0
 }
 
-function Get-PriceCentsFromHtml([string]$html) {
-  # 1. JSON-LD Offer price
+function Get-PriceCentsFromHtml([string]$html, [string]$productName) {
+  $tokens = ($productName -split '\s+' | Where-Object { $_.Length -ge 4 -and $_ -notmatch '^(para|energia|parfum|agua|100ml|20w)$' })
+  $kw = if ($tokens.Count -ge 2) { [regex]::Escape($tokens[1]) } elseif ($tokens.Count -eq 1) { [regex]::Escape($tokens[0]) } else { '' }
+
+  # 1. Card do Perfil Social ML (poly-card com palavra-chave + poly-price__current)
+  if ($kw) {
+    $socialMatch = [regex]::Match($html, "poly-card[\s\S]{0,1800}?$kw[\s\S]{0,1800}?poly-price__current[\s\S]{0,600}?andes-money-amount__fraction[^>]*>([\d\.]+)</span>(?:[\s\S]{0,160}?andes-money-amount__cents[^>]*>(\d{2})</span>)?", 'IgnoreCase')
+    if ($socialMatch.Success) {
+      $intPart = $socialMatch.Groups[1].Value -replace '\.', ''
+      $centsPart = if ($socialMatch.Groups[2].Success) { $socialMatch.Groups[2].Value } else { "00" }
+      return ([int]$intPart * 100) + [int]$centsPart
+    }
+  }
+
+  # 2. Página direta de produto (PDP) do Mercado Livre
+  $pdpMatch = [regex]::Match($html, 'ui-pdp-price__second-line[\s\S]{0,800}?andes-money-amount__fraction[^>]*>([\d\.]+)</span>(?:[\s\S]{0,160}?andes-money-amount__cents[^>]*>(\d{2})</span>)?', 'IgnoreCase')
+  if ($pdpMatch.Success) {
+    $intPart = $pdpMatch.Groups[1].Value -replace '\.', ''
+    $centsPart = if ($pdpMatch.Groups[2].Success) { $pdpMatch.Groups[2].Value } else { "00" }
+    return ([int]$intPart * 100) + [int]$centsPart
+  }
+
+  # 3. JSON-LD Offer price (apenas se houver 1 Product compatível)
   foreach ($m in [regex]::Matches($html, '<script[^>]*type=["'']application/ld\+json["''][^>]*>([\s\S]*?)</script>', 'IgnoreCase')) {
     try {
       $obj = $m.Groups[1].Value | ConvertFrom-Json -ErrorAction Stop
       $nodes = if ($obj -is [array]) { $obj } elseif ($obj.'@graph') { $obj.'@graph' } else { @($obj) }
       foreach ($n in $nodes) {
-        if ($n.offers) {
+        if ($n.name -and $kw -and $n.name -match $kw -and $n.offers) {
           $offers = if ($n.offers -is [array]) { $n.offers } else { @($n.offers) }
           foreach ($o in $offers) {
             if ($o.price -and "$($o.price)" -match '^\d{1,7}(\.\d{1,2})?$') {
@@ -41,18 +62,6 @@ function Get-PriceCentsFromHtml([string]$html) {
       }
     } catch {}
   }
-  # 2. Meta tags (itemprop="price" / product:price:amount)
-  $metaMatch = [regex]::Match($html, '<meta[^>]+(?:itemprop=["'']price["'']|property=["'']product:price:amount["''])[^>]+content=["''](\d{1,7}(?:\.\d{1,2})?)["'']', 'IgnoreCase')
-  if ($metaMatch.Success) {
-    return [int][Math]::Round([double]$metaMatch.Groups[1].Value * 100)
-  }
-  # 3. Mercado Livre andes-money-amount
-  $mlMatch = [regex]::Match($html, 'andes-money-amount__fraction[^>]*>([\d\.]+)</span>(?:[\s\S]{0,160}?andes-money-amount__cents[^>]*>(\d{2})</span>)?', 'IgnoreCase')
-  if ($mlMatch.Success) {
-    $intPart = $mlMatch.Groups[1].Value -replace '\.', ''
-    $centsPart = if ($mlMatch.Groups[2].Success) { $mlMatch.Groups[2].Value } else { "00" }
-    return ([int]$intPart * 100) + [int]$centsPart
-  }
   return 0
 }
 
@@ -62,18 +71,18 @@ $browserHeaders = @{
   "Accept-Language" = "pt-BR,pt;q=0.9,en-US;q=0.8"
 }
 
-Write-Host "2/3 Coletando preços pelo IP residencial do Windows..." -ForegroundColor Cyan
+Write-Host "2/3 Coletando preços reais pelo IP residencial do Windows..." -ForegroundColor Cyan
 $items = @()
 foreach ($p in $products) {
   try {
     $resp = Invoke-WebRequest -Uri $p.link -Headers $browserHeaders -MaximumRedirection 5 -TimeoutSec 20 -UseBasicParsing
-    $cents = Get-PriceCentsFromHtml $resp.Content
+    $cents = Get-PriceCentsFromHtml $resp.Content $p.name
     if ($cents -gt 0) {
       $brl = ($cents / 100).ToString("C2", [System.Globalization.CultureInfo]::GetCultureInfo("pt-BR"))
       Write-Host "  OK  $($p.name) -> $brl" -ForegroundColor Green
       $items += @{ id = $p.id; link = $p.link; amount = $cents }
     } else {
-      Write-Host "  --  $($p.name) -> preço não encontrado no HTML" -ForegroundColor Yellow
+      Write-Host "  --  $($p.name) -> preço não encontrado" -ForegroundColor Yellow
     }
   } catch {
     Write-Host "  ERR $($p.name) -> $($_.Exception.Message)" -ForegroundColor Red
