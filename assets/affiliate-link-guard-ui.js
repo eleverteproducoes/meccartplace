@@ -8,12 +8,12 @@ if(section){
  const selected=()=>options.get(select.value);
  function fill(){
   const value=selected();check.checked=false;
-  affiliate.value=value?.link||''; listing.value=value?.listing||''; listing.readOnly=value?.scope==='shopee';
-  open.hidden=!value; if(value)open.href=value.link;else open.removeAttribute('href');
-  button.disabled=busy||!value;
-  next.hidden=Boolean(value);
+  affiliate.value=value?.blocked?'':value?.link||''; listing.value=value?.listing||''; listing.readOnly=value?.scope==='shopee';
+  open.hidden=!value||value.blocked; if(value&&!value.blocked)open.href=value.link;else open.removeAttribute('href');
+  button.disabled=busy||!value||value.blocked;check.disabled=Boolean(value?.blocked);
+  next.hidden=Boolean(value&&!value.blocked);
   title.textContent=value?.scope==='shopee'?'Anúncio Shopee registrado nesta campanha':'Anúncio direto do Mercado Livre';
-  status.textContent=value?.confirmed?'Link conferido. A conferência vale por 30 dias ou até o produto ou link mudar.':
+  status.textContent=value?.blocked?'Anúncio de outro produto. O link não pode ser conferido nem publicado para esta campanha.':value?.confirmed?'Link conferido. A conferência vale por 30 dias ou até o produto ou link mudar.':
    value?.scope==='shopee'?'Abra o link Shopee, confira a variante e marque a caixa. A conferência não publica.':
    value?'Esta opção é do Mercado Livre. Para Shopee, selecione a campanha correspondente.':
    'Selecione um link. Se a campanha Shopee não aparecer, registre primeiro o link de afiliado.';
@@ -23,7 +23,7 @@ if(section){
   const old=requested||select.value;
   const rows=[...result.products.map(x=>({...x,scope:'catalog',key:'catalog:'+x.id})),...result.shopee.map(x=>({...x,scope:'shopee',key:'shopee:'+x.id}))];
   options=new Map(rows.map(x=>[x.key,x]));
-  select.replaceChildren(new Option('Selecione o link',''),...rows.map(x=>new Option((x.scope==='shopee'?'Shopee · campanha · ':'Mercado Livre · vitrine · ')+x.name+(x.confirmed?' · conferido':' · pendente'),x.key)));
+  select.replaceChildren(new Option('Selecione o link',''),...rows.map(x=>new Option((x.scope==='shopee'?'Shopee · campanha · ':'Mercado Livre · vitrine · ')+x.name+(x.blocked?' · bloqueado: anúncio de outro produto':x.confirmed?' · conferido':' · pendente'),x.key)));
   if(options.has(old))select.value=old;
   else {
    const q=new URLSearchParams(location.search),shoot='shopee:'+q.get('campanha'),store='catalog:'+q.get('produto');
@@ -46,7 +46,7 @@ if(section){
    if(body)status.textContent=selected()?.confirmed?'Link conferido. A publicação continua manual.':
     'A confirmação não apareceu na lista. Atualize antes de continuar.';
 
-  }catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=!selected();select.disabled=false;}
+  }catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=!selected()||selected().blocked;select.disabled=false;}
  }
  select.onchange=fill;
  $('release-refresh').onclick=()=>request();
@@ -56,7 +56,7 @@ if(section){
   if(e.target===listing)status.textContent='Preencha o anúncio direto completo, começando com https://.';
  },true);
  form.onsubmit=e=>{
-  e.preventDefault();const v=selected();if(!v)return;
+  e.preventDefault();const v=selected();if(!v||v.blocked)return;
   request({action:'verify',scope:v.scope,productId:v.productId||v.id,campaignId:v.scope==='shopee'?v.id:undefined,
    link:v.link,listing:listing.value.trim(),confirmed:check.checked});
  };

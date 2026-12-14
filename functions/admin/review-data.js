@@ -1,3 +1,4 @@
+import { EDITORIAL_WAITING } from '../../lib/organic-editorial.js';
 import { tickAutomaticVitrine } from '../../lib/automatic-publication.js';
 import { ensureCampaignPace, paceError } from '../../lib/campaign-pace.js';
 import { ensurePublicationTimeline } from '../../lib/publication-timeline.js';
@@ -74,8 +75,9 @@ export async function onRequestPost({request,env}){
   done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine,feedback:body.mayaFeedback});
   if(!done)return json({error:'Item já revisado ou indisponível.'},409);
   const item=await env.TRAFFIC_DB.prepare('SELECT status, detail FROM ai_proposals WHERE id=?').bind(body.id).first();
-  const published=autoVitrine&&await tickAutomaticVitrine(db,{id:body.id}).catch(()=>0);
-  return json({ok:true,status:item?.status,detail:autoVitrine?
+  const waiting=item?.detail===EDITORIAL_WAITING;
+  const published=autoVitrine&&!waiting&&await tickAutomaticVitrine(db,{id:body.id}).catch(()=>0);
+  return json({ok:true,status:item?.status,detail:autoVitrine&&!waiting?
    published?'Publicada na vitrine Preview. Nada saiu no Instagram.':'Aprovada. A publicação na vitrine Preview aguarda as conferências e o limite de campanhas; veja a Sala.'
    :item?.detail});
  }catch(error){

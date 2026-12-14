@@ -2751,3 +2751,59 @@ test('Maya separates attributed clicks from partner commissions for an exact rec
   assert.deepEqual(await mayaOutcomes(d,[row],now),[]);
  }finally{d.close();}
 });
+
+test('Preview saves the Redmi editorial decision under a full campaign queue and later creates only a planned draft',async()=>{
+ const {ORGANIC_PREVIEW,EDITORIAL_WAITING,flushEditorialWaitlist}=await import('../lib/organic-editorial.js');
+ const {ensureCampaignPace}=await import('../lib/campaign-pace.js');
+ const {ensureMarketing}=await import('../lib/marketing.js');
+ const {onRequestPost:queue}=await import('../functions/admin/maya-organic.js');
+ const {onRequestGet:read,onRequestPost:decide}=await import('../functions/admin/review-data.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ const req=(path,body)=>new Request(ORGANIC_PREVIEW+path,body?{method:'POST',headers:{Origin:ORGANIC_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ try{
+  await ensureTeam(d);await ensureMarketing(d);
+  for(const c of ['a','b','c','d']){
+   await d.prepare(`INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated)
+    VALUES (?,?,'instagram','social','planned','2026-12-14','','lattafa-asad',1,1)`).bind('c-'+c.repeat(24),c).run();
+  }
+  await ensureCampaignPace(d);
+  const saved=await queue({env,request:req('/admin/maya-organic',{action:'queue',productId:'redmi-buds-6-play',angle:'rotina'})});
+  const {id}=await saved.json();assert.ok(id);
+  const rr=await read({env,request:req('/admin/review-data?id='+id+'&view=pending')});
+  const found=(await rr.json()).items.find(p=>p.id===id);
+  const answer=await decide({env,request:req('/admin/review-data',{id,approve:true,reviewFingerprint:found.reviewFingerprint,autoVitrine:true,mayaFeedback:'abertura'})});
+  assert.equal(answer.status,200,await answer.clone().text());
+  assert.equal((await answer.json()).detail,EDITORIAL_WAITING);
+  assert.equal((await d.prepare("SELECT count(*) AS n FROM marketing_campaigns WHERE status='planned'").first()).n,4);
+  assert.equal((await d.prepare('SELECT count(*) AS n FROM maya_organic_feedback').first()).n,1);
+  assert.equal(await flushEditorialWaitlist(d),false);
+  await d.prepare("UPDATE marketing_campaigns SET status='finished' WHERE name IN ('a','b')").run();
+  assert.equal(await flushEditorialWaitlist(d),true);
+  assert.equal(await flushEditorialWaitlist(d),false);
+  assert.equal((await d.prepare("SELECT status FROM marketing_campaigns WHERE target='redmi-buds-6-play'").first()).status,'planned');
+  assert.equal((await d.prepare('SELECT count(*) AS n FROM automatic_vitrine_reviews').first()).n,0);
+ }finally{d.close();}
+});
+
+test('a previously confirmed Redmi Shopee listing is held if assigned to the Asad campaign',async()=>{
+ const {releaseLinkDecision,saveReleaseLinkProof,releaseSettings}=await import('../lib/affiliate-link-guard.js');
+ const {ensureShopeeLinks,saveShopeeLinkJob}=await import('../lib/shopee-links.js');
+ const {ensureMarketing}=await import('../lib/marketing.js');
+ const d=db();
+ try{
+  await ensureTeam(d);await ensureMarketing(d);await ensureShopeeLinks(d);
+  const id='c-'+'a'.repeat(24),p=(await readSite(d)).products.find(x=>x.id==='lattafa-asad'), t=Date.now();
+  const origin='https://shopee.com.br/product/829660812/23194926424',url='https://s.shopee.com.br/FakeRedmi1';
+  await d.prepare(`INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated)
+    VALUES (?,'Asad','instagram','social','planned','2026-12-14','',?,1,1)`).bind(id,p.id).run();
+  assert.equal(await saveShopeeLinkJob(d,{campaignId:id,origin,manualLink:url,manualLabel:'redmi01'}),false);
+  await d.prepare("INSERT INTO shopee_link_jobs VALUES (?,?,?,?,?,'manual',?,?)").bind(id,p.id,origin,'redmi01',url,t,t).run();
+  assert.equal(await saveReleaseLinkProof(d,{scope:'shopee',campaignId:id,productId:p.id,confirmed:true,link:url,listing:origin},{now:t}),'wrong_product');
+  await d.prepare('INSERT INTO affiliate_release_links VALUES (?,?,?,?,?,?,?)')
+   .bind('shopee',id,p.id,JSON.stringify([p.name,p.category,p.description,p.link]),url,origin,t).run();
+  let {shopee}=await releaseSettings(d,t);
+  assert.equal(shopee[0].confirmed,false);assert.equal(shopee[0].blocked,true);
+  const job=await d.prepare('SELECT * FROM shopee_link_jobs WHERE campaign_id=?').bind(id).first();
+  assert.equal(releaseLinkDecision(p,job,null,t).reason,'shopee_wrong_product');
+ }finally{d.close();}
+});

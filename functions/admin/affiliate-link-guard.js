@@ -10,6 +10,7 @@ const errors={
  campaign_changed:'A campanha mudou ou deixou de estar planejada ou ativa. Atualize a lista.',
  shopee_pending:'O link de afiliado ainda não foi registrado. Abra Links Shopee e escolha Registrar link já gerado.',
  link_changed:'O link de afiliado mudou. Atualize e confira o link atual.',
+ wrong_product:'O anúncio da Shopee pertence a outro produto. O link está bloqueado para esta campanha.',
  listing_changed:'O anúncio não é o mesmo registrado na campanha. Abra Links Shopee e compare os anúncios.',
  wrong_partner:'O item selecionado é da vitrine Mercado Livre. Para conferir esta URL, selecione a campanha Shopee ou registre seu link em Links Shopee.',
  catalog_listing:'Cole o endereço do anúncio que abriu pelo seu link afiliado. Links /up/MLBU precisam conter o identificador do anúncio (wid=MLB…), não apenas o código do produto.',

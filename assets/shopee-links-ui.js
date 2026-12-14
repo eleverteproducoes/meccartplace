@@ -9,6 +9,7 @@ if(root){
  let busy=false,ready=false;
  function setFromJob(job){
   if(!job)return;
+  if(job.blocked){notice.textContent='O anúncio guardado pertence a outro produto. Não copie nem divulgue esse vínculo.';return;}
   url.value=job.origin||'';
   if(job.state==='manual'||job.state==='generated'){
    mode.value='manual';link.value=job.link;label.value=job.label;
@@ -28,10 +29,10 @@ if(root){
   if(!jobs.length)results.append(el('p','Nenhum link registrado.'));
   for(const job of jobs){
    const item=el('div','');item.className='border rounded p-3 mb-2';
-   const info=el('p',job.name+' · '+(describe[job.state]||'Situação desconhecida')+' · Sub ID: '+job.label);
+   const info=el('p',job.name+' · '+(job.blocked?'Bloqueado: anúncio de outro produto':describe[job.state]||'Situação desconhecida')+' · Sub ID: '+job.label);
    item.append(info);
    if(job.campaignStatus!=='planned')item.append(el('p','A campanha não está mais planejada. Este registro fica no histórico.'));
-   if(/^https:\/\/(s\.shopee\.com\.br|shope\.ee)\/[a-zA-Z0-9]{4,40}$/.test(job.link)){
+   if(!job.blocked&&/^https:\/\/(s\.shopee\.com\.br|shope\.ee)\/[a-zA-Z0-9]{4,40}$/.test(job.link)){
     const field=el('input','');field.type='url';field.readOnly=true;field.className='form-control';field.value=job.link;field.setAttribute('aria-label','Link de afiliado da campanha '+job.name);
     const verify=el('a','Conferir para divulgação');verify.className='btn btn-outline-secondary mt-2';
     verify.href='/admin/marketing?campanha='+encodeURIComponent(job.campaignId)+'#links-afiliado';

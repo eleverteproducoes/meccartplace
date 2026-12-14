@@ -1,7 +1,7 @@
 import { campaignId } from '../../assets/marketing-model.js';
 import { ensureMarketing } from '../../lib/marketing.js';
 import { ensureTeam } from '../../lib/ai-team.js';
-import { SHOPEE_PREVIEW, listShopeeLinks, saveShopeeLinkJob, shopeeProductUrl, shopeeShortUrl } from '../../lib/shopee-links.js';
+import { SHOPEE_PREVIEW, listShopeeLinks, saveShopeeLinkJob, shopeeListingMatchesProduct, shopeeProductUrl, shopeeShortUrl } from '../../lib/shopee-links.js';
 import { readLimit } from './affiliate-reconciliation.js';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const fail=(error,status)=>json({error},status);
@@ -25,6 +25,8 @@ export async function onRequestPost({request,env}){
   return fail('Confira a campanha, o anúncio direto e a confirmação. Para um link existente, informe também seu Sub ID.',400);
  try{
   const db=env.TRAFFIC_DB;await prepare(db);
+  const campaign=await db.prepare('SELECT target FROM marketing_campaigns WHERE id=?').bind(input.campaignId).first();
+  if(campaign&&!shopeeListingMatchesProduct(campaign.target,origin))return fail('O anúncio pertence a outro produto. Selecione a campanha correta.',409);
   const valid=await saveShopeeLinkJob(db,{campaignId:input.campaignId,origin,manualLink,manualLabel});
   if(!valid)return fail('Campanha não aprovada, link diferente do já registrado ou etiqueta em uso.',409);
   return json(await listShopeeLinks(db));

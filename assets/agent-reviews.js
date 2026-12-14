@@ -362,7 +362,9 @@ function render(item) {
       const copy=element('button','Copiar legenda aprovada','btn btn-outline-secondary');copy.type='button';
       copy.onclick=async()=>{try{await navigator.clipboard.writeText(caption.value);copy.textContent='Legenda copiada';}catch{caption.select();}};
       if(location.hostname!=='feature-control-theme.meccartplace.pages.dev')material.append(copy);
-      material.append(link('Abrir campanha planejada','/admin/marketing?campanha='+encodeURIComponent('c-'+item.id.slice(3,27))+'#campanhas'));
+      if(item.detail?.startsWith('Legenda aprovada. Aguardando vaga')){
+       material.append(element('p',item.detail,'hint'),link('Ver limite e fila de campanhas','/admin/marketing#fluxo'));
+      }else material.append(link('Abrir campanha planejada','/admin/marketing?campanha='+encodeURIComponent('c-'+item.id.slice(3,27))+'#campanhas'));
     }
     section.append(material);
   }
