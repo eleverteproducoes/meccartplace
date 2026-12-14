@@ -1,4 +1,4 @@
-import { applyBrand, brandNonce, brandHeaders } from '../lib/brand-render.js';
+﻿import { applyBrand, brandNonce, brandHeaders } from '../lib/brand-render.js';
 import { reorderMain } from '../lib/page-layout.js';
 import { readSite } from '../lib/site.js';
 import { brandValues } from '../assets/brand-model.js';
@@ -60,7 +60,7 @@ export async function onRequestGet({ env, request }) {
     <div class="product-image">${topIds.has(item.id) ? '<span class="product-badge">Mais clicado</span>' : ''}<img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}${thumbs}</div>
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
-    <p class="offer-detail" aria-live="polite" hidden></p>
+    <p class="offer-detail" aria-live="polite" hidden></p><p class="offer-proof" hidden></p>
     <details class="radar-box">
       <summary>Radar de compra</summary>
       <div class="radar-data">Consultando preços…</div>
@@ -115,3 +115,4 @@ export async function onRequestGet({ env, request }) {
     .on('nav.categories', { element(element) { if (!sections.has('categories')) element.remove(); else element.setInnerContent(links, { html: true }); } })
     .transform(response);
 }
+

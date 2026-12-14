@@ -1,4 +1,4 @@
-
+﻿
 :root {
   --black:#171719;
   --red:#D6B66B;
@@ -283,3 +283,9 @@ html:has(#radar-dialog[open]){overflow:hidden}
 .primary-btn:active,.product-button:active,.header-cta:active,.catalog-button:active,.save-product:active,.menu-toggle:active,.pa-trigger:active,#price-dialog button:active{transform:scale(.98)}
 .featured-image{position:relative;min-width:0}
 .featured-image-note{position:absolute;inset:auto 12px 12px auto;padding:5px 9px;border-radius:999px;background:#fff;color:#514b40;font-size:11px;line-height:1.2}
+
+.product-info .offer-proof{display:inline-flex;align-items:center;align-self:flex-start;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:.01em;margin:2px 0 4px;background:#f1f4f8;color:#344052}
+.product-info .offer-proof[data-tone="best"]{background:#eaf7ef;color:#166044}
+.product-info .offer-proof[data-tone="drop"]{background:#fff4d9;color:#805105}
+.product-info .offer-proof[hidden]{display:none}
+
