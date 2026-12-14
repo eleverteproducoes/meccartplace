@@ -2848,3 +2848,51 @@ test('explicit Preview QA click is discarded without changing historical evidenc
   assert.equal((await d.prepare('SELECT SUM(total) AS n FROM traffic').first()).n,7);
  }finally{d.close();}
 });
+
+test('the archived Asad–Redmi link can be repaired only to the approved Redmi draft without carrying its old confirmation',async()=>{
+ const {ensureShopeeLinks,moveMisboundShopeeLink,recoverableShopeeLink}=await import('../lib/shopee-links.js');
+ const {ensureMarketing}=await import('../lib/marketing.js');
+ const {releaseSettings,saveReleaseLinkProof}=await import('../lib/affiliate-link-guard.js');
+ const {onRequestGet:links,onRequestPost:post}=await import('../functions/admin/shopee-links.js');
+ const {ORGANIC_PREVIEW}=await import('../lib/organic-editorial.js');
+ const d=db(),env={TRAFFIC_DB:d},now=Date.now(),from='c-'+'a'.repeat(24),to='c-'+'b'.repeat(24);
+ const origin='https://shopee.com.br/product/829660812/23194926424', link='https://s.shopee.com.br/FakeRedmi2';
+ const listing='meccartplaceredmi01',product='redmi-buds-6-play',caption='Confira o Redmi Buds 6 Play. Publicidade: link de afiliado.';
+ const request=(body,base=ORGANIC_PREVIEW)=>new Request(base+'/admin/shopee-links?campanha='+to,body?
+ {method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ try{
+  await ensureTeam(d);await ensureMarketing(d);await ensureShopeeLinks(d);
+  await releaseSettings(d,now);
+  const camp=d.prepare(`INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated)
+   VALUES (?,?,'instagram','social',?,'2026-12-14',?,?,?,?)`);
+  await camp.bind(from,'Editorial Asad','finished','','lattafa-asad',now-10,now).run();
+  await camp.bind(to,'Editorial Redmi','planned',caption,product,now,now).run();
+  await d.prepare(`INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status)
+     VALUES (?,?,'copywriter','organic_editorial','Editorial Redmi',?,'applied')`)
+   .bind('og-'+'b'.repeat(32),now,JSON.stringify({productId:product,caption})).run();
+  await d.prepare("INSERT INTO shopee_link_jobs VALUES (?,?,?,?,?,'manual',?,?)")
+   .bind(from,'lattafa-asad',origin,listing,link,now-10,now-10).run();
+  await d.prepare('INSERT INTO affiliate_release_links VALUES (?,?,?,?,?,?,?)')
+   .bind('shopee',from,'lattafa-asad','legacy',link,origin,now-1).run();
+  assert.equal((await recoverableShopeeLink(d,to,now)).from,from);
+  await d.prepare('INSERT INTO marketing_metrics VALUES (?,?,?,?)').bind('2026-12-14',from,'view',1).run();
+  assert.equal(await recoverableShopeeLink(d,to,now),null);
+  assert.equal(await moveMisboundShopeeLink(d,{from,campaignId:to,now}),false);
+  await d.prepare('DELETE FROM marketing_metrics WHERE campaign=?').bind(from).run();
+  const rendered=await (await links({env,request:request()})).json();
+  assert.equal(rendered.recoverable.to,to);assert.equal(Object.hasOwn(rendered.recoverable,'short_url'),false);
+  const registration={campaignId:to,origin,action:'manual',confirmed:true,label:listing,link};
+  assert.match((await (await post({env,request:request(registration)})).json()).error,/Sub ID está preso/);
+  assert.equal((await post({env,request:request({action:'move',campaignId:to,from,confirmed:true},'https://meccartplace.pages.dev')})).status,404);
+  assert.equal((await post({env,request:request({action:'move',campaignId:to,from,confirmed:false})})).status,400);
+  const fixed=await post({env,request:request({action:'move',campaignId:to,from,confirmed:true})});
+  assert.equal(fixed.status,200,await fixed.clone().text());
+  assert.equal((await fixed.json()).moved[0].sourceId,from);
+  const record=(await releaseSettings(d,now+2000)).shopee[0];
+  assert.equal(record.id,to);assert.equal(record.confirmed,false);
+  assert.equal(await saveReleaseLinkProof(d,{scope:'shopee',campaignId:to,productId:product,link,listing:origin,confirmed:true},{now:now+3000}),'saved');
+  assert.equal((await releaseSettings(d,now+3100)).shopee[0].confirmed,true);
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(to).first()).status,'planned');
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM affiliate_release_links WHERE key=?').bind(from).first()).n,1);
+ }finally{d.close();}
+});

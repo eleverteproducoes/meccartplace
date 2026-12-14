@@ -20,7 +20,7 @@ if(root){
   submit.disabled=busy||!ready||!campaign.value;
   submit.textContent=mode.value==='manual'?'Registrar link existente':'Deixar pedido na fila';
  }
- function present({campaigns,jobs}){
+ function present({campaigns,jobs,moved=[],recoverable=null}){
   const prev=campaign.value;
   campaign.replaceChildren(new Option('Selecione uma campanha aprovada',''),...campaigns.map(c=>new Option(c.name,c.id)));
   if(campaigns.some(c=>c.id===prev))campaign.value=prev;
@@ -40,14 +40,30 @@ if(root){
    }
    results.append(item);
   }
+  for(const entry of moved){
+   const info=el('p','Vínculo corrigido · '+entry.name+' → '+entry.toName+' · Sub ID: '+entry.label+'. A conferência anterior não foi transferida.');
+   info.className='hint';results.append(info);
+  }
+  if(recoverable&&recoverable.to===campaign.value){
+   const box=el('div','');box.className='border rounded p-3 mb-2';
+   box.append(el('h3','Corrigir vínculo do link existente'),el('p','O anúncio pertence a '+recoverable.toName+
+    ', mas o Sub ID '+recoverable.label+' está na campanha encerrada '+recoverable.fromName+'.'),
+    el('p','Anúncio direto: '+recoverable.origin),el('p','O histórico fica guardado. Depois, confira o destino novamente antes de divulgar.'));
+   const start=el('button','Corrigir vínculo do link existente');start.type='button';start.className='btn btn-outline-primary';
+   const yes=el('button','Confirmar correção para esta campanha');yes.type='button';yes.className='btn btn-primary';yes.hidden=true;
+   start.onclick=()=>{yes.hidden=false;start.hidden=true;yes.focus();};
+   yes.onclick=()=>{yes.disabled=true;request({action:'move',campaignId:recoverable.to,from:recoverable.from,confirmed:true}).finally(()=>{yes.disabled=false;});};
+   box.append(start,yes);results.prepend(box);
+  }
   ready=true;sync();
-  campaign.onchange=()=>{url.value='';link.value='';label.value='';confirm.checked=false;setFromJob(jobs.find(j=>j.campaignId===campaign.value));sync();};
+  campaign.onchange=()=>{url.value='';link.value='';label.value='';confirm.checked=false;setFromJob(jobs.find(j=>j.campaignId===campaign.value));sync();if(campaign.value)request();};
   return jobs;
  }
  async function request(payload){
   if(busy)return;busy=true;sync();notice.textContent='Consultando a fila…';
   try{
-   const res=await fetch('/admin/shopee-links',{cache:'no-store',headers:{Accept:'application/json',...(payload?{'Content-Type':'application/json'}:{})},
+   const selected=campaign.value||new URLSearchParams(location.search).get('campanha')||'';
+   const res=await fetch('/admin/shopee-links'+(!payload&&selected?'?campanha='+encodeURIComponent(selected):''),{cache:'no-store',headers:{Accept:'application/json',...(payload?{'Content-Type':'application/json'}:{})},
     ...(payload?{method:'POST',body:JSON.stringify(payload)}:{})});
    const data=await res.json();
    if(!res.ok)throw Error(data.error||'Não foi possível consultar a fila.');
@@ -56,12 +72,14 @@ if(root){
    if(payload){
     confirm.checked=false;
     if(job?.state==='manual'||job?.state==='generated'){
-     notice.textContent='Link de afiliado registrado. Agora clique em Conferir para divulgação e confirme o destino e a variante.';
+     notice.textContent=payload.action==='move'?
+      'Vínculo corrigido. O link ficou no Redmi e ainda precisa de nova conferência. Nada foi publicado.':
+      'Link de afiliado registrado. Agora clique em Conferir para divulgação e confirme o destino e a variante.';
      document.dispatchEvent(new CustomEvent('shopee-link-registered',{detail:job.campaignId}));
     }else notice.textContent='Pedido na fila. O anúncio direto foi salvo, mas o link de afiliado ainda não foi criado. Se já tem o link do portal, registre-o aqui.';
    }else{
     if(job)setFromJob(job);
-    notice.textContent=data.campaigns.length?'Selecione a campanha. Se já tem um link do portal, use Registrar link já gerado.':'Nenhuma campanha elegível. Primeiro aprove uma recomendação no Editorial orgânico.';
+    notice.textContent=data.recoverable?'Encontrei o link correto numa campanha encerrada. Use Corrigir vínculo do link existente.':data.campaigns.length?'Selecione a campanha. Se já tem um link do portal, use Registrar link já gerado.':'Nenhuma campanha elegível. Primeiro aprove uma recomendação no Editorial orgânico.';
    }
   }catch(error){notice.textContent=error.message;}finally{busy=false;sync();}
  }
