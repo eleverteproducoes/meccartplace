@@ -27,5 +27,7 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1
           npx playwright install --with-deps chromium
+      - name: Validar navegação móvel do painel com dados de teste
+        run: node tests/admin-mobile.browser.mjs
       - name: Validar segurança e experiência de compra
         run: node tests/preview-smoke.mjs

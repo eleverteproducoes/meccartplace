@@ -2343,3 +2343,33 @@ test('Preview fallback waits for checkpoint, keeps original links, and invalidat
   assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER+86400000,{fallback:true})).checked,0);
  }finally{d.close();}
 });
+
+test('Preview action desk opens the Asad evidence and keeps visual/action widgets off bare production',async()=>{
+ const {buildDesk}=await import('../assets/admin-workdesk.js');
+ const {onRequestGet:panel}=await import('../functions/admin/index.js');
+ const {onRequestGet:offers}=await import('../functions/admin/ofertas.js');
+ const {onRequestGet:data}=await import('../functions/admin/workdesk-data.js');
+ const preview='https://feature-control-theme.meccartplace.pages.dev',prod='https://meccartplace.pages.dev';
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  const view=buildDesk({reviews:{items:[{title:'Revisar Story'}]}},{items:[
+   {productId:'lattafa-yara',productName:'Yara',actions:[{kind:'price_claim',status:'hold',reason:'Vencida.'}]},
+   {productId:'lattafa-asad',productName:'Asad',actions:[{kind:'price_claim',status:'hold',reason:'Inconclusiva.'}]}]},{entries:[]});
+  assert.equal(view.review[0].title,'Revisar Story');
+  assert.equal(view.blocked[0].path,'/admin/ofertas?produto=lattafa-asad&origem=acoes#comparativo');
+  const markup=await panel({request:new Request(preview+'/admin')}).text();
+  assert.ok(markup.indexOf('id="acoes"')<markup.indexOf('id="comando"'));
+  assert.match(markup,/O que está bloqueado/);
+  assert.doesNotMatch(await panel({request:new Request(prod+'/admin')}).text(),/id="acoes"/);
+  assert.match(await offers({request:new Request(preview+'/admin/ofertas')}).text(),/Voltar à fila de ações/);
+  assert.equal((await data({env,request:new Request(prod+'/admin/workdesk-data')})).status,404);
+  const utc=Date.now()-4000;
+  await ensureAudit(d);
+  await ensureTeam(d);
+  await d.prepare('INSERT INTO publication_audit(revision,published_at) VALUES(?,?)').bind(24,utc).run();
+  await d.prepare("INSERT INTO ai_logs(id,agent_id,created_at,status,title,detail) VALUES('recent','priceintel',?,'ok','4/4 ofertas com preço conferido','Referências: 0 verificadas, 0 inconclusivas, 0 pausas, 0 preços coletados.')").bind(utc+1).run();
+  const response=await data({env,request:new Request(preview+'/admin/workdesk-data')});
+  const {entries}=await response.json();
+  assert.deepEqual(entries,[{kind:'revision',title:'Revisão 24 da vitrine',time:utc}]);
+ }finally{d.close();}
+});

@@ -1,5 +1,6 @@
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
   return new Response(`<!doctype html>
 <html lang="pt-BR" data-bs-theme="light">
 <head>
@@ -11,6 +12,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/executive.css">
 <link rel="stylesheet" href="/assets/dashboard.css">
+${preview ? '<script type="module" src="/assets/admin-workdesk.js"></script>' : ''}
 <script src="/assets/operation-audit.js" type="module"></script>
 <script src="/assets/admin.js" defer></script>
 <script src="/assets/operator-queue.js" type="module"></script>
@@ -32,9 +34,20 @@ ${sidebar('/admin')}
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
-${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
+${workspaceLinks([...(preview ? [['acoes','O que fazer agora']] : []),['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
-    <section class="card panel funnel-card" id="funil-operacional" aria-label="Funil guiado de operação">
+${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title">
+  <header class="desk-heading"><div><p class="dashboard-eyebrow">CENTRAL DE AÇÕES</p><h2 id="desk-title">O que fazer agora</h2>
+  <p id="desk-status" role="status" class="hint">Buscando evidências e revisões…</p></div>
+  <button type="button" id="desk-refresh" class="btn btn-outline-secondary">Atualizar fila</button></header>
+  <div class="desk-grid">
+   <section class="card panel desk-section"><h3>O que revisar</h3><div id="desk-review"><p class="hint">Carregando…</p></div></section>
+   <section class="card panel desk-section"><h3>O que está bloqueado</h3><div id="desk-blocked"><p class="hint">Carregando…</p></div></section>
+   <section class="card panel desk-section"><h3>O que mudou</h3><div id="desk-changes"><p class="hint">Carregando…</p></div></section>
+  </div>
+  <p class="hint"><a class="desk-link" href="/admin/sala#fila-de-decisoes">Ver todas as decisões no Conselho</a></p>
+ </section>` : ''}
+    <section class="card panel funnel-card" ${preview ? 'data-workspace-for="comando"' : ''} id="funil-operacional" aria-label="Funil guiado de operação">
     <div class="panel-header">
       <div>
         <h2>Funil guiado · Da coleta à publicação</h2>
@@ -111,7 +124,7 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
     <a href="/admin/criativos#criar-criativo"><small>04</small>Criar conteúdo</a>
     <a href="/admin/publicacao#editar-criativo"><small>05</small>Preparar publicação</a>
   </nav>
-  <div class="quick-actions dashboard-quick-actions" role="group" aria-label="Ações rápidas"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
+  <div class="quick-actions dashboard-quick-actions" ${preview ? 'data-workspace-for="trafego"' : ''} role="group" aria-label="Ações rápidas"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
   <section data-workspace-for="visao-operacional" id="piloto-automatico" class="card panel" style="margin-bottom:18px">
     <div class="panel-header">
       <div><h2>Piloto automático</h2><p id="autopilot-status" class="hint" role="status">Carregando configuração…</p></div>

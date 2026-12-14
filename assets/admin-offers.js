@@ -4,6 +4,11 @@ const status = document.getElementById('offer-status');
 const compareStatus = document.getElementById('offer-compare-status');
 const compareList = document.getElementById('offer-compare-list');
 const rows = document.getElementById('offer-rows');
+const query = new URLSearchParams(location.search);
+const rawFocus = query.get('produto') || '';
+const focusProduct = document.getElementById('offer-desk-context') && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(rawFocus) ? rawFocus : '';
+if (focusProduct && query.get('origem')==='acoes') document.getElementById('offer-desk-context').hidden=false;
+if (focusProduct) document.getElementById('offer-clear-focus').hidden=false;
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const SOURCE_LABELS = {
@@ -30,6 +35,15 @@ function safeHttps(url) {
 function renderCompare(offers) {
   if (!compareList) return;
   compareList.replaceChildren();
+  if (focusProduct) {
+    const context = document.getElementById('offer-desk-label');
+    offers = offers.filter(item=>item.id===focusProduct);
+    context.textContent=offers[0]?'Produto em foco: '+offers[0].name:'Produto indisponível ou não encontrado.';
+    if (!offers.length) {
+      compareStatus.textContent='Não encontrei esse produto na lista de ofertas ativas.';
+      return;
+    }
+  }
   let withCompare = 0;
 
   for (const item of offers) {
@@ -43,8 +57,9 @@ function renderCompare(offers) {
     head.append(title);
 
     const badge = document.createElement('span');
-    badge.className = 'badge ' + (item.price ? 'bg-success-lt text-success' : 'bg-warning-lt text-warning');
-    badge.textContent = item.price ? `${money.format(item.price / 100)} (${SOURCE_LABELS[item.source] || item.source || 'Conferido'})` : 'Sem preço recente';
+    const verified = item.amount || item.price;
+    badge.className = 'badge ' + (verified ? 'bg-success-lt text-success' : 'bg-warning-lt text-warning');
+    badge.textContent = verified ? `${money.format(verified / 100)} (${SOURCE_LABELS[item.source] || item.source || 'Conferido'})` : 'Sem preço recente';
     head.append(badge);
     card.append(head);
 
@@ -221,6 +236,13 @@ function renderCompare(offers) {
     compareButton.textContent='Comparar com frete';
     compareButton.onclick=()=>document.dispatchEvent(new CustomEvent('compare-product',{detail:item.id}));
     card.append(form,historyButton,compareButton);
+    if (focusProduct && document.getElementById('fontes-alternativas')) {
+      const alternate=document.createElement('a');
+      alternate.className='btn btn-outline-secondary mt-2';
+      alternate.href='#fontes-alternativas';
+      alternate.textContent='Consultar fontes alternativas';
+      card.append(alternate);
+    }
     compareList.append(card);
   }
 
@@ -243,7 +265,7 @@ async function load() {
     ]);
 
     const selected=ph('product').value;
-    const options=s.products.filter(p=>p.visible).map(p=>new Option(p.name,p.id,false,p.id===selected));
+    const options=s.products.filter(p=>p.visible).map(p=>new Option(p.name,p.id,false,p.id===(focusProduct||selected)));
     ph('product').replaceChildren(...options);
     if(location.hash==='#historico-precos') fetchSeries();
     else ph('status').textContent=options.length?'Escolha o produto e o período.':'Nenhum produto visível.';
@@ -323,7 +345,7 @@ async function load() {
     }
 
     if (status) status.textContent = `${count} ofertas conferidas · ${new Date().toLocaleTimeString('pt-BR')}`;
-    if (Array.isArray(h.offers) && h.offers.length) renderCompare(h.offers);
+    if (Array.isArray(h.offers)) renderCompare(h.offers);
   } catch {
     if (!ph('product').value) ph('status').textContent='Não foi possível carregar os produtos. Tente atualizar.';
     if (rows) rows.replaceChildren();

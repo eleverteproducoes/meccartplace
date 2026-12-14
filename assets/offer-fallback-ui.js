@@ -11,7 +11,8 @@ async function call(body) {
 async function load(message='') {
   const data=await call();
   const select=byId('fallback-product');
-  const selected=select.value;
+  const focusedProduct=new URLSearchParams(location.search).get('produto');
+  const selected=select.value||focusedProduct;
   let products=data.products;
   if(!products) products=await fetch('/admin/offer-health',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(x=>x.offers||[]);
   select.replaceChildren(new Option('Selecione…',''),...products.map(x=>new Option(x.name||x.id,x.id)));

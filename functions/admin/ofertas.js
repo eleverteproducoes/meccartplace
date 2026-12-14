@@ -31,11 +31,13 @@ ${preview ? `<section class="card panel" id="fontes-alternativas">
 </form>
 <p id="fallback-status" class="hint" role="status">Carregando…</p><ul id="fallback-list"></ul>
 </section>` : ''}
+ ${preview ? '<div id="offer-desk-context" class="offer-desk-context" hidden><a href="/admin#acoes" class="btn btn-outline-secondary">Voltar à fila de ações</a><span id="offer-desk-label" role="status"></span></div>' : ''}
 <section class="card panel" id="comparativo">
   <div class="panel-header">
     <h2>Registrar e consultar cotações</h2>
     <button id="refresh-compare" class="btn btn-outline-primary" type="button">Atualizar comparativo</button>
   </div>
+  ${preview ? '<a id="offer-clear-focus" class="btn btn-outline-secondary" href="/admin/ofertas#comparativo" hidden>Ver todos os produtos</a>' : ''}
   <p id="offer-compare-status" role="status">Carregando comparativo…</p>
   <p class="hint">Registre cotações da Magalu, Facebook/Meta ou conferências manuais para comparar preços, liberar criativos da Maya e manter o Lucas em dia sem depender do monitor do Mercado Livre.</p>
   <div id="offer-compare-list" class="grid"></div>

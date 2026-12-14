@@ -31,6 +31,13 @@
   const path = location.pathname.replace(/\/$/, '');
   const mobile = matchMedia('(max-width: 760px)');
   const footer = document.querySelector('.sidebar-bottom');
+  const preview = location.hostname.endsWith('.meccartplace.pages.dev');
+  if (preview) {
+    tabs['/admin'].unshift(['acoes','O que fazer agora']);
+    tabs['/admin/marketing'].unshift(['conciliacao','Conciliação de afiliados']);
+    tabs['/admin/ofertas'].unshift(['fontes-alternativas','Fontes alternativas']);
+    tabs['/admin/sala'].unshift(['fila-de-decisoes','Fila de decisões']);
+  }
   const normalize = s => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
   const section = a => a.closest('details').querySelector('summary').textContent;
   function highlight() {
@@ -54,7 +61,7 @@
     const tab = path==='/admin/editor'
       ? [...document.querySelectorAll('.studio-tabs a')].find(a=>a.hash===(location.hash||'#catalogo'))
       : document.querySelector('main .workspace-nav a[aria-current]');
-    const title = path==='/admin/editor' ? 'Studio' : current.textContent.trim();
+    const title = path==='/admin/editor' ? 'Studio' : path==='/admin' ? 'Visão geral' : current.textContent.trim();
     get('mc-current').textContent = tab ? title+' / '+tab.textContent.trim() : title;
     if (tab) {
       const nav = tab.parentElement;
@@ -86,21 +93,30 @@
   function search() {
     const query = normalize(input.value);
     results.replaceChildren();
-    let last;
+    const bucket = new Map();
     for (const [href,title,area,sub] of rows) {
       if (!query && sub) continue;
       const words = normalize([title,area,href.slice(6),aliases[href]||''].join(' '));
       if (!query.split(/\s+/).every(part=>words.includes(part))) continue;
-      if (last!==area) {
-        const label=document.createElement('h3');
-        label.textContent=area;
-        results.append(label);
-        last=area;
+      if (!bucket.has(area)) bucket.set(area,[]);
+      bucket.get(area).push([href,title]);
+    }
+    const active = links.find(a=>a.getAttribute('aria-current')==='page');
+    for (const [area,entries] of bucket) {
+      const collapsible=mobile.matches&&!query;
+      const group=document.createElement(collapsible?'details':'section');
+      group.className='mc-menu-group';
+      const summary=document.createElement(collapsible?'summary':'h3');
+      summary.textContent=area;
+      group.append(summary);
+      if(collapsible) group.open=(active&&section(active)===area)||(!active&&area==='Início');
+      for (const [href,title] of entries) {
+        const a=document.createElement('a');
+        a.href=href;a.textContent=title;
+        if(active?.getAttribute('href')===href) a.setAttribute('aria-current','page');
+        group.append(a);
       }
-      const a=document.createElement('a');
-      a.href=href;
-      a.textContent=title;
-      results.append(a);
+      results.append(group);
     }
     get('mc-empty').hidden=!!results.childElementCount;
     results.scrollTop=0;
@@ -110,14 +126,25 @@
     input.value='';
     search();
     dialog.showModal();
-    input.focus();
+    opener.setAttribute('aria-expanded','true');
+    if (mobile.matches) dialog.querySelector('button').focus({preventScroll:true});
+    else input.focus();
   }
   opener.onclick=openMenu;
+  dialog.addEventListener('close',()=>{
+    opener.setAttribute('aria-expanded','false');
+    opener.focus({preventScroll:true});
+  });
   dialog.querySelector('button').onclick=()=>dialog.close();
+  dialog.addEventListener('click',e=>{
+    if(e.target!==dialog)return;
+    const r=dialog.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+  });
   input.oninput=search;
   results.onclick=e=>{ if(e.target.closest('a')) dialog.close(); };
   dialog.onkeydown=e=>{
-    const items=[input,...results.querySelectorAll('a')];
+    const items=[input,...[...results.querySelectorAll('a')].filter(a=>!a.closest('details')||a.closest('details').open)];
     const i=items.indexOf(e.target);
     if (i<0) return;
     if (e.key==='Enter' && i===0) { e.preventDefault(); items[1]?.click(); }
@@ -130,11 +157,13 @@
     if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k') { e.preventDefault(); openMenu(); }
   });
   function resize() {
+    if (dialog.open) dialog.close();
     (mobile.matches ? get('mc-tools') : menu.parentElement).append(footer);
   }
   mobile.addEventListener('change',resize);
   resize();
-  get('mc-env').hidden=!location.hostname.endsWith('.meccartplace.pages.dev');
+  get('mc-env').hidden=!preview;
+  document.documentElement.classList.toggle('mc-admin-preview',preview);
   bar.hidden=false;
   document.documentElement.classList.add('mc-ready');
   document.addEventListener('admin-workspace-change',highlight);
