@@ -1,4 +1,4 @@
-import {setupAlerts} from './price-alerts.js';
+﻿import {setupAlerts} from './price-alerts.js';
 const timers=new WeakMap();
 let busy=false;
 const alerts=setupAlerts(refresh);
@@ -55,14 +55,48 @@ async function updateOffers() {
         timers.set(box,setTimeout(expire,ttl));
       }else expire();
     }
-    if (!detail || !button || !offer || !Number.isFinite(offer.price) || offer.price <= 0
-      || offer.link !== button.href || !Number.isFinite(offer.checkedAt)) return;
-    const remaining = offer.checkedAt + 3600000 - Date.now();
-    if (remaining <= 0 || remaining > 3600000) return;
-    detail.textContent = currency.format(offer.price) + ' · Verificado em '
-      + time.format(offer.checkedAt) + ' · Sem frete';
-    detail.hidden = false;
-    timers.set(detail,setTimeout(() => { detail.hidden = true; }, remaining));
+    const proof = card.querySelector('.offer-proof');
+    const r = radar?.[card.dataset.product];
+    const now = Date.now();
+    const radarFresh = Boolean(button && r && r.link === button.getAttribute('href')
+      && Number.isFinite(r.checked) && r.checked <= now && (now - r.checked) < 86400000
+      && !r.changed && r.available !== false && Number.isFinite(r.amount) && r.amount > 0);
+    if (proof) {
+      proof.hidden = true;
+      proof.textContent = '';
+      delete proof.dataset.tone;
+      if (radarFresh) {
+        const cutoff = now - 30 * 86400000;
+        const pts30 = (r.points || []).filter(p => p[0] >= cutoff).map(p => p[1]);
+        if (pts30.length >= 2 && r.amount <= Math.min(...pts30)) {
+          proof.dataset.tone = 'best';
+          proof.textContent = 'Menor preço em 30 dias';
+        } else if (r.mean && r.amount < r.mean * 0.97) {
+          proof.dataset.tone = 'drop';
+          proof.textContent = `${Math.round(100 * (1 - r.amount / r.mean))}% abaixo da média`;
+        } else {
+          proof.dataset.tone = 'fresh';
+          proof.textContent = `Conferido em ${time.format(r.checked)}`;
+        }
+        proof.hidden = false;
+      }
+    }
+    if (detail && button && offer && Number.isFinite(offer.price) && offer.price > 0
+      && offer.link === button.href && Number.isFinite(offer.checkedAt)) {
+      const remaining = offer.checkedAt + 3600000 - now;
+      if (remaining > 0 && remaining <= 3600000) {
+        detail.textContent = currency.format(offer.price) + ' · Verificado em '
+          + time.format(offer.checkedAt) + ' · Sem frete';
+        detail.hidden = false;
+        timers.set(detail, setTimeout(() => { detail.hidden = true; }, remaining));
+        return;
+      }
+    }
+    if (detail && radarFresh) {
+      detail.textContent = currency.format(r.amount / 100) + ' · Conferido em '
+        + time.format(r.checked) + ' · Sem frete';
+      detail.hidden = false;
+    }
   });
 }
 
@@ -166,3 +200,4 @@ function setupComparison(){
  dialog.onclose=()=>clearTimeout(timer);
  return {refresh(next){radar=next;if(dialog.open)queueMicrotask(render)}};
 }
+
