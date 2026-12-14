@@ -30,7 +30,8 @@ try{
   {...campaignFixture,id:'c-'+'b'.repeat(24),name:'Campanha que já está ativa',status:'active',clicks:2,views:5},
   {...campaignFixture,id:'c-'+'c'.repeat(24),name:'Rascunho WhatsApp',channel:'whatsapp',medium:'message'},
   {...campaignFixture,id:'c-'+'d'.repeat(24),name:'Encerrada antes do teste',status:'finished'}];
- let campaignWrites=0;
+ let campaignWrites=0,shopeeJob=null;
+ const shopeeOrigin='https://shopee.com.br/product/123/456';
 
  const difference={label:'Preço',before:'R$ 159,90',after:'R$ 149,90'};
  const preview={impact:'marketing',result:{label:'Aguardando revisão',group:'review'},path:['Campanhas'],siteUrl:null,editorUrl:'/admin/marketing',revision:0,changes:[],alerts:[],product:{title:'Lattafa Asad EDP 100 ml'}};
@@ -90,10 +91,16 @@ try{
      campaignWrites++;
      }
    }
+   if(p==='/admin/shopee-links'&&route.request().method()==='POST'){
+     const payload=route.request().postDataJSON();
+     assert.deepEqual(payload,{campaignId:plannedId,action:'queue',origin:shopeeOrigin,confirmed:true});
+     shopeeJob={campaignId:plannedId,origin:shopeeOrigin,label:'mc'+plannedId.replaceAll('-',''),link:'',state:'queued',name:campaignFixture.name,campaignStatus:'planned'};
+   }
    const data={
     '/admin/team-data':{items:url.searchParams.get('id')===editorialId?[organic]:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
     '/admin/editorial-data':{products:[{...body,brief:pilotEditorial,status:queued?'awaiting_review':'ready',proposalId:queued?editorialId:''}]},
     '/admin/marketing-data':{items:campaignRows,products:[body],views:5,clicks:2,channels:{},ranking:[]},
+    '/admin/shopee-links':{campaigns:[campaignFixture],jobs:shopeeJob?[shopeeJob]:[]},
     '/admin/offer-health':{offers:[limited,other]},
     '/admin/offer-fallback-data':{products:[body,another],sources:[]},
     '/admin/site':{products:[body,another]},
@@ -181,6 +188,19 @@ try{
  await page.getByRole('textbox',{name:'Legenda editorial'}).waitFor();
  assert.match(await page.getByRole('textbox',{name:'Legenda editorial'}).inputValue(),/Publicidade/);
  assert.ok(await page.getByRole('button',{name:'Aprovar e criar rascunho',exact:true}).isVisible());
+ await page.goto(base+'/admin/marketing?campanha='+plannedId+'#links-shopee');
+ const shopee=page.locator('#links-shopee');
+ await shopee.getByRole('heading',{name:'Links Shopee',exact:true}).waitFor();
+ await page.waitForFunction(id=>document.querySelector('#shopee-campaign')?.value===id,plannedId);
+ assert.equal(await shopee.getByLabel('Sub ID usado no portal').isVisible(),false);
+ await shopee.getByLabel('Operação').selectOption('manual');
+ assert.equal(await shopee.getByLabel('Sub ID usado no portal').isVisible(),true);
+ await shopee.getByLabel('Operação').selectOption('queue');
+ await shopee.getByLabel('Link direto do anúncio').fill(shopeeOrigin);
+ await shopee.getByRole('checkbox').check();
+ await shopee.getByRole('button',{name:'Salvar solicitação'}).click();
+ await shopee.getByText('Na fila da API',{exact:false}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  await page.goto(base+'/admin/marketing#campanhas');
  const list=page.locator('#marketing-campaigns');
  await list.getByText('Campanha que já está ativa',{exact:true}).waitFor();

@@ -1,9 +1,9 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet({request}={}){
 const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
-return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script>${preview ? '<script type="module" src="/assets/affiliate-reconciliation-ui.js"></script><link rel="stylesheet" href="/assets/organic-editorial.css"><script type="module" src="/assets/organic-editorial-ui.js"></script>' : ''}</head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
+return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script>${preview ? '<script type="module" src="/assets/affiliate-reconciliation-ui.js"></script><script type="module" src="/assets/shopee-links-ui.js"></script><link rel="stylesheet" href="/assets/organic-editorial.css"><script type="module" src="/assets/organic-editorial-ui.js"></script>' : ''}</head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
 <header class="page-header"><div><h1>Marketing</h1><p>Crie campanhas, divulgue seus links e acompanhe resultados.</p></div><div class="actions">${preview?'<a class="btn btn-outline-primary" href="#editorial">Editorial orgânico</a>':''}<button type="button" id="marketing-new" class="btn btn-primary" disabled>+ Nova campanha</button></div></header>
-${workspaceLinks([...(preview ? [['editorial','Editorial orgânico'],['conciliacao','Conciliação']] : []),['campanhas','Campanhas'],['experimentos','Experimentos'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']])}
+${workspaceLinks([...(preview ? [['editorial','Editorial orgânico'],['links-shopee','Links Shopee'],['conciliacao','Conciliação']] : []),['campanhas','Campanhas'],['experimentos','Experimentos'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']])}
 <div class="quick-actions"><select id="marketing-period" class="form-select" aria-label="Período"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select><button type="button" id="marketing-refresh" class="btn btn-outline-secondary">Atualizar</button><button type="button" id="marketing-export" class="btn btn-outline-secondary" disabled>Exportar relatório</button></div>
 <p id="marketing-message" class="admin-loading" role="status">Buscando campanhas…</p><div id="marketing-metrics" class="metrics"></div>
 ${preview ? `<section id="editorial" class="card panel">
@@ -48,6 +48,25 @@ ${preview ? `<section id="editorial" class="card panel">
 </section>
 ` : ''}
 <section id="campanhas" class="card panel"><h2>Campanhas</h2><p class="hint">Crie um link por canal. Apenas campanhas ativas registram métricas. Os links levam à vitrine, não substituem links de afiliados.</p>${preview?'<nav class="campaign-views actions" aria-label="Organizar campanhas" id="campaign-views"><button class="btn btn-outline-secondary" type="button" data-campaign-view="active">Ativas</button><button class="btn btn-outline-secondary" type="button" data-campaign-view="planned">Planejadas</button><button class="btn btn-outline-secondary" type="button" data-campaign-view="finished">Encerradas</button></nav><p id="campaign-list-status" class="hint" role="status"></p>':''} <div class="catalog-tools"><input id="marketing-search" class="form-control" type="search" placeholder="Buscar campanha" aria-label="Buscar campanha ou produto"><select id="marketing-filter" class="form-select" aria-label="Situação"><option value="all">Todas</option><option value="planned">Planejadas</option><option value="active">Ativas</option><option value="paused">Pausadas</option><option value="finished">Encerradas</option></select></div>${preview?'<div id="draft-batch" class="actions" hidden><button type="button" id="draft-batch-open" class="btn btn-outline-secondary" disabled>Encerrar selecionadas</button><button type="button" id="draft-batch-clear" class="btn btn-outline-secondary" disabled>Limpar seleção</button><span id="draft-batch-count" class="hint" role="status"></span></div>':''}<div id="marketing-campaigns"></div></section>
+${preview ? `<section id="links-shopee" class="card panel">
+<div class="panel-header"><h2>Links Shopee</h2><button type="button" class="btn btn-outline-secondary" id="shopee-refresh">Atualizar links</button></div>
+<p class="hint">Confirme o anúncio exato e deixe o link na fila. O Worker gera com a API oficial quando as credenciais estiverem configuradas. Se já gerou pelo portal, registre o link existente para não duplicar. Nada é publicado nem substitui o link da vitrine.</p>
+<form>
+<div class="grid">
+<label>Campanha revisada<select id="shopee-campaign" class="form-select" required><option value="">Buscando campanhas…</option></select></label>
+<label>Link direto do anúncio<input id="shopee-origin" class="form-control" type="url" maxlength="500" required placeholder="https://shopee.com.br/product/…"></label>
+<label>Operação<select id="shopee-link-mode" class="form-select"><option value="queue">Gerar pela API oficial</option><option value="manual">Registrar link já gerado</option></select></label>
+</div>
+<div id="shopee-manual-fields" class="grid" hidden>
+<label>Link de afiliado existente<input id="shopee-short" class="form-control" type="url" maxlength="80"></label>
+<label>Sub ID usado no portal<input id="shopee-sub-id" class="form-control" maxlength="40" pattern="[a-zA-Z0-9]+"></label>
+</div>
+<label class="d-block my-2"><input id="shopee-confirm" type="checkbox" required> Conferi se o anúncio corresponde ao produto e à variante aprovada.</label>
+<button class="btn btn-primary" type="submit" id="shopee-link-submit" disabled>Salvar solicitação</button>
+</form>
+<p id="shopee-link-status" class="hint mt-2" role="status">Carregando fila…</p>
+<div id="shopee-link-results"></div>
+</section>` : ''}
 ${preview ? `<section id="conciliacao" class="card panel">
 <div class="panel-header"><h2>Conciliação de afiliados</h2><button type="button" class="btn btn-outline-secondary" id="affiliate-refresh">Atualizar</button></div>
 <p class="hint">Vincule uma etiqueta oficial por peça. Compare visualizações e cliques da campanha com o relatório do parceiro; as janelas podem ser diferentes. A importação não altera o Financeiro. Cole apenas resultados de links oficiais que realmente usaram a etiqueta; vincular a etiqueta não altera o link público da vitrine.</p>

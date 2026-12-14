@@ -24,3 +24,4 @@
 #draft-batch-dialog{max-width:min(92vw,38rem);border:1px solid var(--tblr-border-color,#dce1e7);border-radius:.75rem;background:var(--tblr-bg-surface,#fff);color:var(--tblr-body-color,#1b232b)}
 #draft-batch-dialog ul{max-height:36vh;overflow:auto;padding-inline-start:1.3rem;overflow-wrap:anywhere}
 .draft-select{display:inline-flex;align-items:center;gap:.4rem}
+#shopee-manual-fields[hidden]{display:none}
