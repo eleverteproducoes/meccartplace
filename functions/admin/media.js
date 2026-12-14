@@ -1,4 +1,4 @@
-import { ensureMedia, isWebp, MEDIA_LIMIT, MAX_BYTES } from '../../lib/media.js';
+﻿import { ensureMedia, isWebp, MEDIA_LIMIT, MAX_BYTES } from '../../lib/media.js';
 const fail=(error,status)=>Response.json({error},{status});
 export async function onRequestGet({env}) {
  const db=env.TRAFFIC_DB;if(!db)return fail('Banco indisponível.',503);
@@ -19,4 +19,16 @@ export async function onRequestPost({env,request}) {
  const row=await db.prepare('SELECT id,name,size,created FROM media_library WHERE id=?').bind(id).first();
  if(!row)return fail('Biblioteca cheia. Limite inicial de 100 imagens.',409);
  return Response.json({...row,url:'/media/'+id+'.webp'},{status:201});
+}
+
+export async function onRequestDelete({env,request}) {
+ if(request.headers.get('Origin')!==new URL(request.url).origin)return fail('Origem inválida.',403);
+ const db=env.TRAFFIC_DB;if(!db)return fail('Banco indisponível.',503);
+ const body=await request.json().catch(()=>null);
+ const id=typeof body?.id==='string'?body.id:new URL(request.url).searchParams.get('id')||'';
+ if(!/^[a-f0-9]{64}$/.test(id))return fail('Mídia inválida.',400);
+ await ensureMedia(db);
+ const res=await db.prepare('DELETE FROM media_library WHERE id=?').bind(id).run();
+ if(!res.meta?.changes)return fail('Mídia não encontrada.',404);
+ return Response.json({ok:true,id});
 }

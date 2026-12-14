@@ -1,4 +1,4 @@
-import { reviewAgentUpdate, teamStatus } from '../../lib/ai-team.js';
+﻿import { reviewAgentUpdate, teamStatus } from '../../lib/ai-team.js';
 
 const headers={'Cache-Control':'no-store'};
 const json=(data,status=200)=>Response.json(data,{status,headers});
@@ -39,4 +39,16 @@ export async function onRequestPost({request,env}){
   if(error?.message?.startsWith('A oferta mudou ou expirou.')||error?.message?.startsWith('A proposta ainda precisa')||error?.message?.startsWith('A vitrine mudou')||error?.message?.startsWith('A proposta contém'))return json({error:error.message},409);
   return json({error:'Não foi possível concluir a revisão.'},503);
  }
+}
+
+export async function onRequestDelete({request,env}){
+ if(request.headers.get('Origin')!==new URL(request.url).origin||request.headers.get('Content-Type')!=='application/json')
+  return json({error:'Origem ou formato inválido.'},403);
+ const body=await request.json().catch(()=>null);
+ if(typeof body?.id!=='string'||!body.id||body.id.length>128)return json({error:'Proposta inválida.'},400);
+ try{
+  const result=await env.TRAFFIC_DB.prepare('DELETE FROM ai_proposals WHERE id=?').bind(body.id).run();
+  if(!result.meta?.changes)return json({error:'Proposta não encontrada.'},404);
+  return json({ok:true,id:body.id});
+ }catch{return json({error:'Não foi possível excluir a proposta.'},503);}
 }

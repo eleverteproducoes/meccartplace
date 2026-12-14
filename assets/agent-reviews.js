@@ -1,4 +1,4 @@
-import { creativeReview } from './social-creative.js';
+﻿import { creativeReview } from './social-creative.js';
 import { agentNames, impactNames, decisionNames, matchesDecision, catalogChangeKinds } from './decision-model.js';
 
 const $ = id => document.getElementById(id);
@@ -118,6 +118,31 @@ function votesBlock(item) {
   return section;
 }
 
+async function removeProposal(item, button) {
+  if (reviewing || loading || !window.confirm('Excluir esta proposta da fila de revisão?')) return;
+  reviewing = true;
+  button.disabled = true;
+  button.textContent = 'Excluindo…';
+  window.adminFeedback.set('review-status', 'Excluindo proposta…', 'loading');
+  try {
+    const response = await fetch('/admin/review-data', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(result.error || 'Falha ao excluir.');
+    selectedId = null;
+    await load('Proposta excluída da fila.', 'success');
+  } catch (error) {
+    window.adminFeedback.set('review-status', error.message, 'error');
+    button.disabled = false;
+    button.textContent = 'Excluir';
+  } finally {
+    reviewing = false;
+  }
+}
+
 async function submit(item, approve, actions) {
   if (reviewing || loading) return;
   reviewing = true;
@@ -225,7 +250,15 @@ function render(item) {
     actions.append(copy,record);
     section.append(text,actions,message);
   }
-  if (['reviewed','sent'].includes(item.status)) return section;
+  if (['reviewed','sent'].includes(item.status)) {
+    const doneActions = element('div', undefined, 'actions review-actions');
+    const delBtn = element('button', 'Excluir da fila', 'btn btn-outline-danger');
+    delBtn.type = 'button';
+    delBtn.onclick = () => removeProposal(item, delBtn);
+    doneActions.append(delBtn);
+    section.append(doneActions);
+    return section;
+  }
   if (!item.actionable) section.append(element('p', item.ceoSupported
     ? 'Confira a sugestão e faça o ajuste pelo editor ou pelo monitor de ofertas.'
     : 'A alteração ainda precisa de decisão favorável do CEO.', 'hint'));
@@ -240,6 +273,10 @@ function render(item) {
     button.onclick = () => submit(item, approve, actions);
     actions.append(button);
   }
+  const delPending = element('button', 'Excluir', 'btn btn-outline-danger');
+  delPending.type = 'button';
+  delPending.onclick = () => removeProposal(item, delPending);
+  actions.append(delPending);
   section.append(actions);
   return section;
 }
@@ -319,3 +356,4 @@ for (const id of filters) $(id).addEventListener('change', renderFiltered);
 $('review-search').addEventListener('input', renderFiltered);
 $('review-refresh').onclick = () => load();
 load();
+
