@@ -213,3 +213,42 @@ test('publishing consent is requested only when explicitly selected in Preview',
  const off=await oauth({request:new Request(prod+'/admin/social-data?action=start&publishing=1'),env});
  assert.equal(off.status,404);
 });
+
+test('Meta readiness distinguishes missing scope, declined scope and the wrong brand without attempting a post', async()=>{
+ const {instagramPublishingAccess}=await import('../lib/instagram-inbox.js');
+ const read=(rows)=>async (path,t,parameters)=>{
+  assert.equal(path,'me/permissions'); assert.equal(t,'simulated'); assert.deepEqual(parameters,{});
+  return {data:rows};
+ };
+ const wrong=async ()=>new Map([['123',{username:'outromercado'}]]);
+ const right=async ()=>new Map([['314',{username:'Meccartplace'}]]);
+ const noLookup=async()=>{throw Error('No profile should be queried without scope')};
+ const granted=[{permission:'instagram_content_publish',status:'granted'}];
+ assert.equal(await instagramPublishingAccess('simulated',{read:read([]),list:noLookup}),'missing-scope');
+ assert.equal(await instagramPublishingAccess('simulated',{read:read([{permission:'instagram_content_publish',status:'declined'}]),list:noLookup}),'declined');
+ assert.equal(await instagramPublishingAccess('simulated',{read:read(granted),list:wrong}),'missing-profile');
+ assert.equal(await instagramPublishingAccess('simulated',{read:read(granted),list:right}),'approved');
+});
+
+test('bio Preview shows the single exact affiliate offer; the production bio does not import Preview releases',async()=>{
+ const {onRequestGet:bio}=await import('../functions/links.js');
+ const {approveExistingVitrine}=await import('../lib/automatic-publication.js');
+ const {publicationFingerprint}=await import('../lib/review-publication.js');
+ const {ensureBrandSelection}=await import('../lib/brand-selection.js');
+ const {db,sql,add}=await fixture();
+ await add(old,true);await ensureBrandSelection(db);
+ sql.exec("UPDATE catalog_brand_selection SET status='approved' WHERE id='lattafa'");
+ sql.prepare("UPDATE catalog_product_selection SET status='approved',brand_version=1,partner='mercadolivre',seller='Vendedor confirmado',affiliate=?,listing=? WHERE id='lattafa-asad'")
+  .run(product.link,'https://produto.mercadolivre.com.br/MLB-123456789');
+ assert.equal(await confirm(db),true);
+ const env={TRAFFIC_DB:db};
+ const request=new Request(LINK_GUARD_PREVIEW+'/links');
+ assert.doesNotMatch(await (await bio({request,env})).text(),/Ver anúncio conferido/);
+ assert.deepEqual(await approveExistingVitrine(db,{id:old.id,version:await publicationFingerprint(old),url:product.link,now}),{published:true});
+ const shown=await (await bio({request,env})).text();
+ assert.match(shown,/href="https:\/\/meli\.la\/TestAsad123" target="_blank" rel="noopener sponsored"/);
+ const prod=new Request('https://meccartplace.pages.dev/links');
+ assert.doesNotMatch(await (await bio({request:prod,env})).text(),/Ver anúncio conferido/);
+ sql.exec("UPDATE marketing_campaigns SET status='paused'");
+ assert.doesNotMatch(await (await bio({request,env})).text(),/Ver anúncio conferido/);
+});

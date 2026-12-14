@@ -1,5 +1,5 @@
 import { LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
-import { disableInstagramAssist, instagramInbox, instagramBrandCanPublish } from '../../lib/instagram-inbox.js';
+import { disableInstagramAssist, instagramInbox, instagramPublishingAccess } from '../../lib/instagram-inbox.js';
 import { disconnectSocial, listSocial, saveOAuthToken, saveSocialLink } from '../../lib/social-oauth.js';
 
 function readCookie(request, name) {
@@ -64,8 +64,13 @@ export async function onRequestGet({ request, env }) {
       const tokenRes = await fetch(tokenUrl.href, { signal: AbortSignal.timeout(15000) });
       const tokenData = await tokenRes.json();
       if (!tokenRes.ok || !tokenData.access_token) throw Error('token');
-      if(publishing&&!await instagramBrandCanPublish(tokenData.access_token).catch(()=>false))
-        return Response.redirect(new URL('/admin/publicacao?meta=not-granted#decisoes-publicacao',url.origin).href,302);
+      if(publishing){
+        const result=await instagramPublishingAccess(tokenData.access_token).catch(()=> 'unavailable');
+        if(result!=='approved')return new Response(null,{status:302,headers:{
+          Location:new URL('/admin/publicacao?meta='+encodeURIComponent(result)+'#decisoes-publicacao',url.origin).href,
+          'Set-Cookie':'mc_social_state=; Path=/admin; HttpOnly; SameSite=Lax; Secure; Max-Age=0',
+        }});
+      }
       const meRes = await fetch(`https://graph.facebook.com/v27.0/me?fields=name&access_token=${encodeURIComponent(tokenData.access_token)}`, { signal: AbortSignal.timeout(10000) });
       const meData = await meRes.json().catch(() => ({}));
       await saveOAuthToken(env.TRAFFIC_DB, 'instagram', meData.name || 'Conta Meta conectada', tokenData.access_token, env);

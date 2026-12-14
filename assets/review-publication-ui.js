@@ -10,7 +10,12 @@ if(publication){
  const meta=$('pub-meta-check'), metaStatus=$('pub-meta-status'), autoStatus=$('pub-auto-status');
  const metaResult=new URLSearchParams(location.search).get('meta');
  const metaResultText={app:'A conexão de publicação da Meta ainda não está configurada no Preview.',
-  'not-granted':'A Meta não concedeu a permissão para @meccartplace. A conexão anterior foi preservada.',
+  'not-granted':'A Meta não concluiu o consentimento. A conexão anterior foi preservada.',
+  'missing-scope':'O login não retornou a permissão de publicar. A conexão anterior foi preservada.',
+  'missing-profile':'A permissão foi concedida, mas @meccartplace não veio entre os perfis autorizados. A conexão anterior foi preservada.',
+  'declined':'A Meta registrou a permissão como recusada. A conexão anterior foi preservada.',
+  'expired-scope':'A permissão retornou expirada. A conexão anterior foi preservada.',
+  'unavailable':'A Meta não confirmou as permissões do novo login. A conexão anterior foi preservada.',
   granted:'Permissão verificada para @meccartplace. O envio automático continua desligado.'};
  if(metaStatus&&Object.hasOwn(metaResultText,metaResult))metaStatus.textContent=metaResultText[metaResult];
  if(meta)meta.onclick=async()=>{

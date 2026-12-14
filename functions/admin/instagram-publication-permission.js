@@ -1,19 +1,23 @@
-import { instagramBrandCanPublish } from '../../lib/instagram-inbox.js';
+import { instagramPublishingAccess } from '../../lib/instagram-inbox.js';
 import { LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { socialAccessToken } from '../../lib/social-oauth.js';
 
-const reply=message=>Response.json({message},{headers:{'Cache-Control':'no-store'}});
+export const instagramAccessMessages=Object.freeze({
+ 'approved':'A Meta confirmou a permissão e a conta @meccartplace. O envio real continua desligado no Preview.',
+ 'missing-scope':'A Meta não incluiu a permissão de publicar (instagram_content_publish) na conexão atual. Confira o acesso do aplicativo MECCARTPLACE Social no painel da Meta.',
+ 'declined':'A Meta registrou a permissão de publicar como recusada. O acesso de leitura continua separado.',
+ 'expired-scope':'A permissão de publicar expirou. Reconecte @meccartplace no Preview.',
+ 'missing-profile':'A Meta concedeu a permissão de publicar, mas não retornou @meccartplace entre as Páginas autorizadas. Selecione a Página vinculada ao perfil da marca.',
+ 'disconnected':'O Preview não tem uma conta do Instagram conectada.',
+ 'instagram-login':'A conta usa Login do Instagram. Esta verificação está configurada para Login do Facebook.',
+ 'unavailable':'A Meta não retornou uma lista de permissões que o painel pudesse verificar.',
+ 'session-expired':'A sessão da Meta expirou ou foi revogada. Reconecte a conta.',
+ 'access-error':'A Meta recusou a consulta de permissões para esta conexão.',
+});
+const reply=state=>Response.json({state,message:instagramAccessMessages[state]},{headers:{'Cache-Control':'no-store'}});
 
 export async function onRequestGet({request,env}){
  if(new URL(request.url).origin!==LINK_GUARD_PREVIEW)return new Response(null,{status:404});
- try{
-  const token=await socialAccessToken(env,'instagram');
-  if(!token)return reply('O Preview não tem uma conta do Instagram conectada para publicar.');
-  // This site uses Facebook Login. Do not guess scopes for a different token type.
-  if(token.startsWith('IG'))return reply('A conexão usa Login do Instagram; a permissão de publicação ainda não foi validada.');
-  const allowed=await instagramBrandCanPublish(token);
-  return reply(allowed?
-   'A Meta confirmou a permissão e a conta @meccartplace. Ainda falta validar um formato com link clicável antes de habilitar o envio.':
-   'A conexão atual não confirmou a permissão instagram_content_publish para @meccartplace.');
- }catch(error){return reply(error.message?.startsWith('A sessão da Meta')?error.message:'A Meta não confirmou a permissão de publicação agora. Nenhuma postagem foi enviada.');}
+ try{return reply(await instagramPublishingAccess(await socialAccessToken(env,'instagram')));}
+ catch(error){return reply(error.status===409?'session-expired':error.status===403?'access-error':'unavailable');}
 }
