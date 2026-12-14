@@ -152,6 +152,7 @@ ${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicaca
       <button id="pub-dl-story" type="button" class="btn btn-outline-primary">Baixar Story PNG</button>
       <button id="pub-dl-reel" type="button" class="btn btn-outline-primary">Baixar Vídeo Reel</button>
       <button id="pub-copy-caption" type="button" class="btn btn-outline-secondary">Copiar legenda aprovada</button>
+      <button id="pub-copy-whatsapp" type="button" class="btn btn-outline-success">Copiar disparo WhatsApp</button>
     </div>
     <p class="hint">Salvar uma edição exige nova aprovação no Estúdio da Maya. A exportação usa a versão salva.</p>
     <section class="card panel mt-3" aria-labelledby="pub-handoff-title">
@@ -165,6 +166,7 @@ ${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicaca
         <input id="pub-handoff-link" class="form-control" type="url" readonly>
         <div class="actions">
           <button id="pub-handoff-copy" type="button" class="btn btn-primary">Copiar legenda e link</button>
+          <button id="pub-handoff-whatsapp" type="button" class="btn btn-outline-success">Copiar p/ WhatsApp</button>
           <a id="pub-handoff-network" class="btn btn-outline-primary" target="_blank" rel="noopener noreferrer">Abrir rede social</a>
           <a id="pub-handoff-editor" class="btn btn-outline-secondary" hidden>Exportar no Editor 9:16</a>
           <button id="pub-handoff-record" type="button" class="btn btn-outline-secondary">Registrar publicação manual</button>
@@ -224,3 +226,4 @@ ${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicaca
 </section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
+

@@ -1,4 +1,4 @@
-import { readSite } from '../lib/site.js';
+﻿import { readSite } from '../lib/site.js';
 import { campaignId } from '../assets/marketing-model.js';
 
 function esc(v) {
@@ -9,10 +9,14 @@ function esc(v) {
     .replaceAll('"', '&quot;');
 }
 
+const fmtPrice = cents => (Number(cents) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 export async function onRequestGet({ env }) {
   const db = env.TRAFFIC_DB;
   let site = { fields: {}, products: [] };
   let creatives = [];
+  const priceStats = new Map();
+
   if (db) {
     try {
       site = await readSite(db);
@@ -22,6 +26,36 @@ export async function onRequestGet({ env }) {
         .prepare("SELECT c.product_id, c.campaign_id, c.image_url FROM ai_creatives c JOIN ai_creative_approvals a ON a.creative_id = c.id AND a.version = c.updated_at JOIN marketing_campaigns m ON m.id = c.campaign_id AND m.status = 'active' AND m.target = c.product_id WHERE c.status = 'published' ORDER BY c.updated_at DESC LIMIT 6")
         .all();
       creatives = rows.results || [];
+    } catch {}
+    try {
+      const since = Date.now() - 30 * 86400 * 1000;
+      const hist = await db
+        .prepare('SELECT product_id, reference_url, amount, checked_at FROM offer_price_history WHERE checked_at >= ? ORDER BY checked_at DESC')
+        .bind(since)
+        .all();
+      const grouped = new Map();
+      for (const row of hist.results || []) {
+        if (!grouped.has(row.product_id)) grouped.set(row.product_id, []);
+        grouped.get(row.product_id).push(row);
+      }
+      const now = Date.now();
+      for (const [pid, list] of grouped.entries()) {
+        const prod = (site.products || []).find(p => p.id === pid);
+        const matching = prod ? list.filter(r => !r.reference_url || r.reference_url === prod.link) : list;
+        const rows = matching.length ? matching : list;
+        const latest = rows[0];
+        if (!latest || (now - Number(latest.checked_at)) > 86400000) continue;
+        const amounts = rows.map(r => Number(r.amount)).filter(n => Number.isFinite(n) && n > 0);
+        if (!amounts.length) continue;
+        const min30 = Math.min(...amounts);
+        const prev = amounts.slice(1);
+        const meanPrev = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : 0;
+        const isLowest = amounts.length >= 2 && Number(latest.amount) <= min30;
+        const dropPct = meanPrev && Number(latest.amount) < meanPrev * 0.97
+          ? Math.round(100 * (1 - Number(latest.amount) / meanPrev))
+          : 0;
+        priceStats.set(pid, { amount: Number(latest.amount), isLowest, dropPct });
+      }
     } catch {}
   }
 
@@ -33,12 +67,38 @@ export async function onRequestGet({ env }) {
     const prod = visible.find((p) => p.id === c.product_id);
     if (!prod || seen.has(prod.id) || !campaignId(c.campaign_id)) continue;
     seen.add(prod.id);
+    const st = priceStats.get(prod.id);
+    const sub = st
+      ? `${fmtPrice(st.amount)} · ${st.isLowest ? 'Menor em 30d' : st.dropPct ? `${st.dropPct}% abaixo da média` : 'Oferta conferida'}`
+      : (prod.category || 'Oferta em destaque');
     cards.push({
       title: prod.name,
-      subtitle: prod.category || 'Oferta em destaque',
+      subtitle: sub,
       img: c.image_url || prod.image || '',
       href: `/?mc_campaign=${encodeURIComponent(c.campaign_id)}#${encodeURIComponent(prod.id)}`,
       badge: 'Story / Reel',
+    });
+  }
+
+  const rankedDeals = visible
+    .filter(p => !seen.has(p.id) && priceStats.has(p.id))
+    .sort((a, b) => {
+      const sa = priceStats.get(a.id);
+      const sb = priceStats.get(b.id);
+      return (Number(sb.isLowest) * 100 + sb.dropPct) - (Number(sa.isLowest) * 100 + sa.dropPct);
+    });
+
+  for (const prod of rankedDeals) {
+    if (cards.length >= 6) break;
+    const st = priceStats.get(prod.id);
+    if (!st.isLowest && !st.dropPct) continue;
+    seen.add(prod.id);
+    cards.push({
+      title: prod.name,
+      subtitle: `${fmtPrice(st.amount)} · ${st.isLowest ? 'Menor preço em 30 dias' : `${st.dropPct}% abaixo da média`}`,
+      img: prod.image || '',
+      href: `/#${encodeURIComponent(prod.id)}`,
+      badge: st.isLowest ? 'Menor em 30d' : 'Queda de preço',
     });
   }
 
@@ -46,9 +106,10 @@ export async function onRequestGet({ env }) {
     if (cards.length >= 6) break;
     if (seen.has(prod.id)) continue;
     seen.add(prod.id);
+    const st = priceStats.get(prod.id);
     cards.push({
       title: prod.name,
-      subtitle: prod.category || 'Ver na vitrine',
+      subtitle: st ? `${fmtPrice(st.amount)} · Conferido hoje` : (prod.category || 'Ver na vitrine'),
       img: prod.image || '',
       href: `/#${encodeURIComponent(prod.id)}`,
       badge: 'Vitrine',
@@ -85,7 +146,7 @@ body{margin:0;min-height:100vh;background:#0e1015;color:#f8fafc;font:15px/1.45 s
 <header class="hero">
   <div class="mark">M</div>
   <h1>${brandName}</h1>
-  <p>Ofertas dos nossos Stories &amp; Reels</p>
+  <p>Ofertas conferidas e destaques dos Stories &amp; Reels</p>
 </header>
 ${cards.map((c) => `<a class="card" href="${c.href}">${c.img ? `<img src="${esc(c.img)}" alt="${esc(c.title)}">` : ''}<div class="info"><span class="tag">${esc(c.badge)}</span><strong>${esc(c.title)}</strong><small>${esc(c.subtitle)}</small></div><span>↗</span></a>`).join('')}
 ${waHref ? `<a class="cta-vip" href="${waHref}" target="_blank" rel="noopener noreferrer">Pedir ofertas pelo WhatsApp</a>` : ''}
@@ -95,3 +156,5 @@ ${waHref ? `<a class="cta-vip" href="${waHref}" target="_blank" rel="noopener no
 
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" } });
 }
+
+

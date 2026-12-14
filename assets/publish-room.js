@@ -778,6 +778,39 @@
         window.adminFeedback.set('pub-status', error.message, 'error');
       }
     };
+    const buildWhatsappBlast = (c, customLink = '') => {
+      const prod = state.catalog.find(p => p.id === c.productId);
+      const affiliateLink = prod?.link || '';
+      const link = affiliateLink || customLink || `${location.origin}/?mc_campaign=${encodeURIComponent(c.campaignId || 'whatsapp')}&utm_source=whatsapp&utm_medium=status${c.productId ? '#' + encodeURIComponent(c.productId) : ''}`;
+      const head = c.storyHeadline || c.title || 'Oferta conferida';
+      const priceLine = c.priceLabel ? `💰 *${c.priceLabel}* (conferido)\n\n` : '\n';
+      const body = (c.caption || c.storyCta || 'Confira os detalhes da oferta.').trim();
+      return `🔥 *${head}*\n${priceLine}${body}\n\n👉 Comprar com desconto: ${link}`;
+    };
+    if ($('pub-copy-whatsapp')) {
+      $('pub-copy-whatsapp').onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(buildWhatsappBlast(getFormCreative()));
+          window.adminFeedback.set('pub-status', 'Disparo de WhatsApp copiado com link UTM!', 'success');
+        } catch (error) {
+          window.adminFeedback.set('pub-status', error.message || 'Erro ao copiar.', 'error');
+        }
+      };
+    }
+    if ($('pub-handoff-whatsapp')) {
+      $('pub-handoff-whatsapp').onclick = async () => {
+        try {
+          const base = $('pub-handoff-link')?.value || '';
+          const sep = base.includes('?') ? '&' : '?';
+          const waLink = base ? `${base.split('#')[0]}${sep}utm_source=whatsapp&utm_medium=status${base.includes('#') ? '#' + base.split('#')[1] : ''}` : '';
+          const c = { ...getFormCreative(), caption: $('pub-handoff-caption')?.value || getFormCreative().caption };
+          await navigator.clipboard.writeText(buildWhatsappBlast(c, waLink));
+          window.adminFeedback.set('pub-handoff-status', 'Mensagem de WhatsApp copiada!', 'success');
+        } catch (error) {
+          window.adminFeedback.set('pub-handoff-status', error.message || 'Erro ao copiar.', 'error');
+        }
+      };
+    }
   }
 
   function renderQueue(items) {
@@ -844,3 +877,5 @@
     window.adminFeedback.set('pub-status', 'Não foi possível carregar a Sala de Publicação.');
   });
 })();
+
+
