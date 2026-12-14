@@ -2887,7 +2887,10 @@ test('the archived Asad–Redmi link can be repaired only to the approved Redmi 
   assert.equal((await post({env,request:request({action:'move',campaignId:to,from,confirmed:false})})).status,400);
   const fixed=await post({env,request:request({action:'move',campaignId:to,from,confirmed:true})});
   assert.equal(fixed.status,200,await fixed.clone().text());
-  assert.equal((await fixed.json()).moved[0].sourceId,from);
+  const moved=await fixed.json();
+  assert.equal(moved.moved[0].sourceId,from);
+  assert.equal(moved.jobs[0].blocked,false);
+  assert.equal(moved.jobs[0].productId,product);
   const record=(await releaseSettings(d,now+2000)).shopee[0];
   assert.equal(record.id,to);assert.equal(record.confirmed,false);
   assert.equal(await saveReleaseLinkProof(d,{scope:'shopee',campaignId:to,productId:product,link,listing:origin,confirmed:true},{now:now+3000}),'saved');
