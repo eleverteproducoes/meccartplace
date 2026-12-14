@@ -4,7 +4,7 @@ import { workspaceLinks, sidebar } from '../../lib/admin-shell.js';
 
 export function onRequestGet({request}={}) {
  const preview=request&&new URL(request.url).origin===REVIEW_PREVIEW;
-  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plataformas &amp; Estoque | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/partners.js" defer></script>${preview?'<script type="module" src="/assets/brand-selection-ui.js"></script>':''}<script src="/assets/admin-theme.js"></script></head><body>${sidebar('/admin/parceiros')}<main>
+  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plataformas &amp; Estoque | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/partners.js" defer></script>${preview?'<script type="module" src="/assets/brand-selection-ui.js"></script><script type="module" src="/assets/shopee-reference-ui.js"></script>':''}<script src="/assets/admin-theme.js"></script></head><body>${sidebar('/admin/parceiros')}<main>
 <div class="page-header">
   <div>
     <h1>Plataformas, Mídias &amp; Estoque Futuro</h1>
@@ -13,7 +13,7 @@ export function onRequestGet({request}={}) {
   <button id="evaluate-bestsellers" class="btn btn-primary" type="button">Avaliar mais vendidos com a Pesquisadora (IA)</button>
 </div>
 ${preview?operationRail('decision'):''}
-${workspaceLinks([...(preview?[['selecao','Seleção de marcas e produtos']]:[]),['plataformas', 'Plataformas & Mídias'], ['estoque', 'Catálogo & Estoque Futuro'], ['interacoes', 'Interações dos Agentes']])}
+${workspaceLinks([...(preview?[['selecao','Seleção de marcas e produtos'],['feed-referencia','Imagens de referência']]:[]),['plataformas', 'Plataformas & Mídias'], ['estoque', 'Catálogo & Estoque Futuro'], ['interacoes', 'Interações dos Agentes']])}
 
 <section id="partner-kpis" class="partner-kpis" aria-label="Resumo do ecossistema"></section>
 
@@ -27,6 +27,28 @@ ${preview?`<section id="selecao" class="card panel">
  <div id="selection-products" class="selection-grid"></div>
  <details><summary>Histórico das decisões</summary><ul id="selection-history"></ul></details>
  </section>`:''}
+${preview?`<section id="feed-referencia" class="card panel">
+ <div class="panel-header"><div><h2>Imagens de referência · Shopee</h2><p class="hint">Use o CSV do Feed 2 baixado do portal. Só o anúncio escolhido é salvo no Preview; o arquivo completo e o link de download ficam neste aparelho.</p></div></div>
+ <form class="partner-form-grid">
+  <label>Produto do nosso catálogo<select class="form-select" required><option value="">Carregando…</option></select></label>
+  <label>Link direto do anúncio Shopee<input class="form-control" type="url" required maxlength="500" placeholder="https://shopee.com.br/product/…"></label>
+  <label>Arquivo oficial do Feed 2<input class="form-control" type="file" accept=".csv,text/csv" required></label>
+  <div class="partner-form-actions"><button class="btn btn-outline-secondary" data-intent="audit" type="submit">⌕ Buscar anúncio no CSV</button> <button class="btn btn-outline-secondary" data-intent="audit" data-batch type="button">⌕ Cruzar catálogo com o CSV</button></div>
+ </form>
+ <p role="status" class="hint" aria-live="polite">Carregando…</p>
+ <div data-reference hidden>
+  <h3 data-ad></h3><p data-models class="hint"></p>
+  <p><a data-listing target="_blank" rel="noopener noreferrer">Conferir anúncio original</a></p>
+  <p data-stage class="hint"></p>
+  <div class="partner-form-grid">
+   <label>Foto candidata<select class="form-select" data-image></select><a data-view-image target="_blank" rel="noopener noreferrer">Ver foto original</a></label>
+   <label>Prova de permissão<textarea class="form-control" data-rights maxlength="300" placeholder="Link ou referência à licença/autorização para vitrine e mídias orgânicas da marca"></textarea></label>
+   <label class="form-check partner-span-2"><input class="form-check-input" type="checkbox" data-confirm> Conferi o anúncio, o vendedor e a variante exata; a autorização cobre esta foto na vitrine e nas mídias orgânicas da marca.</label>
+   <div class="partner-form-actions"><button class="btn btn-outline-secondary" data-intent="decision" data-prepare type="button">✓ Autorizar foto para revisão</button>
+    <button class="btn btn-outline-danger" data-intent="critical" data-revoke type="button">Revogar permissão</button></div>
+  </div>
+ </div>
+ </section>` : ''}
 <section id="plataformas" class="card panel">
   <div class="panel-header">
     <div>

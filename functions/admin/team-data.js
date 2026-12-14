@@ -101,6 +101,7 @@ export async function onRequestPost({ request, env }) {
     return Response.json({ error: 'Origem ou formato inválido.' }, { status: 403 });
   }
   if (!env.TRAFFIC_DB) return Response.json({ error: 'Banco indisponível.' }, { status: 503 });
+  if (origin===REVIEW_PREVIEW) env={...env,SHOPEE_REFERENCE_MANUAL:REVIEW_PREVIEW};
   const body = await request.json().catch(() => null);
   const respond = async (extra = {}, site) => Response.json({ ...await responseData(env, getScope(request), undefined, site), ...extra });
   if (!body || typeof body.action !== 'string') {
