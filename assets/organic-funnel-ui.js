@@ -40,7 +40,14 @@ if(funnel){
    const qs='?campanha='+encodeURIComponent(pilot.campaign)+'&produto=redmi-buds-6-play';
    if(pilot.state==='needs-shopee')answer.append(newElement('p','Ao gerar um novo link da Shopee para este piloto, sugiro o Sub ID meccartplaceredmiorg01. Não reaproveite o vínculo do Asad.','hint'));
    answer.append(action(pilot.state==='needs-shopee'?'Registrar link da Shopee':'Conferir o link do Redmi','/admin/marketing'+qs+(pilot.state==='needs-shopee'?'#links-shopee':'#links-afiliado')));
-  }else if(pilot.reviewId)answer.append(action('Ver decisão do Redmi','/admin/revisoes?id='+encodeURIComponent(pilot.reviewId)+'#propostas'));
+  }else if(pilot.reviewId){
+   if(pilot.state==='needs-campaign'){
+    const prepare=newElement('button','Preparar rascunho aprovado','btn btn-outline-primary');
+    prepare.type='button';prepare.onclick=()=>{prepare.disabled=true;load({action:'prepare_redmi'}).finally(()=>{prepare.disabled=false;});};
+    answer.append(prepare);
+   }
+   answer.append(action('Ver decisão do Redmi','/admin/revisoes?id='+encodeURIComponent(pilot.reviewId)+'#propostas'));
+  }
   out.append(answer);
   const site=card(3,'Vitrine quando houver procura',data.nextSite?'Atingiu o sinal inicial. Revise a página antes de divulgar um link público.':
    'Piloto: espere '+data.threshold+' pedidos espontâneos em 7 dias antes de testar o encaminhamento para o site.',drafts.shopLater,data.nextSite);

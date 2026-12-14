@@ -2778,7 +2778,11 @@ test('Preview saves the Redmi editorial decision under a full campaign queue and
   assert.equal((await d.prepare('SELECT count(*) AS n FROM maya_organic_feedback').first()).n,1);
   assert.equal(await flushEditorialWaitlist(d),false);
   await d.prepare("UPDATE marketing_campaigns SET status='finished' WHERE name IN ('a','b')").run();
-  assert.equal(await flushEditorialWaitlist(d),true);
+  assert.equal(await flushEditorialWaitlist(d,Date.now(),{proposalId:'og-'+ 'f'.repeat(32)}),false);
+  const {onRequestPost:prepare}=await import('../functions/admin/organic-funnel.js');
+  const prepared=await prepare({env,request:req('/admin/organic-funnel',{action:'prepare_redmi'})});
+  assert.equal(prepared.status,200,await prepared.clone().text());
+  assert.equal((await prepared.json()).pilot.state,'needs-shopee');
   assert.equal(await flushEditorialWaitlist(d),false);
   assert.equal((await d.prepare("SELECT status FROM marketing_campaigns WHERE target='redmi-buds-6-play'").first()).status,'planned');
   assert.equal((await d.prepare('SELECT count(*) AS n FROM automatic_vitrine_reviews').first()).n,0);
