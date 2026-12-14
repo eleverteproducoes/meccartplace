@@ -24,6 +24,14 @@ try{
  const now=Date.now();
  const newId='reel-atual',oldId='reel-anterior'; let archived=false,queued=false;
  const editorialId='og-'+'a'.repeat(32);
+ const plannedId='c-'+'a'.repeat(24);
+ const campaignFixture={id:plannedId,target:body.id,name:'Asad editorial recente',channel:'instagram',medium:'social',status:'planned',date:'2026-12-14',caption:'Publicidade | link de afiliado.',created:now,updated:now,version:2,views:0,clicks:0};
+ const campaignRows=[{...campaignFixture,id:'c-'+'f'.repeat(24),name:'Rascunho anterior',created:now-10000},{...campaignFixture},
+  {...campaignFixture,id:'c-'+'b'.repeat(24),name:'Campanha que já está ativa',status:'active',clicks:2,views:5},
+  {...campaignFixture,id:'c-'+'c'.repeat(24),name:'Rascunho WhatsApp',channel:'whatsapp',medium:'message'},
+  {...campaignFixture,id:'c-'+'d'.repeat(24),name:'Encerrada antes do teste',status:'finished'}];
+ let campaignWrites=0;
+
  const difference={label:'Preço',before:'R$ 159,90',after:'R$ 149,90'};
  const preview={impact:'marketing',result:{label:'Aguardando revisão',group:'review'},path:['Campanhas'],siteUrl:null,editorUrl:'/admin/marketing',revision:0,changes:[],alerts:[],product:{title:'Lattafa Asad EDP 100 ml'}};
  const core={kind:'campaign_draft',title:'Reel do Asad',author_id:'copywriter',status:'awaiting_review',duplicateCount:0,occurrences:[],
@@ -63,10 +71,29 @@ try{
    const organic={...latest,id:editorialId,kind:'organic_editorial',title:'Editorial orgânico · '+body.name,
     payload:{...pilotEditorial,caption:'Publicidade | Podemos receber comissão pelo link de afiliado.'},
     versionChanges:[],previousVersion:null,preview:{...preview,product:null,alerts:['Sem alegação de preço, estoque ou desconto.']}};
+   if(p==='/admin/marketing-data'&&route.request().method()==='POST'){
+     const saving=route.request().postDataJSON();
+     if(saving.action==='finish_drafts'){
+       assert.deepEqual(saving.rows,[{id:'c-'+'f'.repeat(24),version:2},{id:plannedId,version:2}]);
+       for(const row of saving.rows){
+        const at=campaignRows.findIndex(c=>c.id===row.id);
+        campaignRows[at]={...campaignRows[at],status:'finished',version:row.version+1};
+       }
+       campaignWrites++;
+     }else{
+     const idx=campaignRows.findIndex(c=>c.id===saving.campaign.id);
+     assert.equal(saving.version,2);
+     assert.equal(saving.campaign.status,'finished');
+     assert.equal(saving.campaign.id,plannedId);
+     assert.equal(saving.campaign.caption,campaignFixture.caption);
+     campaignRows[idx]={...campaignRows[idx],...saving.campaign,version:saving.version+1};
+     campaignWrites++;
+     }
+   }
    const data={
     '/admin/team-data':{items:url.searchParams.get('id')===editorialId?[organic]:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
     '/admin/editorial-data':{products:[{...body,brief:pilotEditorial,status:queued?'awaiting_review':'ready',proposalId:queued?editorialId:''}]},
-    '/admin/marketing-data':{items:[],products:[body],totals:{views:0,clicks:0,rate:0},channels:[],ranking:[]},
+    '/admin/marketing-data':{items:campaignRows,products:[body],views:5,clicks:2,channels:{},ranking:[]},
     '/admin/offer-health':{offers:[limited,other]},
     '/admin/offer-fallback-data':{products:[body,another],sources:[]},
     '/admin/site':{products:[body,another]},
@@ -154,6 +181,54 @@ try{
  await page.getByRole('textbox',{name:'Legenda editorial'}).waitFor();
  assert.match(await page.getByRole('textbox',{name:'Legenda editorial'}).inputValue(),/Publicidade/);
  assert.ok(await page.getByRole('button',{name:'Aprovar e criar rascunho',exact:true}).isVisible());
+ await page.goto(base+'/admin/marketing#campanhas');
+ const list=page.locator('#marketing-campaigns');
+ await list.getByText('Campanha que já está ativa',{exact:true}).waitFor();
+ assert.equal(await list.getByText('Rascunho anterior',{exact:true}).count(),0);
+ const planned=page.getByRole('button',{name:'Planejadas · 3',exact:true});
+ await planned.click();
+ const groups=list.locator('details.campaign-group');
+ assert.equal(await groups.count(),2);
+ assert.equal(await groups.first().getAttribute('open'),null);
+ const insta=groups.filter({hasText:'Instagram · 2 rascunho(s)'});
+ await insta.locator('summary').click();
+ assert.equal(await insta.locator('article').first().getByText('Asad editorial recente',{exact:true}).isVisible(),true);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
+ await page.locator('.page-header').getByRole('link',{name:'Editorial orgânico',exact:true}).click();
+ await page.getByRole('heading',{name:'Editorial orgânico',exact:true}).waitFor();
+ await opener.click();
+ const modules=page.getByRole('dialog',{name:'Menu de módulos'});
+ await modules.getByRole('searchbox',{name:'Buscar módulos'}).fill('editorial orgânico');
+ const found=page.locator('#mc-results a[href$="#editorial"]');
+ await found.waitFor({state:'attached'});
+ assert.equal((await found.textContent()).trim(),'Editorial orgânico');
+ await page.keyboard.press('Escape');
+ await page.goto(base+'/admin/marketing?campanha='+plannedId+'#campanhas');
+ const focused=list.locator('.campaign-highlight');
+ await focused.getByText('Asad editorial recente',{exact:true}).waitFor();
+ await focused.getByRole('button',{name:'Encerrar rascunho',exact:true}).click();
+ const closeModal=page.locator('#marketing-dialog');
+ await closeModal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ assert.equal(campaignWrites,0);
+ await focused.getByRole('checkbox',{name:/Selecionar rascunho Asad editorial recente/}).check();
+ await list.getByRole('checkbox',{name:/Selecionar rascunho Rascunho anterior/}).check();
+ await page.getByRole('button',{name:'Encerrar selecionadas',exact:true}).click();
+ const bulkModal=page.locator('#draft-batch-dialog');
+ assert.equal(await bulkModal.locator('li').count(),2);
+ await bulkModal.getByRole('button',{name:'Cancelar',exact:true}).click();
+ assert.equal(campaignWrites,0);
+ // Select in display order to exercise both older and newer rows.
+ await page.getByRole('button',{name:'Limpar seleção',exact:true}).click();
+ await list.getByRole('checkbox',{name:/Selecionar rascunho Rascunho anterior/}).check();
+ await focused.getByRole('checkbox',{name:/Selecionar rascunho Asad editorial recente/}).check();
+ await page.getByRole('button',{name:'Encerrar selecionadas',exact:true}).click();
+ await bulkModal.getByRole('button',{name:'Confirmar encerramento',exact:true}).click();
+ await page.getByRole('button',{name:'Planejadas · 1',exact:true}).waitFor();
+ assert.equal(campaignWrites,1);
+ await page.getByRole('button',{name:'Encerradas · 3',exact:true}).click();
+ await list.getByText('Asad editorial recente',{exact:true}).waitFor();
+ await list.getByText('Rascunho anterior',{exact:true}).waitFor();
+ assert.equal(campaignRows.length,5);
  assert.equal(errors.length,0,errors.join('\n'));
  console.log('Admin: menu e tema no desktop; 320/375/760 px, foco, bloqueio do Asad, evidências e volta no celular.');
 }finally{await browser.close();}

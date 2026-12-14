@@ -27,6 +27,17 @@
   const input = get('mc-query');
   const results = get('mc-results');
   const groups = [...menu.querySelectorAll('details')];
+  const editorialPreview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+  if(editorialPreview){
+    const campaigns=menu.querySelector('a[href="/admin/marketing"]');
+    if(campaigns){
+      const editorial=campaigns.cloneNode(true);
+      editorial.href='/admin/marketing#editorial';
+      editorial.removeAttribute('aria-current');
+      editorial.querySelector('span').textContent='Editorial orgânico';
+      campaigns.before(editorial);
+    }
+  }
   const links = [...menu.querySelectorAll('a')];
   const path = location.pathname.replace(/\/$/, '');
   const mobile = matchMedia('(max-width: 760px)');
@@ -62,7 +73,7 @@
       ? [...document.querySelectorAll('.studio-tabs a')].find(a=>a.hash===(location.hash||'#catalogo'))
       : document.querySelector('main .workspace-nav a[aria-current]');
     const title = path==='/admin/editor' ? 'Studio' : path==='/admin' ? 'Visão geral' : current.textContent.trim();
-    get('mc-current').textContent = tab ? title+' / '+tab.textContent.trim() : title;
+    get('mc-current').textContent = tab&&tab.textContent.trim()!==title ? title+' / '+tab.textContent.trim() : title;
     if (tab) {
       const nav = tab.parentElement;
       if (nav.scrollWidth>nav.clientWidth) nav.scrollLeft+=tab.getBoundingClientRect().left-nav.getBoundingClientRect().left-12;
@@ -81,6 +92,7 @@
     '/admin/financeiro':'comissões receita despesas inteligência comercial rentabilidade',
     '/admin/equipe':'agentes especialistas',
     '/admin/marketing':'afiliados utm links',
+    '/admin/marketing#editorial':'curadoria recomendação legenda sem preço',
     '/admin/editor#catalogo':'catálogo itens',
     '/admin/editor#painel':'login tema',
     '/admin/editor#midias':'fotos imagens',

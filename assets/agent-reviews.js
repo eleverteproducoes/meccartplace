@@ -322,7 +322,7 @@ function render(item) {
     if(item.status==='applied'){
       const copy=element('button','Copiar legenda aprovada','btn btn-outline-secondary');copy.type='button';
       copy.onclick=async()=>{try{await navigator.clipboard.writeText(caption.value);copy.textContent='Legenda copiada';}catch{caption.select();}};
-      material.append(copy,link('Abrir campanha planejada','/admin/marketing#campanhas'));
+      material.append(copy,link('Abrir campanha planejada','/admin/marketing?campanha='+encodeURIComponent('c-'+item.id.slice(3,27))+'#campanhas'));
     }
     section.append(material);
   }

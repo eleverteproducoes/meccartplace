@@ -2592,3 +2592,34 @@ test('Open Beauty Facts goes only to declared read endpoint; never uses missing 
  assert.equal((await publicBeautyCandidate(code,{fetchImpl:async()=>new Response(null,{status:404})})).status,'missing');
  assert.equal((await publicBeautyCandidate(code,{fetchImpl:async()=>new Response(null,{status:429})})).status,'unavailable');
 });
+
+test('Preview bulk closes only the reviewed draft selection; stale or active entries change nothing',async()=>{
+ const {onRequestPost:post}=await import('../functions/admin/marketing-data.js');
+ const {onRequestGet:page}=await import('../functions/admin/marketing.js');
+ const PREVIEW='https://feature-control-theme.meccartplace.pages.dev',PROD='https://meccartplace.pages.dev';
+ const d=db(),env={TRAFFIC_DB:d};
+ const first='c-'+'a'.repeat(24),second='c-'+'b'.repeat(24),active='c-'+'c'.repeat(24);
+ const req=(rows,origin=PREVIEW)=>{
+  const body=JSON.stringify({action:'finish_drafts',rows});
+  return new Request(origin+'/admin/marketing-data',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(body))},body});
+ };
+ const store=id=>d.prepare('SELECT id,name,caption,date,channel,medium,target,status,version FROM marketing_campaigns WHERE id=?').bind(id).first();
+ try{
+  await ensureMarketing(d);
+  for(const id of [first,second,active]){
+   assert.equal(await saveCampaign(d,{id,name:'Preservada',caption:'Texto original',date:'2026-12-14',channel:'instagram',medium:'social',target:'lattafa-asad',status:id===active?'active':'planned'},0),true);
+  }
+  const before=await store(first), other=await store(second);
+  assert.match(await page({request:new Request(PREVIEW+'/admin/marketing')}).text(),/draft-batch-dialog/);
+  assert.doesNotMatch(await page({request:new Request(PROD+'/admin/marketing')}).text(),/draft-batch-dialog/);
+  assert.equal((await post({request:req([{id:first,version:1}],PROD),env})).status,404);
+  assert.equal((await post({request:req([{id:first,version:1},{id:second,version:4}]),env})).status,409);
+  assert.equal((await post({request:req([{id:first,version:1},{id:active,version:1}]),env})).status,409);
+  assert.equal((await post({request:req([{id:first,version:1},{id:first,version:1}]),env})).status,400);
+  assert.deepEqual(await store(first),before);assert.deepEqual(await store(second),other);
+  assert.equal((await post({request:req([{id:first,version:1},{id:second,version:1}]),env})).status,200);
+  assert.deepEqual({...await store(first)},{...before,status:'finished',version:2});
+  assert.deepEqual({...await store(second)},{...other,status:'finished',version:2});
+  assert.equal((await store(active)).status,'active');
+ }finally{d.close();}
+});
