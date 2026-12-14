@@ -49,7 +49,7 @@ function render(){
  }));
  const header=e('section','','card panel market-panel'),title=e('div','','role-header');
  const label=e('div');label.append(e('small',role.role,'hint'),e('h2',role.label),e('p',role.focus));
- const reload=btn('Atualizar sinais');reload.onclick=()=>request();title.append(label,reload);
+ const reload=btn('Atualizar sinais');reload.onclick=()=>request();title.append(label,reload,link('Abrir base do agente','/admin/bases-agentes?agente='+encodeURIComponent(role.id)));
  const signals=e('div','','market-kpis');
  for(const sig of data.signals){
   const m=role.metrics.find(x=>x.key===sig.metric),box=e('section');

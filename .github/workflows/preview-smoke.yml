@@ -35,5 +35,7 @@ jobs:
         run: node tests/market-radar.browser.mjs
       - name: Validar radares dos agentes
         run: node tests/agent-radars.browser.mjs
+      - name: Validar bases dos agentes
+        run: node tests/agent-knowledge.browser.mjs
       - name: Validar segurança e experiência de compra
         run: node tests/preview-smoke.mjs

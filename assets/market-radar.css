@@ -27,3 +27,9 @@
 .role-forecast p,.role-menu span {overflow-wrap:anywhere}
 .role-forecast form button {justify-self:start}
 .role-forecast summary{cursor:pointer}
+.kb-record{padding:.85rem 0;border-bottom:1px solid var(--border,#8694aa50);overflow-wrap:anywhere}
+.kb-details summary{font-weight:750;cursor:pointer}
+.kb-state{font-size:.78rem;font-weight:720;padding:.15rem .55rem;border:1px solid currentColor;border-radius:1em;display:inline-block}
+.kb-state[data-state="ok"],.kb-state[data-state="approved"]{color:#168242}
+.kb-state[data-state="stale"],.kb-state[data-state="unavailable"],.kb-state[data-state="expired"]{color:#ad3950}
+.kb-source .actions{margin-top:.7rem}

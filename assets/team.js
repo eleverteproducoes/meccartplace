@@ -359,7 +359,9 @@
     if($('admin-content').hasAttribute('data-role-radars')){
       const radar=el('a','btn btn-outline-primary','Abrir radar da função');
       radar.href='/admin/radares-agentes?agente='+encodeURIComponent(agent.id);
-      actions.append(radar);
+      const base=el('a','btn btn-outline-primary','Abrir base de conhecimento');
+      base.href='/admin/bases-agentes?agente='+encodeURIComponent(agent.id);
+      actions.append(radar,base);
     }
     actions.append(closeBtn);
     head.append(profile, actions);

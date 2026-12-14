@@ -11,7 +11,7 @@ export function onRequestGet({request}={}){
 <header class="page-header market-header"><div><small>INTELIGÊNCIA · PREVIEW</small><h1>Radares dos Agentes</h1>
 <p>Cada função tem seus sinais, hipóteses e critérios de acerto. Evidência e previsão não liberam ações.</p></div>
 <div class="actions"><a class="btn btn-outline-primary" href="/admin/mercado-radar">Radar de Mercado</a>
-<a class="btn btn-outline-primary" href="/admin/equipe">Equipe de IA</a></div></header>
+<a class="btn btn-outline-primary" href="/admin/bases-agentes">Bases de conhecimento</a><a class="btn btn-outline-primary" href="/admin/equipe">Equipe de IA</a></div></header>
 <nav id="role-menu" class="role-menu" aria-label="Radar por agente"></nav>
 <p id="role-message" role="status">Carregando radares…</p><div id="role-radar"></div>
 </main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});

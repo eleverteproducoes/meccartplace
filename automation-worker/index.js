@@ -1,3 +1,4 @@
+import { tickKnowledge } from '../lib/agent-knowledge.js';
 import { tickRoleRadar } from '../lib/agent-radars.js';
 import { enabled as marketRadarEnabled, tickMarketRadar } from '../lib/market-radar.js';
 import { flushEditorialWaitlist } from '../lib/organic-editorial.js';
@@ -19,6 +20,7 @@ export default {
   if(marketRadarEnabled(env)){
    ctx.waitUntil(tickMarketRadar(env).catch(()=>console.warn('MARKET_RADAR_UNAVAILABLE')));
    ctx.waitUntil(tickRoleRadar(env).catch(()=>console.warn('ROLE_RADARS_UNAVAILABLE')));
+   ctx.waitUntil(tickKnowledge(env).catch(()=>console.warn('AGENT_KNOWLEDGE_UNAVAILABLE')));
   }
   if(env.SHOPEE_LINKS_PREVIEW==="1")ctx.waitUntil(tickShopeeLinks(env));
   if(env.ERP_SCHEDULED==="1")ctx.waitUntil(scheduledErp(env));

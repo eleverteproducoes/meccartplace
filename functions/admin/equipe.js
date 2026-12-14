@@ -16,7 +16,7 @@ export function onRequestGet({request}={}) {
 <header class="page-header">
   <div><h1>Agentes de IA</h1><p>Acompanhe as entregas, ajuste as rotinas e abra as ferramentas de cada especialista.</p></div>
   <div class="actions">
-    ${marketPreview?'<a href="/admin/radares-agentes" class="btn btn-outline-primary">Radares por função</a>':''}
+    ${marketPreview?'<a href="/admin/radares-agentes" class="btn btn-outline-primary">Radares por função</a> <a href="/admin/bases-agentes" class="btn btn-outline-primary">Bases dos Agentes</a>':''}
     <button id="team-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button>
     <button id="team-run-all" type="button" class="btn btn-primary" disabled>Executar rodada</button>
   </div>
