@@ -204,6 +204,8 @@ function renderCompare(offers) {
   }
 }
 
+const CHECK_LABELS = { available: 'Coleta OK', changed: 'Preço alterado no anúncio', gone: 'Anúncio não encontrado', unavailable: 'Produto indisponível', unknown: 'Bloqueio ou página sem preço legível', unsupported: 'Domínio sem extrator automático' };
+
 async function load() {
   if (button) button.disabled = true;
   if (refreshCompare) refreshCompare.disabled = true;
@@ -272,7 +274,7 @@ async function load() {
             const out = await res.json().catch(() => ({}));
             if (!res.ok) throw Error(out.error || 'Falha na coleta');
             const first = out.results?.[0];
-            if (status) status.textContent = `${p.name}: ${checkLabels[first?.result] || first?.result || 'concluído'}`;
+            if (status) status.textContent = `${p.name}: ${CHECK_LABELS[first?.result] || first?.result || 'concluído'}`;
             await load();
           } catch (err) {
             if (status) status.textContent = err.message || 'Erro ao coletar.';
@@ -383,3 +385,4 @@ document.addEventListener('admin-workspace-change',e=>{
   if(e.detail==='historico-precos')fetchSeries();
 });
 load();
+
