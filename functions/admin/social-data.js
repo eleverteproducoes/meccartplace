@@ -1,4 +1,5 @@
-import { disableInstagramAssist, instagramInbox } from '../../lib/instagram-inbox.js';
+import { LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
+import { disableInstagramAssist, instagramInbox, instagramBrandCanPublish } from '../../lib/instagram-inbox.js';
 import { disconnectSocial, listSocial, saveOAuthToken, saveSocialLink } from '../../lib/social-oauth.js';
 
 function readCookie(request, name) {
@@ -22,16 +23,18 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (action === 'start') {
+    const publishing=url.searchParams.get('publishing')==='1';
+    if(publishing&&url.origin!==LINK_GUARD_PREVIEW)return new Response(null,{status:404});
     if (!metaConfigured) {
-      return Response.redirect(new URL('/admin/conexoes?error=meta_unconfigured', url.origin).href, 302);
+      return Response.redirect(new URL(publishing?'/admin/publicacao?meta=app#decisoes-publicacao':'/admin/conexoes?error=meta_unconfigured', url.origin).href, 302);
     }
-    const state = crypto.randomUUID();
+    const state = (publishing?'pub-':'')+crypto.randomUUID();
     const authUrl = new URL('https://www.facebook.com/v27.0/dialog/oauth');
     authUrl.searchParams.set('client_id', env.META_APP_ID);
     authUrl.searchParams.set('redirect_uri', callbackUrl);
     authUrl.searchParams.set('state', state);
-    if(url.searchParams.get('rerequest')==='1')authUrl.searchParams.set('auth_type','rerequest');
-    authUrl.searchParams.set('scope', 'pages_show_list,pages_read_engagement,instagram_basic,instagram_manage_comments');
+    if(publishing||url.searchParams.get('rerequest')==='1')authUrl.searchParams.set('auth_type','rerequest');
+    authUrl.searchParams.set('scope', 'pages_show_list,pages_read_engagement,instagram_basic,instagram_manage_comments'+(publishing?',instagram_content_publish':''));
     return new Response(null, {
       status: 302,
       headers: {
@@ -45,9 +48,13 @@ export async function onRequestGet({ request, env }) {
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
     const expected = readCookie(request, 'mc_social_state');
+    if (state?.startsWith('pub-')&&state===expected&&!code&&url.origin===LINK_GUARD_PREVIEW)
+      return Response.redirect(new URL('/admin/publicacao?meta=not-granted#decisoes-publicacao',url.origin).href,302);
     if (!code || !state || state !== expected || !metaConfigured) {
       return Response.redirect(new URL('/admin/conexoes?error=oauth_failed', url.origin).href, 302);
     }
+    const publishing=state.startsWith('pub-');
+    if(publishing&&url.origin!==LINK_GUARD_PREVIEW)return new Response(null,{status:404});
     try {
       const tokenUrl = new URL('https://graph.facebook.com/v27.0/oauth/access_token');
       tokenUrl.searchParams.set('client_id', env.META_APP_ID);
@@ -57,18 +64,20 @@ export async function onRequestGet({ request, env }) {
       const tokenRes = await fetch(tokenUrl.href, { signal: AbortSignal.timeout(15000) });
       const tokenData = await tokenRes.json();
       if (!tokenRes.ok || !tokenData.access_token) throw Error('token');
+      if(publishing&&!await instagramBrandCanPublish(tokenData.access_token).catch(()=>false))
+        return Response.redirect(new URL('/admin/publicacao?meta=not-granted#decisoes-publicacao',url.origin).href,302);
       const meRes = await fetch(`https://graph.facebook.com/v27.0/me?fields=name&access_token=${encodeURIComponent(tokenData.access_token)}`, { signal: AbortSignal.timeout(10000) });
       const meData = await meRes.json().catch(() => ({}));
       await saveOAuthToken(env.TRAFFIC_DB, 'instagram', meData.name || 'Conta Meta conectada', tokenData.access_token, env);
       return new Response(null, {
         status: 302,
         headers: {
-          Location: new URL('/admin/conexoes?connected=instagram', url.origin).href,
+          Location: new URL(publishing?'/admin/publicacao?meta=granted#decisoes-publicacao':'/admin/conexoes?connected=instagram', url.origin).href,
           'Set-Cookie': 'mc_social_state=; Path=/admin; HttpOnly; Max-Age=0',
         },
       });
     } catch {
-      return Response.redirect(new URL('/admin/conexoes?error=oauth_exchange', url.origin).href, 302);
+      return Response.redirect(new URL(publishing?'/admin/publicacao?meta=not-granted#decisoes-publicacao':'/admin/conexoes?error=oauth_exchange', url.origin).href, 302);
     }
   }
 

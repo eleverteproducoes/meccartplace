@@ -8,6 +8,11 @@ if(publication){
  const states=Object.keys(names);
  const controls=$('pub-decisions-filters'), list=$('pub-decisions-list'), status=$('pub-decisions-status'), refresh=$('pub-decisions-refresh');
  const meta=$('pub-meta-check'), metaStatus=$('pub-meta-status'), autoStatus=$('pub-auto-status');
+ const metaResult=new URLSearchParams(location.search).get('meta');
+ const metaResultText={app:'A conexão de publicação da Meta ainda não está configurada no Preview.',
+  'not-granted':'A Meta não concedeu a permissão para @meccartplace. A conexão anterior foi preservada.',
+  granted:'Permissão verificada para @meccartplace. O envio automático continua desligado.'};
+ if(metaStatus&&Object.hasOwn(metaResultText,metaResult))metaStatus.textContent=metaResultText[metaResult];
  if(meta)meta.onclick=async()=>{
   meta.disabled=true;metaStatus.textContent='Consultando permissão na Meta…';
   try{

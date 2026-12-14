@@ -197,3 +197,19 @@ test('an existing approved Redmi editorial releases the confirmed Shopee listing
  assert.deepEqual(await approveExistingVitrine(db,{id:editorial.id,version,url:link,now}),{published:true});
  assert.deepEqual((await automaticVitrine(db,{now})).map(x=>x.url),[link]);
 });
+
+test('publishing consent is requested only when explicitly selected in Preview',async()=>{
+ const {onRequestGet:oauth}=await import('../functions/admin/social-data.js');
+ const env={TRAFFIC_DB:{},META_APP_ID:'test-id',META_APP_SECRET:'test-secret'};
+ const prod='https://meccartplace.pages.dev';
+ const base=LINK_GUARD_PREVIEW+'/admin/social-data?action=start';
+ const ordinary=await oauth({request:new Request(base),env});
+ assert.doesNotMatch(ordinary.headers.get('location'),/instagram_content_publish/);
+ const consent=await oauth({request:new Request(base+'&publishing=1'),env});
+ const redirect=new URL(consent.headers.get('location'));
+ assert.equal(redirect.origin,'https://www.facebook.com');
+ assert.match(redirect.searchParams.get('scope'),/instagram_content_publish/);
+ assert.match(redirect.searchParams.get('state'),/^pub-/);
+ const off=await oauth({request:new Request(prod+'/admin/social-data?action=start&publishing=1'),env});
+ assert.equal(off.status,404);
+});
