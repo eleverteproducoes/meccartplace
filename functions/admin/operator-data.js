@@ -1,3 +1,4 @@
+import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { dailyQueue, requiresReview } from '../../lib/operator-queue.js';
 import { dailyBulletin, readStoreAutopilot } from '../../lib/store-autopilot.js';
 
@@ -19,11 +20,11 @@ async function overview(db,now){
  ]);
  return {month,heartbeat,team,cash,leader,trials,open};
 }
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ env, request }) {
   const db = env.TRAFFIC_DB;
   const headers = { 'Cache-Control': 'no-store' };
   if (!db) return Response.json({ error: 'Banco indisponível.' }, { status: 503, headers });
-  const [queue, autopilot] = await Promise.all([dailyQueue(db), readStoreAutopilot(db).catch(() => null)]);
+  const [queue, autopilot] = await Promise.all([dailyQueue(db,Date.now(),undefined,{dedupe:Boolean(request&&new URL(request.url).origin===REVIEW_PREVIEW)}), readStoreAutopilot(db).catch(() => null)]);
   const [bulletin,executive]=await Promise.all([dailyBulletin(db, requiresReview, queue.now).catch(()=>null),overview(db,queue.now).catch(()=>null)]);
   return Response.json({ ...queue, autopilot, bulletin, executive }, { headers });
 }

@@ -2373,3 +2373,83 @@ test('Preview action desk opens the Asad evidence and keeps visual/action widget
   assert.deepEqual(entries,[{kind:'revision',title:'Revisão 24 da vitrine',time:utc}]);
  }finally{d.close();}
 });
+
+test('Preview groups exact review occurrences at entry and fences stale or repeated decisions',async()=>{
+ const {REVIEW_PREVIEW,ensureReviewDedupe,claimReview,releaseReview}=await import('../lib/review-dedupe.js');
+ const {onRequestGet:get,onRequestPost:post,onRequestDelete:del}=await import('../functions/admin/review-data.js');
+ const {onRequestGet:operator}=await import('../functions/admin/operator-data.js');
+ const d=db(),env={TRAFFIC_DB:d},path='/admin/review-data',t=Date.now()-10000;
+ const votes=JSON.stringify({ceo:{approve:false,reason:'Pedir conferência.'}});
+ const insert=(id,time,payload,kind='campaign_draft',name='Asad Story',agent='copywriter',v='{}')=>
+  d.prepare("INSERT INTO ai_proposals(id,created_at,kind,title,payload_json,author_id,votes_json,status) VALUES(?,?,?,?,?,?,?,'awaiting_review')")
+   .bind(id,t+time,kind,name,typeof payload==='string'?payload:JSON.stringify(payload),agent,v).run();
+ const read=async id=>{
+  const response=await get({env,request:new Request(REVIEW_PREVIEW+path+(id?'?id='+encodeURIComponent(id):''))});
+  assert.equal(response.status,200,await response.clone().text());
+  return (await response.json()).items;
+ };
+ const req=(method,data)=>new Request(REVIEW_PREVIEW+path,{method,headers:{Origin:REVIEW_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const review=(id,reviewFingerprint)=>post({env,request:req('POST',{id,approve:false,reviewFingerprint})});
+ const payload={productId:'lattafa-asad',link:'https://meli.la/direct',amount:15990,caption:'Texto A',day:'2026-12-14'};
+ try{
+  await ensureTeam(d);
+  await insert('a-primary',1,payload);
+  await insert('b-legacy-copy',2,{day:payload.day,caption:payload.caption,amount:payload.amount,link:payload.link,productId:payload.productId},'campaign_draft','Asad Story','analyst',votes);
+  let items=await read('b-legacy-copy');
+  assert.equal(items.length,1);
+  assert.equal(items[0].id,'a-primary');
+  assert.equal(items[0].selected_match,1);
+  assert.equal(items[0].duplicateCount,1);
+  assert.equal(items[0].occurrences[0].votes.ceo.reason,'Pedir conferência.');
+  await insert('c-new-copy',3,payload);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM review_exact_index').first()).n,3);
+  items=await read();
+  assert.equal(items[0].duplicateCount,2);
+  const status=await operator({env,request:new Request(REVIEW_PREVIEW+'/admin/operator-data')});
+  assert.equal((await status.json()).reviews.total,1);
+  assert.equal((await del({env,request:req('DELETE',{id:'b-legacy-copy'})})).status,409);
+  const token=items[0].reviewFingerprint;
+  assert.equal((await review('b-legacy-copy',token)).status,409);
+  assert.equal((await review('a-primary','stale')).status,409);
+  const key=(await d.prepare('SELECT exact_key FROM review_exact_index WHERE proposal_id=?').bind('a-primary').first()).exact_key;
+  const lock=await claimReview(d,'a-primary',key);
+  assert.ok(lock);
+  assert.equal((await review('a-primary',token)).status,409);
+  await releaseReview(d,key,lock,false);
+  assert.equal((await review('a-primary',token)).status,200);
+  assert.equal((await read()).length,0);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM ai_proposals').first()).n,3);
+  assert.equal((await d.prepare('SELECT votes_json FROM ai_proposals WHERE id=?').bind('b-legacy-copy').first()).votes_json,votes);
+  await insert('d-repeat-after',4,payload);
+  assert.equal((await read()).length,0);
+  await insert('e-price-change',5,{...payload,amount:14990});
+  items=await read();
+  assert.equal(items.length,1);
+  assert.equal(items[0].id,'e-price-change');
+  assert.ok(items[0].versionChanges.includes('Preço'));
+  assert.notEqual(items[0].reviewFingerprint,token);
+  await d.prepare('UPDATE ai_proposals SET payload_json=? WHERE id=?').bind(JSON.stringify({...payload,amount:14500,caption:'Texto B'}),'e-price-change').run();
+  assert.equal((await review('e-price-change',items[0].reviewFingerprint)).status,409);
+  items=await read();
+  assert.ok(items[0].versionChanges.includes('Legenda'));
+ }finally{d.close();}
+});
+
+test('review exact key preserves different reply destinations, source, image and array order',async()=>{
+ const {ensureReviewDedupe}=await import('../lib/review-dedupe.js');
+ const d=db();
+ try{
+  await ensureTeam(d);await ensureReviewDedupe(d);
+  const base={productId:'lattafa-asad',imageUrls:['photo-a','photo-b'],sourceLink:'https://meli.la/source',target:'product'};
+  const entries=[
+   ['one','update_image',base],['two','update_image',{...base,imageUrls:['photo-b','photo-a']}],
+   ['three','update_image',{...base,sourceLink:'https://meli.la/other'}],
+   ['four','update_image',{...base,target:'banner'}],
+   ['ig-reply-101','social_reply',{reply:'Obrigado!',url:'https://instagram.com/p/post'}],
+   ['ig-reply-102','social_reply',{reply:'Obrigado!',url:'https://instagram.com/p/post'}],
+  ];
+  for(const [id,kind,payload] of entries) await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'copywriter',?,'Mesmo título',?,'awaiting_review')")
+   .bind(id,kind,JSON.stringify(payload)).run();
+  assert.equal((await d.prepare('SELECT COUNT(DISTINCT exact_key) AS n FROM review_exact_index').first()).n,6);
+ }finally{d.close();}
+});

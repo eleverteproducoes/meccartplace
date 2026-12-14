@@ -4,6 +4,7 @@ compatibility_date = "2026-12-10"
 keep_vars = true
 
 [vars]
+REVIEW_DEDUP_PREVIEW = "1"
 PRICE_FALLBACK_PREVIEW = "1"
 COMMERCIAL_EVIDENCE_PREVIEW = "1"
 AI_TEAM_SCHEDULED = "1"

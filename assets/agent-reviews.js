@@ -154,7 +154,7 @@ async function submit(item, approve, actions) {
     const response = await fetch('/admin/review-data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined }),
+      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined }),
     });
     const result = await response.json();
     if (!response.ok) {
@@ -176,13 +176,36 @@ function render(item) {
   const preview = item.preview;
   const section = element('article', undefined, 'review-entry decision-card');
   section.tabIndex = -1;
-  section.dataset.focused = String(item.id === requested);
+  section.dataset.focused = String(item.id === requested || Boolean(requested && item.selected_match));
   const meta = element('div', undefined, 'decision-meta');
   meta.append(element('span', agentNames[item.author_id] || item.author_id, 'decision-pill'),
     element('span', impactNames[preview.impact], 'decision-pill'),
     element('span', preview.result.label, 'decision-pill decision-status'));
   if (item.created_at > 0) meta.append(element('time', clock.format(item.created_at)));
   section.append(meta, element('h3', item.title));
+  if (item.versionChanges?.length)
+    section.append(element('p','Nova versão · Alterado: '+item.versionChanges.join(', ')+'. A revisão anterior não é transferida.','review-alert'));
+  if(item.duplicateCount){
+    const history=element('details',undefined,'decision-votes');
+    history.append(element('summary',item.duplicateCount+' ocorrência(s) idêntica(s) agrupada(s)'));
+    const list=element('ul');
+    for(const entry of item.occurrences||[]){
+      const actors=Object.entries(entry.votes||{}).map(([id,vote])=>(agentNames[id]||id)+': '+(vote.approve?'a favor':'contra')+(vote.reason?' · '+vote.reason:''));
+      const status={voting:'Em votação',approved:'Aprovada pelo conselho',awaiting_review:'Aguardando revisão',reviewed:'Revisada',rejected:'Recusada',applied:'Aplicada',sent:'Envio registrado',unchanged:'Sem mudança'};
+      const title=[agentNames[entry.author_id]||entry.author_id, clock.format(entry.created_at),status[entry.status]||entry.status].join(' · ');
+      const row=element('li',title);
+      if(actors.length){
+        const votes=element('ul');
+        for(const actor of actors) votes.append(element('li',actor));
+        row.append(votes);
+      }
+      list.append(row);
+    }
+    history.append(list);
+    if(item.duplicateCount>12)history.append(element('p','Mostrando as 12 ocorrências mais recentes. O total mantém todo o histórico.','hint'));
+    section.append(history);
+  }
+
   if (preview.product) section.append(productPreview(preview.product));
   section.append(element('p', [decisionNames[item.kind], item.detail].filter(Boolean).join(' · '), 'feed-detail'));
 
@@ -255,7 +278,7 @@ function render(item) {
     const delBtn = element('button', 'Excluir da fila', 'btn btn-outline-danger');
     delBtn.type = 'button';
     delBtn.onclick = () => removeProposal(item, delBtn);
-    doneActions.append(delBtn);
+    if (!item.duplicateCount) doneActions.append(delBtn);
     section.append(doneActions);
     return section;
   }
@@ -276,7 +299,7 @@ function render(item) {
   const delPending = element('button', 'Excluir', 'btn btn-outline-danger');
   delPending.type = 'button';
   delPending.onclick = () => removeProposal(item, delPending);
-  actions.append(delPending);
+  if (!item.duplicateCount) actions.append(delPending);
   section.append(actions);
   return section;
 }
@@ -284,7 +307,7 @@ function render(item) {
 function renderFiltered() {
   const [agent, impact, status] = filters.map(id => $(id).value);
   const term = normalize($('review-search').value.trim());
-  const visible = queue.filter(item => matchesDecision(item, { agent, impact, status }) &&
+  const visible = queue.filter(item => (matchesDecision(item, { agent, impact, status }) || (agent && item.occurrences?.some(x=>x.author_id===agent) && matchesDecision(item, { agent:'', impact, status }))) &&
     normalize([item.title, item.preview.product?.title, item.preview.product?.category].join(' ')).includes(term));
   $('review-count').textContent = `${visible.length} de ${queue.length} propostas`;
 
@@ -313,7 +336,7 @@ function renderFiltered() {
     button.type = 'button';
     button.setAttribute('aria-controls', 'review-detail');
     button.append(element('strong', item.preview.product?.title || item.title),
-      element('span', [decisionNames[item.kind], item.preview.result.label].filter(Boolean).join(' · ')));
+      element('span', [decisionNames[item.kind], item.preview.result.label, item.duplicateCount ? '+'+item.duplicateCount+' idêntica(s)' : '', item.versionChanges?.length?'Nova versão':''].filter(Boolean).join(' · ')));
     button.onclick = () => select(item, true);
     buttons.set(item.id, button);
     list.append(button);
@@ -333,6 +356,7 @@ async function load(message, tone) {
     if (!response.ok) throw Error('Fila de revisão indisponível.');
     const data = await response.json();
     queue = data.items;
+    if(selectedId && !queue.some(item=>item.id===selectedId)) selectedId=queue.find(item=>item.selected_match)?.id || selectedId;
     $('review-alerts').replaceChildren(...(data.alerts.length ? data.alerts.map(agent =>
       element('li', agent.name + ' · ' + (agent.status === 'blocked' ? 'Execução bloqueada' : 'Falha na execução'))) :
       [element('li', 'Nenhuma falha urgente no momento.')]));
