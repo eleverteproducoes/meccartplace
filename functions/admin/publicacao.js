@@ -14,7 +14,7 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="/assets/publish-room.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script>':''}
-${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao')}<main>
+${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPreview:modern})}<main>
 <header class="page-header">
   <div>
     <h1>${modern?'Sala de Publicação':'Sala de Teste &amp; Publicação (Story &amp; Reel)'}</h1>
@@ -37,7 +37,7 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
   <p class="hint">Vitrine Preview: só a versão aprovada e com as conferências em dia. Instagram: o envio continua manual.</p>
   <div class="actions"><a class="btn btn-outline-secondary" href="/#editorial-aprovado">Abrir vitrine Preview</a>
   <a class="btn btn-outline-secondary" href="/links">Ver página da bio (Preview)</a>
-  <a class="btn btn-outline-secondary" id="pub-feed-preview" href="/admin/instagram-feed-preview">Simular post no Feed</a>
+  <a class="btn btn-outline-secondary" id="pub-feed-preview" href="/admin/previews-redes">Abrir Prévia das Redes</a>
   <button class="btn btn-outline-secondary" type="button" id="pub-meta-check">Checar permissão do Instagram</button>
   <a class="btn btn-outline-secondary" href="/admin/social-data?action=start&amp;publishing=1">Autorizar publicação na Meta ↗</a></div>
   <p id="pub-meta-status" class="hint" role="status"></p>

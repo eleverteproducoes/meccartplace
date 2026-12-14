@@ -1,6 +1,7 @@
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const preview=request&&new URL(request.url).origin==='https://feature-control-theme.meccartplace.pages.dev';
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Redes e Mídias | MECCARTPLACE</title>
@@ -14,10 +15,11 @@ export function onRequestGet() {
 <script src="/assets/social-connections.js" defer></script>
 <script src="/assets/social-inbox.js" defer></script>
 <script type="module" src="/assets/social-team.js"></script>
-</head><body>${sidebar('/admin/conexoes')}<main id="admin-content" tabindex="-1">
+</head><body>${sidebar('/admin/conexoes',{socialPreview:preview})}<main id="admin-content" tabindex="-1">
 <header class="page-header">
   <div><h1>Redes Sociais e Mídias</h1><p>Organize briefings, criativos e respostas da equipe de redes sociais.</p></div>
-  <a href="/admin/marketing#oferta-instagram" class="btn btn-outline-secondary">Preparar oferta no Marketing</a>
+  <div class="actions">${preview?'<a href="/admin/previews-redes" class="btn btn-outline-secondary">Abrir Prévia das Redes</a>':''}
+  <a href="/admin/marketing#oferta-instagram" class="btn btn-outline-secondary">Preparar oferta no Marketing</a></div>
 </header>
 ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'],['canais','Canais e conexões']])}
 <section id="agentes-sociais" class="card panel" aria-labelledby="social-team-title">
