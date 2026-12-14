@@ -53,6 +53,8 @@ try{
  assert.equal(await opener.getAttribute('aria-expanded'),'true');
  assert.ok(await page.locator('#mc-results a[aria-current="page"]').count());
  await page.keyboard.press('Escape');
+ // Native dialog dispatches its close event on the next task in some Chromium builds.
+ await page.waitForFunction(()=>document.getElementById('mc-open')?.getAttribute('aria-expanded')==='false');
  assert.equal(await opener.getAttribute('aria-expanded'),'false');
  assert.ok(await opener.evaluate(e=>e===document.activeElement));
  await page.locator('#desk-blocked').getByRole('link',{name:'Ver evidências'}).click();
@@ -73,6 +75,7 @@ try{
    assert.equal(await page.getByRole('searchbox',{name:'Buscar módulos'}).isVisible(),true);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
    await page.keyboard.press('Escape');
+   await page.waitForFunction(()=>!document.getElementById('mc-finder')?.open && document.getElementById('mc-open')?.getAttribute('aria-expanded')==='false');
  }
  const desktop=await browser.newContext({viewport:{width:1280,height:900}});
  const p2=await desktop.newPage();
