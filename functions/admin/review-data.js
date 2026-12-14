@@ -63,7 +63,7 @@ export async function onRequestPost({request,env}){
      return json({error:'Uma proposta idêntica já está sendo revisada ou já foi decidida. Atualize a fila.'},409);
    }
   }
-  done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal});
+  done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:new URL(request.url).origin===REVIEW_PREVIEW});
   if(!done)return json({error:'Item já revisado ou indisponível.'},409);
   const item=await env.TRAFFIC_DB.prepare('SELECT status, detail FROM ai_proposals WHERE id=?').bind(body.id).first();
   return json({ok:true,status:item?.status,detail:item?.detail});

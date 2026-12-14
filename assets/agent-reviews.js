@@ -304,6 +304,28 @@ function render(item) {
     for (const change of preview.changes) compare.append(comparison(change, catalogChangeKinds.includes(item.kind)));
     section.append(compare);
   }
+  if(item.kind==='organic_editorial'){
+    const material=element('div',undefined,'review-comparison');
+    material.append(element('h3','Legenda para revisão'));
+    const caption=element('textarea',undefined,'form-control');
+    caption.value=item.payload.caption||'';caption.rows=8;caption.readOnly=true;
+    caption.setAttribute('aria-label','Legenda editorial');
+    material.append(caption,element('p','Evidência conferida em '+(item.payload.verifiedOn||'data não registrada')+'.','hint'));
+    const sources=element('ul');
+    for(const source of item.payload.sources||[]){
+      const url=URL.parse(source.url||'');
+      if(!url||url.protocol!=='https:'||url.username||url.password)continue;
+      const reference=link(source.title,url.href);reference.target='_blank';reference.rel='noopener noreferrer';
+      const li=element('li');li.append(reference);sources.append(li);
+    }
+    material.append(sources);
+    if(item.status==='applied'){
+      const copy=element('button','Copiar legenda aprovada','btn btn-outline-secondary');copy.type='button';
+      copy.onclick=async()=>{try{await navigator.clipboard.writeText(caption.value);copy.textContent='Legenda copiada';}catch{caption.select();}};
+      material.append(copy,link('Abrir campanha planejada','/admin/marketing#campanhas'));
+    }
+    section.append(material);
+  }
   if (item.kind === 'social_creative' && Array.isArray(item.payload.scenes)) section.append(creativeReview(item));
   const votes = votesBlock(item);
   if (votes) section.append(votes);
@@ -356,7 +378,7 @@ function render(item) {
   const actions = element('div', undefined, 'actions review-actions');
   const appliesToSite = catalogChangeKinds.includes(item.kind);
   const approveLabel = appliesToSite ? 'Aprovar e aplicar no site' :
-    item.kind === 'campaign_draft' ? 'Aprovar e criar rascunho' : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
+    ['campaign_draft','organic_editorial'].includes(item.kind) ? 'Aprovar e criar rascunho' : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
   for (const approve of item.actionable ? [true,false] : [false]) {
     const button = element('button', approve ? approveLabel : 'Rejeitar', approve ? 'btn btn-primary' : 'btn btn-outline-secondary');
     button.type = 'button';

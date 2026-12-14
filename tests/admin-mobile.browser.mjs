@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { existsSync,readFileSync } from 'node:fs';
+import { onRequestGet as marketing } from '../functions/admin/marketing.js';
+import { pilotEditorial } from '../lib/organic-editorial.js';
 import { onRequestGet as admin } from '../functions/admin/index.js';
 import { onRequestGet as reviews } from '../functions/admin/revisoes.js';
 import { onRequestGet as offers } from '../functions/admin/ofertas.js';
@@ -20,7 +22,8 @@ try{
  const page=await context.newPage();
  const errors=[];page.on('pageerror',err=>errors.push(err.message));
  const now=Date.now();
- const newId='reel-atual',oldId='reel-anterior'; let archived=false;
+ const newId='reel-atual',oldId='reel-anterior'; let archived=false,queued=false;
+ const editorialId='og-'+'a'.repeat(32);
  const difference={label:'Preço',before:'R$ 159,90',after:'R$ 149,90'};
  const preview={impact:'marketing',result:{label:'Aguardando revisão',group:'review'},path:['Campanhas'],siteUrl:null,editorUrl:'/admin/marketing',revision:0,changes:[],alerts:[],product:{title:'Lattafa Asad EDP 100 ml'}};
  const core={kind:'campaign_draft',title:'Reel do Asad',author_id:'copywriter',status:'awaiting_review',duplicateCount:0,occurrences:[],
@@ -40,8 +43,8 @@ try{
      const type=p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'application/octet-stream';
      return route.fulfill({status:200,contentType:type,body:readFileSync('.'+p)});
    }
-   if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'){
-     const response=(p==='/admin'?admin:p==='/admin/ofertas'?offers:reviews)({request:new Request(url)});
+   if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'||p==='/admin/marketing'){
+     const response=(p==='/admin'?admin:p==='/admin/ofertas'?offers:p==='/admin/marketing'?marketing:reviews)({request:new Request(url)});
      return route.fulfill({status:response.status,contentType:'text/html',body:await response.text()});
    }
    if(p==='/admin/review-data'&&route.request().method()==='POST'){
@@ -51,8 +54,19 @@ try{
    }
    const archiveCard={...old,status:'archived',actionable:false,replacement:null,archive_reason:'O preço foi atualizado.',
     replacement_id:newId,archived_at:now+2000,preview:{...preview,result:{group:'closed',label:'Arquivada sem exclusão'}}};
+   if(p==='/admin/editorial-data'&&route.request().method()==='POST'){
+     const request=route.request().postDataJSON();
+     if(request.action==='lookup'){assert.equal(request.code,'6291108735411');return route.fulfill({json:{status:'missing'}});}
+     assert.deepEqual(request,{action:'queue',productId:body.id});
+     queued=true;return route.fulfill({json:{id:editorialId,created:true}});
+   }
+   const organic={...latest,id:editorialId,kind:'organic_editorial',title:'Editorial orgânico · '+body.name,
+    payload:{...pilotEditorial,caption:'Publicidade | Podemos receber comissão pelo link de afiliado.'},
+    versionChanges:[],previousVersion:null,preview:{...preview,product:null,alerts:['Sem alegação de preço, estoque ou desconto.']}};
    const data={
-    '/admin/team-data':{items:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
+    '/admin/team-data':{items:url.searchParams.get('id')===editorialId?[organic]:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
+    '/admin/editorial-data':{products:[{...body,brief:pilotEditorial,status:queued?'awaiting_review':'ready',proposalId:queued?editorialId:''}]},
+    '/admin/marketing-data':{items:[],products:[body],totals:{views:0,clicks:0,rate:0},channels:[],ranking:[]},
     '/admin/offer-health':{offers:[limited,other]},
     '/admin/offer-fallback-data':{products:[body,another],sources:[]},
     '/admin/site':{products:[body,another]},
@@ -126,6 +140,20 @@ try{
  assert.equal(await sidebar.locator('[aria-current="page"]').count(),1);
  await p2.locator('#control-theme').selectOption('dark');
  assert.equal(await p2.locator('html').getAttribute('data-bs-theme'),'dark');
+ await page.setViewportSize({width:320,height:780});
+ await page.goto(base+'/admin/marketing#editorial');
+ await page.getByRole('heading',{name:'Editorial orgânico'}).waitFor();
+ await page.getByText('Lattafa · ficha oficial do Asad',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
+ await page.locator('#organic-code').fill('6291108735411');
+ await page.locator('#organic-lookup').getByRole('button',{name:'Buscar',exact:true}).click();
+ await page.getByText('Não encontrei ficha para esse código.',{exact:false}).waitFor();
+ await page.getByRole('button',{name:'Enviar para revisão',exact:true}).click();
+ await page.getByText('Proposta na fila de revisão. Nada foi divulgado.',{exact:true}).waitFor();
+ await page.getByRole('link',{name:'Abrir na revisão',exact:true}).click();
+ await page.getByRole('textbox',{name:'Legenda editorial'}).waitFor();
+ assert.match(await page.getByRole('textbox',{name:'Legenda editorial'}).inputValue(),/Publicidade/);
+ assert.ok(await page.getByRole('button',{name:'Aprovar e criar rascunho',exact:true}).isVisible());
  assert.equal(errors.length,0,errors.join('\n'));
  console.log('Admin: menu e tema no desktop; 320/375/760 px, foco, bloqueio do Asad, evidências e volta no celular.');
 }finally{await browser.close();}

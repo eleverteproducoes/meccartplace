@@ -1,6 +1,7 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const preview=request?.url&&new URL(request.url).origin==='https://feature-control-theme.meccartplace.pages.dev';
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Recomendações do Ecossistema | MECCARTPLACE</title>
@@ -16,6 +17,7 @@ export function onRequestGet() {
 <header class="page-header">
   <div><h1>Recomendações do Ecossistema</h1><p>Resumo visual em linguagem simples, importação em 1 clique e envio do resumo diário.</p></div>
   <div class="actions">
+    ${preview?'<a class="btn btn-outline-primary" href="/admin/marketing#editorial">Curadoria sem preço</a>':''}
     <a id="rec-whatsapp" href="https://wa.me/" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Enviar resumo no WhatsApp</a>
     <a href="/admin/equipe" class="btn btn-outline-secondary">Ecossistema de IA</a>
     <button id="rec-refresh" type="button" class="btn btn-primary">Atualizar</button>

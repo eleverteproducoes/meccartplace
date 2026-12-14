@@ -1,11 +1,52 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet({request}={}){
 const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
-return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script>${preview ? '<script type="module" src="/assets/affiliate-reconciliation-ui.js"></script>' : ''}</head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
+return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script>${preview ? '<script type="module" src="/assets/affiliate-reconciliation-ui.js"></script><link rel="stylesheet" href="/assets/organic-editorial.css"><script type="module" src="/assets/organic-editorial-ui.js"></script>' : ''}</head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
 <header class="page-header"><div><h1>Marketing</h1><p>Crie campanhas, divulgue seus links e acompanhe resultados.</p></div><button type="button" id="marketing-new" class="btn btn-primary" disabled>+ Nova campanha</button></header>
-${workspaceLinks([...(preview ? [['conciliacao','Conciliação']] : []),['campanhas','Campanhas'],['experimentos','Experimentos'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']])}
+${workspaceLinks([...(preview ? [['editorial','Editorial orgânico'],['conciliacao','Conciliação']] : []),['campanhas','Campanhas'],['experimentos','Experimentos'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']])}
 <div class="quick-actions"><select id="marketing-period" class="form-select" aria-label="Período"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select><button type="button" id="marketing-refresh" class="btn btn-outline-secondary">Atualizar</button><button type="button" id="marketing-export" class="btn btn-outline-secondary" disabled>Exportar relatório</button></div>
 <p id="marketing-message" class="admin-loading" role="status">Buscando campanhas…</p><div id="marketing-metrics" class="metrics"></div>
+${preview ? `<section id="editorial" class="card panel">
+ <div class="panel-header"><div><h2>Editorial orgânico</h2><p class="hint">Confira fontes, avalie o produto e prepare uma recomendação sem preço. Nada é divulgado automaticamente.</p></div></div>
+ <ol class="organic-steps"><li><strong>1. Buscar</strong><span>Confira a variante em uma fonte pública.</span></li><li><strong>2. Avaliar</strong><span>Registre fatos, público e ressalvas.</span></li><li><strong>3. Revisar</strong><span>Ao aprovar, a campanha fica planejada.</span></li></ol>
+ <div class="organic-grid">
+  <div>
+   <label for="organic-product">Produto da vitrine</label>
+   <select class="form-select" id="organic-product" disabled></select>
+   <p class="hint" id="organic-state" role="status">Carregando catálogo…</p>
+   <div id="organic-evidence"></div>
+   <div class="actions organic-actions">
+    <button class="btn btn-primary" id="organic-queue" type="button" disabled>Enviar para revisão</button>
+    <a class="btn btn-outline-secondary" id="organic-review" hidden>Abrir na revisão</a>
+    <a class="btn btn-outline-secondary" href="#conciliacao">Conciliar comissão</a>
+   </div>
+   <p class="hint">Cliques medem interesse. Comissão só é confirmada pelo relatório oficial. Links de teste apontam para o Preview.</p>
+  </div>
+  <div>
+   <form id="organic-lookup">
+    <label for="organic-code">Buscar código de barras em base pública</label>
+    <div class="organic-row"><input id="organic-code" class="form-control" required inputmode="numeric" pattern="[0-9]{13}" maxlength="13" placeholder="13 dígitos"><button type="submit" class="btn btn-outline-secondary">Buscar</button></div>
+    <p class="hint" id="organic-lookup-status" role="status">Open Beauty Facts. Ficha colaborativa, não comprova variante, estoque ou comissão.</p>
+   </form>
+   <details id="organic-registration">
+    <summary>Registrar fonte e evidência verificadas</summary>
+    <form id="organic-form">
+     <label>Tipo de fonte<select name="sourceType" class="form-select" required><option value="manufacturer">Fabricante</option><option value="independent">Fonte independente</option></select></label>
+     <label>Nome da fonte<input name="sourceTitle" class="form-control" maxlength="90" required></label>
+     <label>Endereço da fonte<input name="sourceUrl" class="form-control" type="url" maxlength="400" required></label>
+     <label>Variante exata<input name="variant" class="form-control" maxlength="130" required></label>
+     <label>Fatos observados na fonte<textarea name="facts" class="form-control" maxlength="350" rows="2" required></textarea></label>
+     <label>Para quem faz sentido<textarea name="fits" class="form-control" maxlength="220" rows="2" required></textarea></label>
+     <label>Ressalva<textarea name="caution" class="form-control" maxlength="220" rows="2" required></textarea></label>
+     <label class="organic-attest"><input type="checkbox" name="attested" required> Conferi a variante e separei fatos da opinião. Sem alegações comerciais.</label>
+     <button type="submit" class="btn btn-primary">Guardar e enviar para revisão</button>
+    </form>
+   </details>
+  </div>
+ </div>
+ <p id="organic-feedback" class="hint" role="status"></p>
+</section>
+` : ''}
 <section id="campanhas" class="card panel"><h2>Campanhas</h2><p class="hint">Crie um link por canal. Apenas campanhas ativas registram métricas. Os links levam à vitrine, não substituem links de afiliados.</p><div class="catalog-tools"><input id="marketing-search" class="form-control" type="search" placeholder="Buscar campanha"><select id="marketing-filter" class="form-select" aria-label="Situação"><option value="all">Todas</option><option value="planned">Planejadas</option><option value="active">Ativas</option><option value="paused">Pausadas</option><option value="finished">Encerradas</option></select></div><div id="marketing-campaigns"></div></section>
 ${preview ? `<section id="conciliacao" class="card panel">
 <div class="panel-header"><h2>Conciliação de afiliados</h2><button type="button" class="btn btn-outline-secondary" id="affiliate-refresh">Atualizar</button></div>

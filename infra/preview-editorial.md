@@ -1,0 +1,9 @@
+# Fluxo de editorial orgânico no Preview
+
+Abra **Marketing → Editorial orgânico**. O piloto Lattafa Asad EDP 100 ml usa a ficha pública verificada do fabricante e a comparação de variantes da própria Lattafa. A rotina do Worker Preview pode enfileirar recomendações sem esperar por histórico, preço, Gemini ou OAuth de um marketplace. Cada versão da mesma evidência tem identidade estável; uma execução repetida não recria a proposta. O Worker respeita a pausa geral da equipe e a pausa da Maya.
+
+1. **Buscar:** a consulta de código de barras pode trazer uma ficha do Open Beauty Facts, quando disponível. É uma pista colaborativa, não valida variante nem serve de prova comercial. O painel não copia fotos nem registra o resultado da base como fonte automaticamente. Para outro produto, registre ficha de fabricante ou evidência independente já conferida, variante, fatos, público e ressalva.
+2. **Avaliar e revisar:** a legenda separa fatos de indicação editorial, explicita o vínculo de afiliado e não inclui preço, desconto, estoque ou frete. O painel mostra a fonte e a data. O link usado continua sendo o que estiver cadastrado na vitrine. Se o link ou a evidência mudarem, gere uma nova versão e revise-a.
+3. **Medir:** a aprovação só cria uma campanha **planejada**, com o produto e a legenda. Não ativa campanhas, publica, gasta ou muda a vitrine. As métricas só contam cliques após ativação explícita. Vincule a etiqueta em **Conciliação** somente quando houver o link oficial correspondente, sem inferir vendas a partir de cliques. A campanha e a conciliação feitas no Preview não geram dados de produção.
+
+O comparador de ofertas continua independente e mantém exigência de preços verificáveis. Não há busca geral autônoma na web pelo Worker: o piloto parte de fontes verificadas, e a base pública é consultável por código de barras. Uma ficha ausente não desqualifica o produto.

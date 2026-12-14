@@ -2509,3 +2509,86 @@ test('Preview review board separates pending and history, exposes version diffs,
   assert.doesNotMatch(await page({request:new Request('https://meccartplace.pages.dev/admin/revisoes')}).text(),/data-review-view/);
  }finally{d.close();}
 });
+
+test('organic Asad flow stages without network or price; human review creates one inactive campaign',async t=>{
+ const { stageOrganicEditorial }=await import('../lib/ai-team.js');
+ const {ORGANIC_PREVIEW,affiliateNotice}=await import('../lib/organic-editorial.js');
+ const {onRequestGet:marketingPage}=await import('../functions/admin/marketing.js');
+ const {onRequestGet:state,onRequestPost:editorial}=await import('../functions/admin/editorial-data.js');
+ const {onRequestGet:reviews,onRequestPost:decide}=await import('../functions/admin/review-data.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ const req=(path,body,base=ORGANIC_PREVIEW,origin=base)=>new Request(base+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const payload=async()=> (await (await state({env,request:req('/admin/editorial-data')})).json()).products?.find(x=>x.id==='lattafa-asad');
+ try{
+  t.mock.method(globalThis,'fetch',()=>{throw Error('Não deve usar rede para preparar o piloto');});
+  assert.match(await marketingPage({request:req('/admin/marketing')}).text(),/id="editorial"/);
+  assert.doesNotMatch(await marketingPage({request:req('/admin/marketing',null,'https://meccartplace.pages.dev')}).text(),/id="editorial"/);
+  assert.equal((await state({env,request:req('/admin/editorial-data',null,'https://meccartplace.pages.dev')})).status,404);
+  assert.equal((await editorial({env,request:req('/admin/editorial-data',{action:'queue',productId:'lattafa-asad'},ORGANIC_PREVIEW,'https://example.com')})).status,403);
+  assert.equal((await payload()).status,'ready');
+  const before=await readSite(d), product=before.products.find(x=>x.id==='lattafa-asad');
+  const seed=await stageOrganicEditorial(env);assert.equal(seed.created,true);
+  assert.equal(await stageOrganicEditorial(env),null);
+  assert.equal((await payload()).status,'awaiting_review');
+  const queue=await (await reviews({env,request:req('/admin/review-data?view=pending&id='+seed.id)})).json();
+  const p=queue.items.find(x=>x.id===seed.id);assert.ok(p?.reviewFingerprint);
+  assert.equal(p.payload.link,product.link);assert.equal(p.payload.commissionStatus,'unconfirmed');
+  assert.ok(p.payload.caption.startsWith(affiliateNotice));
+  assert.doesNotMatch(p.payload.caption,/R\$|desconto|estoque|melhor oferta/);
+  assert.equal(p.preview.impact,'marketing');
+  const staged=await d.prepare("SELECT status FROM ai_proposals WHERE id=?").bind(seed.id).first();assert.equal(staged.status,'awaiting_review');
+  const approval={id:seed.id,approve:true,reviewFingerprint:p.reviewFingerprint};
+  assert.equal((await decide({env,request:req('/admin/review-data',approval,'https://meccartplace.pages.dev')})).status,409);
+  assert.equal((await decide({env,request:req('/admin/review-data',{...approval,reviewFingerprint:'stale'})})).status,409);
+  assert.equal((await decide({env,request:req('/admin/review-data',approval)})).status,200);
+  assert.equal((await decide({env,request:req('/admin/review-data',approval)})).status,409);
+  const campaign=await d.prepare('SELECT * FROM marketing_campaigns').first();
+  assert.equal(campaign.target,product.id);assert.equal(campaign.status,'planned');assert.equal(campaign.caption,p.payload.caption);
+  assert.equal((await payload()).status,'applied');
+  await recordCampaign(d,campaign.id,product.id);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM marketing_metrics').first()).n,0);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS n FROM ai_creatives WHERE status='published'").first()).n,0);
+  assert.deepEqual(await readSite(d),before);
+ }finally{d.close();}
+});
+
+test('organic evidence needs an exact eligible product, attestation, and no commercial claims',async()=>{
+ const {ORGANIC_PREVIEW,pilotEditorial}=await import('../lib/organic-editorial.js');
+ const {onRequestPost:post}=await import('../functions/admin/editorial-data.js');
+ const {stageOrganicEditorial}=await import('../lib/ai-team.js');
+ const {onRequestGet:review,onRequestPost:decide}=await import('../functions/admin/review-data.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ const data={...pilotEditorial,action:'register',sourceType:'manufacturer',attested:true};
+ const request=(path,body)=>new Request(ORGANIC_PREVIEW+path,body?{method:'POST',headers:{Origin:ORGANIC_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const send=body=>post({env,request:request('/admin/editorial-data',body)});
+ try{
+  for(const invalid of [{attested:false},{facts:'Coloque desconto de 20%'},{facts:'Este está em estoque hoje'},{sources:[{title:'Fabricante',url:'javascript:alert(1)'}]},{productId:'not-listed'}]){
+   assert.equal((await send({...data,...invalid})).status,400);
+  }
+  const old=await stageOrganicEditorial(env);
+  const out=await send({...data,facts:'Além de café e pimenta-preta, a marca inclui tabaco na abertura.'});
+  assert.equal(out.status,200);
+  const next=await out.json();assert.notEqual(next.id,old.id);
+  const q=await (await review({env,request:request('/admin/review-data?view=pending&id='+old.id)})).json();
+  const proposal=q.items.find(x=>x.id===old.id);assert.ok(proposal?.reviewFingerprint);
+  const refused=await decide({env,request:request('/admin/review-data',{id:old.id,approve:true,reviewFingerprint:proposal.reviewFingerprint})});
+  assert.equal(refused.status,409);
+ }finally{d.close();}
+});
+
+test('Open Beauty Facts goes only to declared read endpoint; never uses missing evidence',async()=>{
+ const {publicBeautyCandidate}=await import('../lib/organic-editorial.js');
+ const code='6291108735411';let calls=0;
+ const mocked=async(url,opts)=>{
+  calls++;
+  assert.equal(new URL(url).origin,'https://world.openbeautyfacts.org');
+  assert.equal(new URL(url).pathname,'/api/v2/product/'+code+'.json');
+  assert.equal(opts.redirect,'error');
+  return Response.json({status:1,product:{code,product_name:'Asad',brands:'Lattafa',quantity:'100 ml'}});
+ };
+ assert.equal((await publicBeautyCandidate(code,{fetchImpl:mocked})).status,'candidate');
+ assert.equal((await publicBeautyCandidate('6291108735412',{fetchImpl:mocked})).status,'invalid');
+ assert.equal(calls,1);
+ assert.equal((await publicBeautyCandidate(code,{fetchImpl:async()=>new Response(null,{status:404})})).status,'missing');
+ assert.equal((await publicBeautyCandidate(code,{fetchImpl:async()=>new Response(null,{status:429})})).status,'unavailable');
+});
