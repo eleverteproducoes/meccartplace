@@ -1,3 +1,4 @@
+import { LINK_GATE_ERROR, LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { ensureTeam } from '../../lib/ai-team.js';
 import { approvedCreative,requestCreative } from '../../lib/social-creative.js';
 
@@ -9,7 +10,7 @@ export async function onRequestGet({env,request}){
  if(!/^story-reel-c-[a-f0-9]{24}(?:-[a-f0-9-]{36})?$/.test(id))return json({error:'Material inválido.'},400);
  try{
   const material=await approvedCreative(env.TRAFFIC_DB,id,url.origin);
-  return material?json({material}):json({error:'Aprove o material e confira se a campanha e o produto continuam válidos.'},409);
+  return material?json({material}):json({error:url.origin===LINK_GUARD_PREVIEW?LINK_GATE_ERROR+' Use a versão aprovada para a mesma loja.':'Aprove o material e confira se a campanha e o produto continuam válidos.'},409);
  }catch{return json({error:'Material indisponível.'},503);}
 }
 

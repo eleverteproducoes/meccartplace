@@ -1,4 +1,5 @@
-﻿import { reviewViews } from '../../lib/review-versions.js';
+﻿import { guardedCreative, LINK_GATE_ERROR, LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
+import { reviewViews } from '../../lib/review-versions.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import {
   AGENT_DEFS,
@@ -166,6 +167,7 @@ export async function onRequestPost({ request, env }) {
   if (body.action === 'creative_export') {
     const creative = await approvedCreative(env.TRAFFIC_DB, body.id, body.version);
     if (!creative) return Response.json({ error: 'A versão precisa de aprovação ou o preço deixou de ser válido. Recarregue o criativo.' }, { status: 409 });
+    if (origin===LINK_GUARD_PREVIEW&&!await guardedCreative(env.TRAFFIC_DB,creative))return Response.json({error:LINK_GATE_ERROR},{status:409});
     if (creative.reelScript.videoPlan) return Response.json({ error: 'Exporte esta montagem pelo Editor de Vídeo 9:16.' }, { status: 409 });
     return Response.json({ creative });
   }
@@ -193,6 +195,8 @@ export async function onRequestPost({ request, env }) {
     }
   }
   if (body.action === 'creative_status') {
+    if(origin===LINK_GUARD_PREVIEW&&body.status==='published')
+      return Response.json({error:'Use a Sala de Publicação para validar o link e registrar a publicação manual.'},{status:409});
     const ok = await updateCreativeStatus(env.TRAFFIC_DB, body.id, body.status, body.version);
     if (!ok) return Response.json({ error: 'A versão mudou ou a ação não está disponível. Recarregue o criativo.' }, { status: 409 });
     return await respond();

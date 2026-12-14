@@ -110,10 +110,22 @@ import {cents,today} from './finance-model.js';
    empty.append(n('p','',note),next);root.append(empty);
   }
  }
+ async function releaseRequest(action,id){
+  const r=await fetch('/admin/affiliate-link-guard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id}),cache:'no-store'});
+  const data=await r.json();
+  if(!r.ok)throw Error(data.error||'Confira o link de afiliado.');
+  return data;
+ }
+ async function copyChecked(c,withCaption){
+  try{
+   const result=await releaseRequest('campaign',c.id);
+   await copy(withCaption?[result.caption,result.url].filter(Boolean).join('\n\n'):result.url);
+  }catch(e){window.adminFeedback.set('marketing-message',e.message,'error');}
+ }
  function campaignCard(c,selected){
   const card=n('article','marketing-campaign'+(selected?' campaign-highlight':'')),head=n('div','marketing-campaign-head');head.append(n('strong','',c.name),n('span','marketing-tag',campaignStates[c.status]));
   const link=campaignLink(location.origin,c),info=n('div','marketing-stat');info.append(n('span','',channels[c.channel]+' · '+mediums[c.medium]),n('span','',date(c.date)),n('span','',num(c.views)+' visualizações'),n('span','',num(c.clicks)+' cliques'));
-  const actions=n('div','actions');actions.append(button('Copiar link',()=>copy(link)),button('Editar',()=>open(c)));
+  const actions=n('div','actions');actions.append(button('Copiar link',()=>organized?copyChecked(c,false):copy(link)),button('Editar',()=>open(c)));
   if(organized&&c.status==='planned'){
    actions.append(button('Encerrar rascunho',()=>open(c,{finish:true})));
    const item=n('label','draft-select'),checkbox=n('input','form-check-input');
@@ -145,7 +157,14 @@ import {cents,today} from './finance-model.js';
    });
    actions.append(ask);
   }
-  if(c.caption){actions.append(button('Copiar legenda + link',()=>copy(c.caption+'\n\n'+link)));card.append(head,info,n('p','marketing-link',link),n('p','',c.caption),actions)}else card.append(head,info,n('p','marketing-link',link),actions);
+  const checked=organized&&c.target!=='catalog';
+  const verification=n('a','btn btn-outline-secondary','Conferir link de afiliado');
+  verification.href='/admin/marketing?campanha='+encodeURIComponent(c.id)+'&produto='+encodeURIComponent(c.target)+'#links-afiliado';
+  if(checked)actions.append(verification);
+  if(c.caption)actions.append(button('Copiar legenda + link',()=>organized?copyChecked(c,true):copy(c.caption+'\n\n'+link)));
+  card.append(head,info,checked?n('p','hint','A cópia usa somente o link de afiliado conferido.'):n('p','marketing-link',link));
+  if(c.caption)card.append(n('p','',c.caption));
+  card.append(actions);
   return card;
  }
  function refreshBatch(){
@@ -256,16 +275,23 @@ import {cents,today} from './finance-model.js';
  };
  $('offer-draft-copy').onclick=async()=>{
   if(!offerDraft)return;
-  try{await navigator.clipboard.writeText(offerDraft.caption);window.adminFeedback.set('offer-draft-status','Legenda copiada.','success')}
-  catch{$('offer-draft-caption').select();draftStatus.textContent='Selecione e copie a legenda.'}
+  const draft=offerDraft; let content=draft.caption;
+  try{if(organized)content+='\n\n'+(await releaseRequest('product',draft.product.id)).url;}
+  catch(e){draftStatus.textContent=e.message;return;}
+  if(offerDraft!==draft)return;
+  try{await navigator.clipboard.writeText(content);window.adminFeedback.set('offer-draft-status','Legenda copiada.','success')}
+  catch{$('offer-draft-caption').value=content;$('offer-draft-caption').select();draftStatus.textContent='Selecione e copie o conteúdo exibido.'}
  };
  $('offer-draft-campaign').onclick=()=>{
   if(!offerDraft)return;
   open(null,{name:('Instagram · '+offerDraft.product.name).slice(0,100),target:offerDraft.product.id,caption:offerDraft.caption});
  };
- $('offer-draft-story').onclick=()=>{
+ $('offer-draft-story').onclick=async()=>{
   if(!offerDraft)return;
-  const draft=offerDraft,canvas=n('canvas');
+  const draft=offerDraft;
+  if(organized){try{await releaseRequest('product',draft.product.id);}catch(e){draftStatus.textContent=e.message;return;}}
+  if(offerDraft!==draft)return;
+  const canvas=n('canvas');
   canvas.width=1080;canvas.height=1920;
   const ctx=canvas.getContext('2d');
   if(!ctx){draftStatus.textContent='Este navegador não conseguiu gerar a imagem.';return}

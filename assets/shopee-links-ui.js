@@ -25,9 +25,9 @@ if(root){
    if(job.campaignStatus!=='planned')item.append(el('p','A campanha não está mais planejada. Este registro fica no histórico.'));
    if(/^https:\/\/(s\.shopee\.com\.br|shope\.ee)\/[a-zA-Z0-9]{4,40}$/.test(job.link)){
     const field=el('input','');field.type='url';field.readOnly=true;field.className='form-control';field.value=job.link;field.setAttribute('aria-label','Link de afiliado da campanha '+job.name);
-    const copy=el('button','Copiar link');copy.type='button';copy.className='btn btn-outline-secondary mt-2';
-    copy.onclick=async()=>{try{await navigator.clipboard.writeText(job.link);notice.textContent='Link copiado.';}catch{field.select();notice.textContent='Selecione e copie o endereço exibido.';}};
-    item.append(field,copy);
+    const verify=el('a','Conferir para divulgação');verify.className='btn btn-outline-secondary mt-2';
+    verify.href='/admin/marketing?campanha='+encodeURIComponent(job.campaignId)+'#links-afiliado';
+    item.append(field,verify);
    }
    results.append(item);
   }

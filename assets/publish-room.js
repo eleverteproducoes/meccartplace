@@ -537,7 +537,7 @@
       $('pub-handoff-record').hidden = packet.status === 'published';
       $('pub-handoff-record').disabled = false;
       $('pub-handoff-packet').hidden = false;
-      $('pub-handoff-status').textContent = packet.tracked ? 'Link atribuído à campanha ativa.'
+      $('pub-handoff-status').textContent = packet.affiliateVerified ? 'Link de afiliado conferido; consulte as conversões no parceiro.' : packet.tracked ? 'Link atribuído à campanha ativa.'
         : 'Link direto para o produto na vitrine. Atribuição disponível com uma campanha ativa.';
     } catch (error) { if (ticket === handoffTicket) $('pub-handoff-status').textContent = error.message; }
     finally { if (ticket === handoffTicket) $('pub-handoff-prepare').disabled = false; }
@@ -554,7 +554,8 @@
     } catch (error) {
       if (ticket !== handoffTicket) return;
       $('pub-handoff-status').textContent = error.message;
-      $('pub-handoff-caption').select();
+      if(location.hostname!=='feature-control-theme.meccartplace.pages.dev')$('pub-handoff-caption').select();
+      else { $('pub-handoff-packet').hidden=true; handoffPacket=null; }
     }
   };
 

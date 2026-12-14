@@ -30,7 +30,7 @@ try{
   {...campaignFixture,id:'c-'+'b'.repeat(24),name:'Campanha que já está ativa',status:'active',clicks:2,views:5},
   {...campaignFixture,id:'c-'+'c'.repeat(24),name:'Rascunho WhatsApp',channel:'whatsapp',medium:'message'},
   {...campaignFixture,id:'c-'+'d'.repeat(24),name:'Encerrada antes do teste',status:'finished'}];
- let campaignWrites=0,shopeeJob=null;
+ let campaignWrites=0,shopeeJob=null,linkProof=false;
  const shopeeOrigin='https://shopee.com.br/product/123/456';
 
  const difference={label:'Preço',before:'R$ 159,90',after:'R$ 149,90'};
@@ -95,6 +95,20 @@ try{
      const payload=route.request().postDataJSON();
      assert.deepEqual(payload,{campaignId:plannedId,action:'queue',origin:shopeeOrigin,confirmed:true});
      shopeeJob={campaignId:plannedId,origin:shopeeOrigin,label:'mc'+plannedId.replaceAll('-',''),link:'',state:'queued',name:campaignFixture.name,campaignStatus:'planned'};
+   }
+   if(p==='/admin/affiliate-link-guard'){
+     const proofListing='https://produto.mercadolivre.com.br/MLB-123456789-asad';
+     if(route.request().method()==='POST'){
+       const payload=route.request().postDataJSON();
+       if(payload.action==='campaign'){
+         assert.equal(payload.id,plannedId);
+         return linkProof?route.fulfill({json:{url:body.link,caption:campaignFixture.caption}}):
+          route.fulfill({status:409,json:{error:'Confira o link de afiliado antes de liberar.'}});
+       }
+       assert.deepEqual(payload,{action:'verify',scope:'catalog',productId:body.id,link:body.link,listing:proofListing,confirmed:true});
+       linkProof=true;
+     }
+     return route.fulfill({json:{products:[{id:body.id,name:body.name,link:body.link,listing:linkProof?proofListing:'',confirmed:linkProof}],shopee:[]}});
    }
    const data={
     '/admin/team-data':{items:url.searchParams.get('id')===editorialId?[organic]:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
@@ -200,6 +214,19 @@ try{
  await shopee.getByRole('checkbox').check();
  await shopee.getByRole('button',{name:'Salvar solicitação'}).click();
  await shopee.getByText('Na fila da API',{exact:false}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
+ await page.goto(base+'/admin/marketing?campanha='+plannedId+'#campanhas');
+ const toCheck=page.locator('.campaign-highlight');
+ await toCheck.getByRole('button',{name:'Copiar link',exact:true}).click();
+ await page.locator('#marketing-message').filter({hasText:'Confira o link de afiliado antes de liberar.'}).waitFor();
+ await toCheck.getByRole('link',{name:'Conferir link de afiliado'}).click();
+ const verify=page.locator('#links-afiliado');
+ await verify.getByRole('heading',{name:'Links de afiliado',exact:true}).waitFor();
+ await page.waitForFunction(()=>document.querySelector('#release-item')?.value==='catalog:lattafa-asad');
+ await verify.getByLabel('Anúncio direto do mesmo produto').fill('https://produto.mercadolivre.com.br/MLB-123456789-asad');
+ await verify.getByRole('checkbox').check();
+ await verify.getByRole('button',{name:'Confirmar link'}).click();
+ await verify.getByText('Link conferido. A publicação continua manual.').waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  await page.goto(base+'/admin/marketing#campanhas');
  const list=page.locator('#marketing-campaigns');

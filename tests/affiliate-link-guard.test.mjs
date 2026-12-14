@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { ensureMarketing } from '../lib/marketing.js';
+import { ensureShopeeLinks } from '../lib/shopee-links.js';
+import { confirmReleaseLink, releaseDestination, guardedCampaign, guardedCreative, verifiedMercadoLivreInput, LINK_GUARD_PREVIEW } from '../lib/affiliate-link-guard.js';
+import { onRequestPost as marketing } from '../functions/admin/marketing-data.js';
+import { onRequestPost as release } from '../functions/admin/affiliate-link-guard.js';
+const live=Date.now();
+const product={id:'lattafa-asad',name:'Asad 100 ml',category:'Perfume',description:'EDP tradicional 100 ml',link:'https://meli.la/test123',visible:true};
+const campaignId='c-8b7e73f832d7fee5099a3cc6', listing='https://produto.mercadolivre.com.br/MLB-123456789-asad';
+const ml={scope:'catalog',productId:product.id,link:product.link,listing,confirmed:true};
+const sh={scope:'shopee',productId:product.id,campaignId,link:'https://s.shopee.com.br/TestLink123',listing:'https://shopee.com.br/product/123/456',confirmed:true};
+async function fixture(){
+ const sql=new DatabaseSync(':memory:');
+ const db={
+  prepare(query){const s=sql.prepare(query);let p=[];const o={bind(...a){p=a;return o;},
+   async run(){return {meta:{changes:Number(s.run(...p).changes)}};},async first(){return s.get(...p);},async all(){return {results:s.all(...p)};}};return o;},
+  async batch(s){return Promise.all(s.map(x=>x.all()));}
+ };
+ await ensureMarketing(db);
+ await ensureShopeeLinks(db);
+ sql.exec('CREATE TABLE site_versions (revision INTEGER PRIMARY KEY,content TEXT)');
+ const version=p=>sql.prepare('INSERT INTO site_versions(content) VALUES (?)').run(JSON.stringify({products:[p],fields:{}}));
+ version(product);
+ const c={id:campaignId,target:product.id,status:'planned',name:'Editorial Asad',channel:'instagram',medium:'social',date:'2026-12-14',caption:'Publicidade | Link de afiliado.'};
+ sql.prepare('INSERT INTO marketing_campaigns VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(c.id,c.name,c.channel,c.medium,c.status,c.date,c.caption,c.target,live,live,1);
+ return {sql,db,version,c};
+}
+const request=(path,payload,origin=LINK_GUARD_PREVIEW)=>{
+ const body=JSON.stringify(payload);
+ return new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(body))},body});
+};
+test('direct links require same Mercado Livre listing and affiliate marker; spoofed domains fail',()=>{
+ assert.equal(verifiedMercadoLivreInput(ml.link,listing),true);
+ assert.equal(verifiedMercadoLivreInput('https://meli.la.invalid/TestLink',listing),false);
+ assert.equal(verifiedMercadoLivreInput(listing,listing),false);
+ assert.equal(verifiedMercadoLivreInput(listing+'?matt_tool=123',listing),true);
+ assert.equal(verifiedMercadoLivreInput(listing+'?matt_tool=123',listing.replace('123456789','987654321')),false);
+});
+test('blocks release and activation without verification, then permits exact checked link only',async()=>{
+ const {db,version,c}=await fixture(), env={TRAFFIC_DB:db};
+ const activate=()=>marketing({env,request:request('/admin/marketing-data',{campaign:{...c,status:'active'},version:1})});
+ assert.equal((await activate()).status,409);
+ assert.equal((await release({env,request:request('/admin/affiliate-link-guard',{action:'campaign',id:campaignId})})).status,409);
+ assert.equal(await confirmReleaseLink(db,{...ml,confirmed:false}),false);
+ assert.equal(await confirmReleaseLink(db,ml),true);
+ const ready=await release({env,request:request('/admin/affiliate-link-guard',{action:'campaign',id:campaignId})});
+ assert.deepEqual(await ready.json(),{url:ml.link,caption:c.caption});
+ assert.equal((await activate()).status,200);
+ assert.equal(await releaseDestination(db,{productId:product.id,now:live+31*86400000}),null);
+ version({...product,description:'Agora a variante é de 25 ml'});
+ assert.equal(await guardedCampaign(db,LINK_GUARD_PREVIEW,campaignId),null);
+});
+test('Shopee job blocks fallback; only exact ready link works and other merchant copy fails',async()=>{
+ const {db,sql}=await fixture();
+ await confirmReleaseLink(db,ml);
+ sql.prepare('INSERT INTO shopee_link_jobs VALUES (?,?,?,?,?,?,?,?)').run(campaignId,product.id,sh.listing,'test','', 'queued',live,live);
+ assert.equal(await guardedCampaign(db,LINK_GUARD_PREVIEW,campaignId),null);
+ assert.equal(await confirmReleaseLink(db,sh),false);
+ sql.prepare("UPDATE shopee_link_jobs SET state='generated',short_url=?").run(sh.link);
+ assert.equal(await confirmReleaseLink(db,{...sh,link:'https://s.shopee.com.br/OutroLink'}),false);
+ assert.equal(await guardedCampaign(db,LINK_GUARD_PREVIEW,campaignId),null);
+ assert.equal(await confirmReleaseLink(db,sh),true);
+ assert.equal((await guardedCampaign(db,LINK_GUARD_PREVIEW,campaignId)).url,sh.link);
+ const creative={campaign_id:campaignId,product_id:product.id,reelScript:{affiliateLink:ml.link},caption:'Confira no Mercado Livre.'};
+ assert.equal(await guardedCreative(db,creative),null);
+ sql.exec("UPDATE marketing_campaigns SET caption='Confira no Mercado Livre.'");
+ assert.equal(await guardedCampaign(db,LINK_GUARD_PREVIEW,campaignId),null);
+});
