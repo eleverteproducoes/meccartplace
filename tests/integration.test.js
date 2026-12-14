@@ -2155,3 +2155,75 @@ test('web citations reject unsafe or non-HTTPS URLs',()=>{
  ]}]}]});
  assert.deepEqual(sources.map(source=>source.url),['https://reviews.example/item']);
 });
+
+test('scheduled Worker compares matching offers in admin without Gemini or publishing', async t => {
+ const { default: worker }=await import('../automation-worker/index.js');
+ const { onRequestGet: health }=await import('../functions/admin/offer-health.js');
+ const d=db();
+ try {
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id<>'priceintel'").run();
+  const {products}=await readSite(d);
+  const product=products.find(p=>p.visible);
+  const magalu='https://www.magazineluiza.com.br/exemplo';
+  const meli='https://produto.mercadolivre.com.br/exemplo';
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:18000,source:'magalu',referenceUrl:magalu});
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:17000,source:'mercadolivre',referenceUrl:meli});
+  t.mock.method(globalThis,'fetch',async url=>{
+   const price = new Map([[magalu,149.90],[meli,159.90]]).get(new URL(url).href);
+   assert.ok(price, 'only the registered public references, no paid search');
+   const data={'@type':'Product',name:product.name,gtin13:'4006381333931',offers:{
+    '@type':'Offer',priceCurrency:'BRL',price,availability:'https://schema.org/InStock',
+    priceSpecification:{priceCurrency:'BRL',price,paymentMethod:'Pix'},
+   }};
+   return new Response('<script type="application/ld+json">'+JSON.stringify(data)+'</script>',{headers:{'Content-Type':'text/html'}});
+  });
+  const waiting=[],env={TRAFFIC_DB:d,AI_TEAM_SCHEDULED:'1'};
+  await worker.scheduled({},env,{waitUntil(promise){waiting.push(promise)}});
+  await Promise.all(waiting);
+  const response=await health({env});
+  assert.equal(response.status,200);
+  const review=(await response.json()).offers.find(row=>row.id===product.id).cloudReview;
+  assert.equal(review.status,'cross_store');
+  assert.equal(review.current.amount,14990);
+  assert.equal(review.current.referenceUrl,magalu);
+  assert.equal(review.current.payment,'Pix');
+  assert.ok(review.current.checkedAt>0);
+  assert.equal(review.offers.length,2);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS count FROM ai_creatives WHERE status='published'").first()).count,0);
+  await d.prepare("UPDATE offer_reference_checks SET result='gone' WHERE reference_url=?").bind(magalu).run();
+  const after=await health({env});
+  assert.equal((await after.json()).offers.find(row=>row.id===product.id).cloudReview.status,'insufficient');
+ } finally { d.close(); }
+});
+
+test('cloud price review rejects stale, incompatible, and ambiguous cross-store evidence', async()=>{
+ const {evaluateCloudPrices,comparisonIdentity}=await import('../lib/cloud-price-review.js');
+ const now=Date.now(), t=now-1000, DAY=86400000;
+ const a={checked_at:t,last_checked:t,last_result:'available',provider:'magalu',
+  amount:10000,gtin:'04006381333931',payment:'Pix',reference_url:'https://magazineluiza.com.br/a'};
+ const b={...a,provider:'mercadolivre',amount:9000,reference_url:'https://mercadolivre.com.br/a'};
+ assert.equal(evaluateCloudPrices([a,b],now).status,'cross_store');
+ for(const ineligible of [
+  {...b,payment:'Boleto'}, {...b,payment:''}, {...b,gtin:''}, {...b,gtin:'00000000000017'},
+  {...b,checked_at:now-DAY-1,last_checked:now-DAY-1}, {...b,last_result:'unavailable'},
+  {...b,checked_at:now+1,last_checked:now+1}, {...b,provider:'magalu'},
+ ]) assert.equal(evaluateCloudPrices([a,ineligible],now).status,'insufficient');
+ const history=evaluateCloudPrices([a,{...a,checked_at:t-DAY,amount:12000}],now);
+ assert.equal(history.status,'history_only');
+ assert.equal(history.deltaCents,-2000);
+ assert.equal(comparisonIdentity({gtin13:'4006381333932'},{price:100,acceptedPaymentMethod:'Pix'}).gtin,'');
+ assert.equal(comparisonIdentity({gtin13:'4006381333931'},{price:100,acceptedPaymentMethod:'Pix'}).payment,'');
+ assert.equal(comparisonIdentity({gtin13:'4006381333931'},{price:100,priceSpecification:{
+  paymentMethod:'Pix',price:100,priceCurrency:'BRL',eligibleQuantity:{minValue:2}
+ }}).payment,'');
+});
+
+test('Preview sync script rejects any other API host before asking for a key', async()=>{
+ const {spawnSync}=await import('node:child_process');
+ for(const target of ['https://meccartplace.pages.dev','https://feature-control-theme.meccartplace.pages.dev.example.net','', 'https://feature-control-theme.meccartplace.pages.dev@meccartplace.pages.dev']){
+  const run=spawnSync(process.execPath,['sync-precos.mjs','--url='+target],{encoding:'utf8',timeout:2000});
+  assert.equal(run.status,2);
+  assert.match(run.stderr,/aceita somente/);
+ }
+});

@@ -1,10 +1,16 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 import readline from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 
 const args = process.argv.slice(2);
 const argVal = (prefix) => (args.find(a => a.startsWith(prefix)) || '').slice(prefix.length);
-const base = (argVal('--url=') || 'https://meccartplace.pages.dev').replace(/\/+$/, '');
+const preview = 'https://feature-control-theme.meccartplace.pages.dev';
+const urlArgs = args.filter(a => a === '--url' || a.startsWith('--url='));
+const base = (urlArgs[0] ? argVal('--url=') : preview).replace(/\/+$/, '');
+if (urlArgs.length > 1 || base !== preview) {
+  console.error('O coletor de testes aceita somente: ' + preview);
+  process.exit(2);
+}
 const auto = args.includes('--auto');
 let syncKey = argVal('--key=') || process.env.MECCART_SYNC_KEY || '';
 
@@ -42,7 +48,7 @@ function extractPriceCents(html, productName) {
 }
 
 console.log(`1/3 Buscando produtos em ${base}/api/sync-prices...`);
-const listRes = await fetch(`${base}/api/sync-prices`, { headers: apiHeaders, signal: AbortSignal.timeout(20000) });
+const listRes = await fetch(`${base}/api/sync-prices`, { headers: apiHeaders, redirect: 'error', signal: AbortSignal.timeout(20000) });
 if (!listRes.ok) throw new Error(`HTTP ${listRes.status} ao buscar produtos`);
 const { products = [] } = await listRes.json();
 if (!products.length) {
@@ -80,6 +86,7 @@ if (!auto) {
 console.log(`3/3 Sincronizando com ${base}/api/sync-prices...`);
 const postRes = await fetch(`${base}/api/sync-prices`, {
   method: 'POST',
+  redirect: 'error',
   headers: { ...apiHeaders, 'Content-Type': 'application/json' },
   body: JSON.stringify({ items }),
   signal: AbortSignal.timeout(20000),

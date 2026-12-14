@@ -4,7 +4,8 @@ import { ensureMarketing } from '../../lib/marketing.js';
 import { readSite } from '../../lib/site.js';
 import { ensureTeam } from '../../lib/ai-team.js';
 import { comparePricesBySource } from '../../lib/offer-history.js';
-import { inspectProductNow } from '../../lib/offer-reference-audit.js';
+import { ensureReferenceAudit, inspectProductNow } from '../../lib/offer-reference-audit.js';
+import { cloudPriceReview, ensureCloudPriceReview } from '../../lib/cloud-price-review.js';
 
 const headers = { 'Cache-Control': 'no-store' };
 
@@ -12,6 +13,7 @@ export async function onRequestGet({ env }) {
   const db = env.TRAFFIC_DB;
   try {
     const [site, monitor] = await Promise.all([readSite(db), state(db), ensureMarketing(db), ensureTeam(db)]);
+    const reviewReady = Promise.all([ensureCloudPriceReview(db), ensureReferenceAudit(db)]).then(() => true, () => false);
     const now = Date.now();
     const [checks, campaigns, decisions, references] = await Promise.all([
       inspectVisibleOffers(db, site, now, monitor),
@@ -30,9 +32,16 @@ export async function onRequestGet({ env }) {
         return product ? comparePricesBySource(db, product).catch(() => ({ sources: [], bestSource: '', bestAmount: 0, spreadCents: 0 })) : Promise.resolve({ sources: [], bestSource: '', bestAmount: 0, spreadCents: 0 });
       })
     );
+    const reviews = await Promise.all(checks.map(offer => {
+      const product = site.products.find(p => p.id === offer.id);
+      return product ? reviewReady.then(ready => ready ? cloudPriceReview(db, product, now) : Promise.reject()).catch(() => ({
+        status:'unavailable', reason:'Não foi possível ler as cotações agendadas.'
+      })) : null;
+    }));
     const offers = checks.map((offer, i) => ({
       ...offer,
       comparison: comparisons[i],
+      cloudReview: reviews[i],
       referenceChecks: references.results.filter(row => row.product_id === offer.id).slice(0, 5)
         .map(({ reference_url, checked_at, result, streak }) => ({ checkedAt:checked_at, result, streak, listing:reference_url === offer.link })),
       campaigns: campaigns.results.filter(row => row.target === offer.id).slice(0, 5),

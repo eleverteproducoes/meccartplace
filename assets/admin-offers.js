@@ -48,6 +48,36 @@ function renderCompare(offers) {
     head.append(badge);
     card.append(head);
 
+    const review = item.cloudReview;
+    if (review) {
+      const panel = document.createElement('div');
+      panel.className = 'hint';
+      const title = document.createElement('strong');
+      const labels = { cross_store:'Recomendação para revisão', history_only:'Somente histórico do anúncio',
+        insufficient:'Dados insuficientes', unavailable:'Comparador indisponível' };
+      title.textContent = labels[review.status] || 'Conferência automática';
+      const reason = document.createElement('p');
+      reason.textContent = review.reason;
+      panel.append(title, reason);
+      const observations = review.offers || [review.current, review.previous].filter(Boolean);
+      for (const obs of observations) {
+        const line = document.createElement('p');
+        const date = new Date(obs.checkedAt).toLocaleString('pt-BR', { timeZone:'America/Sao_Paulo' });
+        line.textContent = [SOURCE_LABELS[obs.provider] || obs.provider, money.format(obs.amount / 100), obs.payment, date].filter(Boolean).join(' · ');
+        const ref = safeHttps(obs.referenceUrl);
+        if (ref) {
+          const a = document.createElement('a');
+          a.href = ref;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = 'Abrir fonte';
+          line.append(document.createTextNode(' · '), a);
+        }
+        panel.append(line);
+      }
+      card.append(panel);
+    }
+
     const comp = item.comparison || { sources: [], bestSource: '', bestAmount: 0, spreadCents: 0 };
     const sources = Array.isArray(comp.sources) ? comp.sources : [];
     if (sources.length) withCompare++;
@@ -57,15 +87,15 @@ function renderCompare(offers) {
     if (!sources.length) {
       list.textContent = 'Nenhuma cotação registrada nos últimos 7 dias.';
     } else {
+      list.append(document.createTextNode('Cotações registradas (podem ter condições diferentes):'));
       const ul = document.createElement('ul');
       ul.style.margin = '0';
       ul.style.paddingLeft = '18px';
       for (const s of sources) {
         const li = document.createElement('li');
-        const isBest = comp.bestSource === s.source && sources.length > 1;
         const label = document.createElement('strong');
         label.textContent = (SOURCE_LABELS[s.source] || s.label || s.source) + ': ';
-        li.append(label, document.createTextNode(money.format(s.amount / 100) + (isBest ? ' (menor preço sem frete) ' : ' ')));
+        li.append(label, document.createTextNode(money.format(s.amount / 100) + ' '));
         const ref = safeHttps(s.referenceUrl);
         if (ref) {
           const a = document.createElement('a');
@@ -79,12 +109,7 @@ function renderCompare(offers) {
         ul.append(li);
       }
       list.append(ul);
-      if (comp.spreadCents > 0) {
-        const diff = document.createElement('p');
-        diff.style.margin = '6px 0 0';
-        diff.textContent = `Diferença entre fontes: ${money.format(comp.spreadCents / 100)}`;
-        list.append(diff);
-      }
+
     }
     card.append(list);
     const referenceStates = { available:'compatível com a cotação', changed:'preço mudou', gone:'anúncio não encontrado',

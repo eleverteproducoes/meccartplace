@@ -1,10 +1,13 @@
 ﻿param(
-  [string]$TargetUrl = "https://meccartplace.pages.dev",
+  [string]$TargetUrl = "https://feature-control-theme.meccartplace.pages.dev",
   [string]$SyncKey = $env:MECCART_SYNC_KEY,
   [switch]$Auto
 )
 
 $ErrorActionPreference = "Stop"
+$preview = "https://feature-control-theme.meccartplace.pages.dev"
+$base = $TargetUrl.TrimEnd("/")
+if ($base -cne $preview) { throw "O coletor de testes aceita somente: $preview" }
 if (-not $SyncKey) {
   $sec = Read-Host "Digite a SYNC_PRICE_KEY" -AsSecureString
   $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
@@ -13,10 +16,9 @@ if (-not $SyncKey) {
 if (-not $SyncKey) { throw "SYNC_PRICE_KEY não informada." }
 
 $headers = @{ "x-sync-key" = $SyncKey }
-$base = $TargetUrl.TrimEnd("/")
 
 Write-Host "1/3 Buscando produtos em $base/api/sync-prices..." -ForegroundColor Cyan
-$res = Invoke-RestMethod -Uri "$base/api/sync-prices" -Headers $headers -Method Get -TimeoutSec 20
+$res = Invoke-RestMethod -Uri "$base/api/sync-prices" -Headers $headers -Method Get -MaximumRedirection 0 -TimeoutSec 20
 $products = $res.products
 if (-not $products -or $products.Count -eq 0) {
   Write-Host "Nenhum produto visível retornado." -ForegroundColor Yellow
@@ -101,5 +103,5 @@ if (-not $Auto) {
 
 Write-Host "3/3 Sincronizando com $base/api/sync-prices..." -ForegroundColor Cyan
 $payload = @{ items = $items } | ConvertTo-Json -Depth 4
-$out = Invoke-RestMethod -Uri "$base/api/sync-prices" -Headers $headers -Method Post -ContentType "application/json" -Body $payload -TimeoutSec 20
+$out = Invoke-RestMethod -Uri "$base/api/sync-prices" -Headers $headers -Method Post -MaximumRedirection 0 -ContentType "application/json" -Body $payload -TimeoutSec 20
 Write-Host "Concluído! $($out.saved) produto(s) atualizado(s) no D1." -ForegroundColor Green
