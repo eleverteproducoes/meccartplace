@@ -278,3 +278,8 @@
   .ig-story-chrome, .ig-reel-chrome { animation: pubChromeIn var(--ui-duration) ease-out; }
   @keyframes pubChromeIn { from { opacity: .45 } to { opacity: 1 } }
 }
+#pub-decisions-filters[hidden],#pub-decisions-list textarea[hidden]{display:none}
+#pub-decisions-filters button[aria-pressed=true]{color:var(--text);border-color:var(--text);font-weight:700}
+.pub-decision-row{padding:.85rem 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.pub-decision-row h3{font-size:1.05rem;margin-bottom:.3rem}
+.pub-decision-row .actions{flex-wrap:wrap}

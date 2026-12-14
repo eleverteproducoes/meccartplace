@@ -1,6 +1,8 @@
+import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const modern=request&&new URL(request.url).origin===REVIEW_PREVIEW;
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sala de Publicação (Story &amp; Reel) | MECCARTPLACE</title>
@@ -10,7 +12,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/team.css">
 <link rel="stylesheet" href="/assets/publish-room.css">
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/publish-room.js" defer></script>
+<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script>':''}
 </head><body>${sidebar('/admin/publicacao')}<main>
 <header class="page-header">
   <div>
@@ -23,11 +25,24 @@ export function onRequestGet() {
     <a href="/admin/conexoes" class="btn btn-outline-secondary">Redes e Mídias</a>
   </div>
 </header>
-${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']])}
+${workspaceLinks([...(modern?[['decisoes-publicacao','Decisões de revisão']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']])}
 
-<p id="pub-status" role="status"></p>
+${modern?`<section class="card panel" id="decisoes-publicacao">
+ <div class="panel-header"><div><h2>Decisões de revisão</h2><p class="hint">Use apenas a versão que continua aprovada. Se a revisão mudar, a liberação também muda.</p></div>
+  <button type="button" id="pub-decisions-refresh" class="btn btn-outline-secondary">Atualizar decisões</button></div>
+ <p role="status" class="hint" id="pub-decisions-status">Carregando decisões…</p>
+ <div class="actions" id="pub-decisions-filters" role="group" aria-label="Situação da publicação" hidden>
+  <button class="btn btn-outline-secondary" type="button" data-decision="ready">Liberadas</button>
+  <button class="btn btn-outline-secondary" type="button" data-decision="hold">Com pendência</button>
+  <button class="btn btn-outline-secondary" type="button" data-decision="review">Em revisão</button>
+  <button class="btn btn-outline-secondary" type="button" data-decision="closed">Não liberadas</button>
+  <button class="btn btn-outline-secondary" type="button" data-decision="recorded">Envios registrados</button>
+ </div>
+ <div id="pub-decisions-list"></div>
+ </section>`:''}
+<p id="pub-status" role="status"${modern?' data-workspace-for="editar-criativo"':''}></p>
 
-<section class="card panel" style="margin-bottom:18px">
+<section class="card panel" style="margin-bottom:18px"${modern?' data-workspace-for="editar-criativo"':''}>
   <div class="pub-top-bar">
     <div class="pub-field" style="flex:1;min-width:220px">
       <label for="pub-creative-select">Carregar criativo da Maya</label>
@@ -152,7 +167,7 @@ ${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicaca
       <button id="pub-dl-story" type="button" class="btn btn-outline-primary">Baixar Story PNG</button>
       <button id="pub-dl-reel" type="button" class="btn btn-outline-primary">Baixar Vídeo Reel</button>
       <button id="pub-copy-caption" type="button" class="btn btn-outline-secondary">Copiar legenda aprovada</button>
-      <button id="pub-copy-whatsapp" type="button" class="btn btn-outline-success">Copiar disparo WhatsApp</button>
+      <button id="pub-copy-whatsapp" type="button" class="btn btn-outline-success">${modern?'Copiar versão aprovada p/ WhatsApp':'Copiar disparo WhatsApp'}</button>
     </div>
     <p class="hint">Salvar uma edição exige nova aprovação no Estúdio da Maya. A exportação usa a versão salva.</p>
     <section class="card panel mt-3" aria-labelledby="pub-handoff-title">

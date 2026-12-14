@@ -1,3 +1,4 @@
+import { campaignReviewPermits } from '../../lib/review-publication-choice.js';
 import { LINK_GUARD_PREVIEW, LINK_GATE_ERROR, releaseDestination, compatibleReleaseText } from '../../lib/affiliate-link-guard.js';
 import { ensureMarketing,marketingData,saveCampaign,finishCampaignDrafts } from '../../lib/marketing.js';
 const fail=(error,status)=>Response.json({error},{status});
@@ -25,6 +26,7 @@ export async function onRequestPost({env,request}){
   if(new URL(request.url).origin===LINK_GUARD_PREVIEW&&c?.status==='active'){
    const destination=c.target==='catalog'?{url:'',partner:'catalog'}:await releaseDestination(db,{productId:c.target,id:c.id});
    if(!destination||!compatibleReleaseText(c.caption,destination))return fail(LINK_GATE_ERROR,409);
+   if(!await campaignReviewPermits(db,c.id,c.target,c.caption))return fail('A versão mais recente não está aprovada em Revisões.',409);
   }
   if(!await saveCampaign(db,body.campaign,body.version))return fail('Confira os campos, o produto e a versão da campanha.',409);
   return onRequestGet({env,request});

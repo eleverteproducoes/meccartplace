@@ -5,6 +5,7 @@ import { onRequestGet as marketing } from '../functions/admin/marketing.js';
 import { pilotEditorial } from '../lib/organic-editorial.js';
 import { onRequestGet as admin } from '../functions/admin/index.js';
 import { onRequestGet as reviews } from '../functions/admin/revisoes.js';
+import { onRequestGet as publica } from '../functions/admin/publicacao.js';
 import { onRequestGet as offers } from '../functions/admin/ofertas.js';
 
 const require=createRequire(import.meta.url);
@@ -30,7 +31,7 @@ try{
   {...campaignFixture,id:'c-'+'b'.repeat(24),name:'Campanha que já está ativa',status:'active',clicks:2,views:5},
   {...campaignFixture,id:'c-'+'c'.repeat(24),name:'Rascunho WhatsApp',channel:'whatsapp',medium:'message'},
   {...campaignFixture,id:'c-'+'d'.repeat(24),name:'Encerrada antes do teste',status:'finished'}];
- let campaignWrites=0,shopeeJob=null,linkProof=false;
+ let campaignWrites=0,shopeeJob=null,linkProof=false,reviewRevoked=false,publicationRequests=0;
  const shopeeOrigin='https://shopee.com.br/product/123/456';
 
  const difference={label:'Preço',before:'R$ 159,90',after:'R$ 149,90'};
@@ -52,8 +53,8 @@ try{
      const type=p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'application/octet-stream';
      return route.fulfill({status:200,contentType:type,body:readFileSync('.'+p)});
    }
-   if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'||p==='/admin/marketing'){
-     const response=(p==='/admin'?admin:p==='/admin/ofertas'?offers:p==='/admin/marketing'?marketing:reviews)({request:new Request(url)});
+   if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'||p==='/admin/marketing'||p==='/admin/publicacao'){
+     const response=(p==='/admin'?admin:p==='/admin/ofertas'?offers:p==='/admin/marketing'?marketing:p==='/admin/publicacao'?publica:reviews)({request:new Request(url)});
      return route.fulfill({status:response.status,contentType:'text/html',body:await response.text()});
    }
    if(p==='/admin/review-data'&&route.request().method()==='POST'){
@@ -110,8 +111,16 @@ try{
      }
      return route.fulfill({json:{products:[{id:body.id,name:body.name,link:body.link,listing:linkProof?proofListing:'',confirmed:linkProof}],shopee:[]}});
    }
+   if(p==='/admin/review-publication'&&route.request().method()==='POST'){
+     const payload=route.request().postDataJSON();
+     assert.deepEqual(payload,{action:'prepare',id:editorialId,version:'d'.repeat(64)});
+     publicationRequests++;
+     return route.fulfill({status:409,json:{error:'A revisão mudou. Confira a versão atual antes de divulgar.'}});
+   }
    const data={
-    '/admin/team-data':{items:url.searchParams.get('id')===editorialId?[organic]:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
+    '/admin/review-publication':{items:[{id:editorialId,state:reviewRevoked?'closed':'ready',kind:'organic_editorial',title:'Editorial do Asad',version:'d'.repeat(64),
+      reason:reviewRevoked?'Proposta rejeitada.':'Versão revisada e link conferido.',review:'/admin/revisoes?id='+editorialId+'#propostas'}]},
+    '/admin/team-data':{creatives:[],publishQueue:[],items:url.searchParams.get('id')===editorialId?[organic]:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
     '/admin/editorial-data':{products:[{...body,brief:pilotEditorial,status:queued?'awaiting_review':'ready',proposalId:queued?editorialId:''}]},
     '/admin/marketing-flow':{review:{count:1,items:[{id:editorialId,name:'Editorial do Asad',label:'Aguardando revisão',note:'Aprovar cria apenas um rascunho.',action:'Abrir revisão',href:'/admin/revisoes?id='+editorialId+'#propostas'}]},
       blocked:{count:1,items:[{id:plannedId,name:campaignFixture.name,label:'Falta conferir o link de afiliado',note:'O link ainda não foi confirmado.',action:'Conferir link',href:'/admin/marketing?campanha='+plannedId+'&produto='+body.id+'#links-afiliado'}]},
@@ -292,6 +301,19 @@ try{
  await list.getByText('Asad editorial recente',{exact:true}).waitFor();
  await list.getByText('Rascunho anterior',{exact:true}).waitFor();
  assert.equal(campaignRows.length,5);
+ await page.goto(base+'/admin/publicacao?revisao='+editorialId+'#decisoes-publicacao');
+ const sala=page.locator('#decisoes-publicacao');
+ await sala.getByRole('heading',{name:'Decisões de revisão'}).waitFor();
+ const prepared=sala.getByRole('button',{name:'Copiar legenda e link'});
+ await prepared.waitFor();
+ reviewRevoked=true;
+ await prepared.click();
+ await sala.getByText('A revisão mudou. Confira a versão atual antes de divulgar.',{exact:true}).waitFor();
+ await sala.getByRole('button',{name:'Não liberadas · 1'}).click();
+ await sala.getByText('Legenda editorial · Proposta rejeitada.',{exact:true}).waitFor();
+ assert.equal(await prepared.count(),0);
+ assert.equal(publicationRequests,1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  assert.equal(errors.length,0,errors.join('\n'));
  console.log('Admin: menu e tema no desktop; 320/375/760 px, foco, bloqueio do Asad, evidências e volta no celular.');
 }finally{await browser.close();}

@@ -301,6 +301,9 @@ function render(item) {
       links.append(external);
     }
   }
+  if(modern&&query.get('origem')==='publicacao')section.append(link('Voltar à Sala de Publicação','/admin/publicacao?revisao='+encodeURIComponent(item.id)+'#decisoes-publicacao'));
+  if(modern&&['organic_editorial','campaign_draft','social_creative'].includes(item.kind)&&['applied','reviewed'].includes(item.status))
+    section.append(link('Acompanhar na Sala de Publicação','/admin/publicacao?revisao='+encodeURIComponent(item.id)+'#decisoes-publicacao'));
   if(modern&&view!=='history'&&item.versionGroup)
     links.append(link('Histórico deste assunto','/admin/revisoes?view=history&assunto='+encodeURIComponent(item.versionGroup)+'#propostas'));
   extra.append(links);

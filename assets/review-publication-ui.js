@@ -1,0 +1,84 @@
+const publication=document.getElementById('decisoes-publicacao');
+if(publication){
+ const focus=new URLSearchParams(location.search).get('revisao');
+ const $=id=>document.getElementById(id);
+ const elements=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
+ const names={ready:'Liberadas',hold:'Com pendência',review:'Em revisão',closed:'Não liberadas',recorded:'Envios registrados'};
+ const kind={organic_editorial:'Legenda editorial',social_creative:'Story e Reel',campaign_draft:'Campanha de oferta'};
+ const states=Object.keys(names);
+ const controls=$('pub-decisions-filters'), list=$('pub-decisions-list'), status=$('pub-decisions-status'), refresh=$('pub-decisions-refresh');
+ let rows=[],loaded=false,busy=false,selection='';
+ const href=(text,url,css='btn btn-outline-secondary')=>Object.assign(elements('a',text,css),{href:url});
+ async function request(action,row){
+  const response=await fetch('/admin/review-publication',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},
+   body:JSON.stringify({action,id:row.id,version:row.version,...(action==='record'?{confirmed:true}:{})})});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Confira a versão aprovada.');
+  return data;
+ }
+ function render(){
+  for(const button of controls.querySelectorAll('button')){
+   const k=button.dataset.decision;button.textContent=names[k]+' · '+rows.filter(r=>r.state===k).length;button.setAttribute('aria-pressed',String(selection===k));
+  }
+  const filtered=rows.filter(r=>r.state===selection);
+  const primary=filtered.find(r=>r.id===focus);
+  const show=(primary?[primary,...filtered.filter(r=>r!==primary)]:filtered).slice(0,12);
+  list.replaceChildren();
+  if(!show.length)list.append(elements('p','Nenhum item nesta etapa.','hint'));
+  for(const row of show){
+   const item=elements('article','','pub-decision-row');
+   const actions=elements('div','','actions');
+   item.append(elements('h3',row.title),elements('p',kind[row.kind]+' · '+row.reason,'hint'));
+   if(row.state==='ready'){
+    const copy=elements('button','Copiar legenda e link','btn btn-primary');copy.type='button';
+    const record=elements('button','Registrar envio manual','btn btn-outline-secondary');record.type='button';
+    const fallback=elements('textarea','','form-control');fallback.readOnly=true;fallback.hidden=true;fallback.setAttribute('aria-label','Legenda e link conferidos');
+    const run=async(action)=>{
+     if(busy)return;
+     if(action==='record'&&!window.confirm('Você já divulgou esta versão aprovada?'))return;
+     busy=true;copy.disabled=record.disabled=true;fallback.hidden=true;fallback.value='';
+     let update=false;
+     try{
+      const result=await request(action,row);
+      if(action==='record'){status.textContent='Envio manual registrado.';update=true;}
+      else{
+       const content=[result.caption,result.url].filter(Boolean).join('\n\n');
+       try{await navigator.clipboard.writeText(content);status.textContent='Legenda e link conferido copiados.';}
+       catch{fallback.value=content;fallback.hidden=false;fallback.select();status.textContent='Selecione e copie a legenda com o link.';}
+      }
+     }catch(error){status.textContent=error.message;update=true;}
+     finally{busy=false;copy.disabled=record.disabled=false;if(update)await load(true);}
+    };
+    copy.onclick=()=>run('prepare');record.onclick=()=>run('record');
+    actions.append(copy,record);
+    if(row.kind==='social_creative')actions.append(href('Ver e baixar material',row.review.replace('#','&origem=publicacao#')));
+    item.append(fallback);
+   }else if(row.fix){
+    actions.append(href('Resolver pendência',row.fix,'btn btn-primary'));
+   }
+   if(row.review)actions.append(href(row.state==='review'?'Revisar proposta':'Ver decisão',row.review.replace('#','&origem=publicacao#')));
+   item.append(actions);list.append(item);
+  }
+  if(filtered.length>show.length)list.append(elements('p','Mostrando os 12 itens mais recentes desta etapa. Outros itens continuam em Revisões.','hint'));
+ }
+ async function load(keepStatus=false){
+  if(busy)return;busy=true;refresh.disabled=true;
+  if(!keepStatus)status.textContent='Conferindo as decisões…';
+  try{
+   const response=await fetch('/admin/review-publication',{cache:'no-store',headers:{Accept:'application/json'}}),data=await response.json();
+   if(!response.ok)throw Error(data.error||'A fila está indisponível.');
+   rows=data.items;
+   selection=selection||rows.find(r=>r.id===focus)?.state||states.find(k=>rows.some(r=>r.state===k))||'ready';
+   controls.hidden=false;loaded=true;render();
+   if(!keepStatus)status.textContent=focus&&!rows.some(r=>r.id===focus)?
+    'Esta proposta não aparece entre as versões atuais. Confira a fila de Revisões.':
+    'A fila segue a última decisão. Nenhuma publicação é enviada pelo painel.';
+  }catch(e){status.textContent=e.message;list.replaceChildren();controls.hidden=true;loaded=false;}
+  finally{busy=false;refresh.disabled=false;}
+ }
+ controls.onclick=e=>{const key=e.target.closest('button')?.dataset.decision;if(loaded&&!busy&&states.includes(key)){selection=key;render();}};
+ refresh.onclick=()=>load();
+ document.addEventListener('admin-workspace-change',e=>{if(e.detail==='decisoes-publicacao')load();});
+ window.addEventListener('focus',()=>{if(!publication.hasAttribute('data-workspace-inactive'))load();});
+ if(!location.hash||location.hash==='#decisoes-publicacao')load();
+}
