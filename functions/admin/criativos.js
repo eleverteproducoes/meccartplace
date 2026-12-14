@@ -1,6 +1,8 @@
+import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const modern=request&&new URL(request.url).origin===REVIEW_PREVIEW;
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Estúdio da Maya (Marketing &amp; Produção Visual) | MECCARTPLACE</title>
@@ -12,6 +14,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/maya-video.css">
 <script src="/assets/creatives.js" defer></script>
 <script type="module" src="/assets/maya-video-editor.js"></script>
+${modern?'<script type="module" src="/assets/maya-organic-ui.js"></script><link rel="stylesheet" href="/assets/maya-organic.css">':''}
 </head><body>${sidebar('/admin/criativos')}<main>
 <header class="page-header">
   <div><h1>Estúdio da Maya · Marketing &amp; Produção Visual</h1><p>Crie Stories e Reels com duração, gatilho e memória do que mais converte.</p></div>
@@ -22,8 +25,16 @@ export function onRequestGet() {
     <a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação</a>
   </div>
 </header>
-${workspaceLinks([['editor-video', 'Editor 9:16'], ['criar-criativo', 'Criar'], ['cr-requests-panel', 'Pedidos dos agentes'], ['criativos-salvos', 'Criativos'], ['referencias', 'Referências']])}
+${workspaceLinks([...(modern?[['ficha-criativa','Ficha criativa']]:[]),['editor-video', 'Editor 9:16'], ['criar-criativo', 'Criar'], ['cr-requests-panel', 'Pedidos dos agentes'], ['criativos-salvos', 'Criativos'], ['referencias', 'Referências']])}
 
+ ${modern?`<section class="card panel" id="ficha-criativa">
+   <div class="panel-header"><div><h2>Ficha criativa da Maya</h2>
+   <p class="hint">Melhore arte e legenda com fontes conferidas, revisão humana e resultados atribuídos.</p></div></div>
+   <label for="maya-organic-product">Produto</label>
+   <select class="form-select" id="maya-organic-product"></select>
+   <p id="maya-organic-status" role="status" class="hint">Carregando ficha…</p>
+   <div id="maya-organic-body"></div>
+ </section>`:''}
 <p id="cr-status" role="status"></p>
 <div id="cr-epc-bar" class="agent-actions" style="flex-wrap:wrap;gap:8px;margin-bottom:14px"></div>
 

@@ -2631,3 +2631,123 @@ test('Preview bulk closes only the reviewed draft selection; stale or active ent
   assert.equal((await store(active)).status,'active');
  }finally{d.close();}
 });
+
+test('Maya’s Redmi pilot offers two verified angles, queues one revision and learns from the human decision',async t=>{
+ const {ORGANIC_PREVIEW}=await import('../lib/organic-editorial.js');
+ const {mayaPreference}=await import('../lib/maya-learning.js');
+ const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/maya-organic.js');
+ const {onRequestGet:review,onRequestPost:decide}=await import('../functions/admin/review-data.js');
+ const {onRequestGet:studio}=await import('../functions/admin/criativos.js');
+ const d=db(),env={TRAFFIC_DB:d},productId='redmi-buds-6-play',path='/admin/maya-organic';
+ const req=(route,body,base=ORGANIC_PREVIEW,origin=base)=>new Request(base+route,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const view=async()=>{
+  const response=await get({env,request:req(path+'?produto='+productId)});
+  assert.equal(response.status,200,await response.clone().text());
+  return response.json();
+ };
+ const queue=async angle=>post({env,request:req(path,{action:'queue',productId,angle})});
+ const decision=async(id,approve,mayaFeedback)=>{
+  const result=await review({env,request:req('/admin/review-data?view=pending&id='+id)});
+  const p=(await result.json()).items.find(x=>x.id===id);
+  assert.ok(p.reviewFingerprint);
+  return decide({env,request:req('/admin/review-data',{id,approve,reviewFingerprint:p.reviewFingerprint,mayaFeedback})});
+ };
+ try{
+  t.mock.method(globalThis,'fetch',()=>{throw Error('No external call needed');});
+  const initial=await view();
+  assert.equal(initial.product.id,productId);
+  assert.ok(initial.brief.sources.every(s=>s.url.startsWith('https://www.mi.com/br/')));
+  assert.equal(initial.art.kind,'text');
+  assert.equal(initial.drafts.length,2);
+  assert.notEqual(initial.drafts[0].caption,initial.drafts[1].caption);
+  assert.match(initial.drafts[0].caption,/3,6 g/);
+  assert.match(initial.drafts[1].caption,/Xiaomi Earbuds/);
+  assert.equal(initial.learning.preferred,'');
+  assert.deepEqual(initial.outcomes,[]);
+  assert.match(await studio({request:req('/admin/criativos')}).text(),/Ficha criativa da Maya/);
+  assert.doesNotMatch(await studio({request:req('/admin/criativos',null,'https://meccartplace.pages.dev')}).text(),/Ficha criativa da Maya/);
+  assert.equal((await get({env,request:req(path,null,'https://meccartplace.pages.dev')})).status,404);
+  assert.equal((await post({env,request:req(path,{action:'queue',productId,angle:'rotina'},ORGANIC_PREVIEW,'https://other.example')})).status,403);
+  const first=await queue('rotina');assert.equal(first.status,200,await first.clone().text());
+  const started=await first.json();
+  const duplicate=await(await queue('escolha')).json();
+  assert.equal(duplicate.created,false);assert.equal(duplicate.id,started.id);
+  assert.equal((await decision(started.id,false,'contexto')).status,200);
+  const second=await queue('escolha');assert.equal(second.status,200,await second.clone().text());
+  const picked=await second.json();assert.notEqual(picked.id,started.id);
+  assert.equal((await decision(picked.id,true,'abertura')).status,200);
+  const learned=await view();
+  assert.deepEqual(learned.learning.angles,{rotina:{approved:0,rejected:1},escolha:{approved:1,rejected:0}});
+  assert.equal(learned.learning.preferred,'');
+  assert.equal(learned.learning.notes[0].key,'contexto');
+  assert.deepEqual(learned.outcomes,[]);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS n FROM marketing_campaigns WHERE status='active'").first()).n,0);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM maya_organic_feedback').first()).n,2);
+  assert.equal(mayaPreference([{angle:'escolha',outcome:'applied'},{angle:'escolha',outcome:'applied'}]).preferred,'escolha');
+  assert.equal(mayaPreference([{angle:'escolha',outcome:'applied'},{angle:'escolha',outcome:'applied'},{angle:'rotina',outcome:'applied'}]).preferred,'');
+ }finally{d.close();}
+});
+
+test('Maya uses only the specific approved feed photo and loses it when rights or destination change',async()=>{
+ const {mayaArt,mayaArtStillValid}=await import('../lib/maya-learning.js');
+ const {ensureShopeeReference,sanitizeFeedReference,saveFeedReference,recordFeedMedia,activeFeedRef}=await import('../lib/shopee-reference.js');
+ const d=db();
+ try{
+  await ensureTeam(d);
+  await ensureShopeeReference(d);
+  const {ensureMedia}=await import('../lib/media.js');await ensureMedia(d);
+  const original=(await readSite(d)).products.find(p=>p.id==='redmi-buds-6-play');
+  const mediaId='a'.repeat(64),media='/media/'+mediaId+'.webp';
+  const product={...original,images:[media]};
+  const listing='https://shopee.com.br/product/829660812/23194926424';
+  const image='https://cf.shopee.com.br/file/br-example01';
+  const ref=sanitizeFeedReference({listing,source:listing,itemId:'23194926424',title:'Redmi Buds 6 Play',seller:'Loja do teste',images:[image]},product);
+  await saveFeedReference(d,product,ref);
+  assert.deepEqual(await mayaArt(d,product),{kind:'text'});
+  await d.prepare("INSERT INTO media_library VALUES (?,?,?, ?,x'0001')").bind(mediaId,'teste',2,1).run();
+  assert.ok(await recordFeedMedia(d,product,await activeFeedRef(d,product),{image,rights:'Permissão registrada neste teste isolado.'},mediaId));
+  assert.deepEqual(await mayaArt(d,product),{kind:'text'});
+  const current=await activeFeedRef(d,product);
+  await d.prepare(`INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status)
+   VALUES ('maya-photo-test',1,'producthunter','add_gallery_images','Foto aprovada',?,'applied')`)
+   .bind(JSON.stringify({productId:product.id,feedVersion:current.version,feedListing:listing,imageUrl:media})).run();
+  const art=await mayaArt(d,product);
+  assert.equal(art.kind,'photo');
+  assert.equal(await mayaArtStillValid(d,product,art,{listing}),true);
+  assert.equal(await mayaArtStillValid(d,product,art,{listing:'https://shopee.com.br/product/1/2'}),false);
+  await d.prepare("UPDATE shopee_photo_reference SET rights='' WHERE product_id=?").bind(product.id).run();
+  assert.equal(await mayaArtStillValid(d,product,art,{listing}),false);
+  assert.deepEqual(await mayaArt(d,product),{kind:'text'});
+ }finally{d.close();}
+});
+
+test('Maya separates attributed clicks from partner commissions for an exact recorded publication',async()=>{
+ const {mayaOutcomes}=await import('../lib/maya-learning.js');
+ const {publicationFingerprint}=await import('../lib/review-publication.js');
+ const {reviewCampaignId}=await import('../lib/review-publication-choice.js');
+ const {ensureMarketing}=await import('../lib/marketing.js');
+ const d=db(),now=Date.now(),recordedAt=now-72*3600000;
+ const productId='redmi-buds-6-play';
+ const row={id:'og-'+'c'.repeat(32),kind:'organic_editorial',created_at:recordedAt-1000,title:'Ficha Redmi',
+  payload_json:JSON.stringify({productId,maya:{angle:'rotina'}}),status:'applied',outcome:'applied',angle:'rotina'};
+ try{
+  await ensureMarketing(d);
+  await d.prepare(`CREATE TABLE publication_review_receipts (proposal_id,fingerprint,campaign_id,recorded_at)`).run();
+  await d.prepare(`CREATE TABLE affiliate_campaign_labels (partner,label,campaign_id)`).run();
+  await d.prepare(`CREATE TABLE affiliate_commissions (partner,label,reported_on,status,amount_cents)`).run();
+  const campaign=await reviewCampaignId(row),day=new Date(now).toISOString().slice(0,10);
+  const write=d.prepare('INSERT INTO publication_review_receipts VALUES(?,?,?,?)');
+  await write.bind(row.id,await publicationFingerprint(row),campaign,recordedAt).run();
+  await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind(day,campaign,productId,17).run();
+  let results=await mayaOutcomes(d,[row],now);
+  assert.equal(results[0].clicks,17);
+  assert.equal(results[0].commission,null);
+  await d.prepare('INSERT INTO affiliate_campaign_labels VALUES(?,?,?)').bind('shopee','redmi05',campaign).run();
+  for(const [status,value] of [['approved',500],['pending',200],['reversed',300]])
+   await d.prepare('INSERT INTO affiliate_commissions VALUES(?,?,?,?,?)').bind('shopee','redmi05',day,status,value).run();
+  results=await mayaOutcomes(d,[row],now);
+  assert.deepEqual({...results[0].commission},{reports:3,approved:1,pending:1,reversed:1});
+  await write.bind('another-version','not-the-same',campaign,recordedAt+1000).run();
+  assert.deepEqual(await mayaOutcomes(d,[row],now),[]);
+ }finally{d.close();}
+});

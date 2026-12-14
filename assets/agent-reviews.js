@@ -171,7 +171,7 @@ async function submit(item, approve, actions, autoVitrine=false) {
     const response = await fetch('/admin/review-data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined, ...(approve && autoVitrine?{autoVitrine:true}:{}) }),
+      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined, ...(approve && autoVitrine?{autoVitrine:true}:{}), mayaFeedback:actions.closest('article,section')?.querySelector('[data-maya-feedback]')?.value||undefined }),
     });
     const result = await response.json();
     if (!response.ok) {
@@ -333,6 +333,23 @@ function render(item) {
     caption.value=item.payload.caption||'';caption.rows=compact?5:8;caption.readOnly=true;
     caption.setAttribute('aria-label','Legenda editorial');
     material.append(caption,element('p','Evidência conferida em '+(item.payload.verifiedOn||'data não registrada')+'.','hint'));
+    if(modern&&item.payload.maya){
+      const art=item.payload.maya.art;
+      material.append(element('p','Ângulo: '+(item.payload.maya.angle==='escolha'?'O que conferir antes de escolher':'Uso no dia a dia')+'.','hint'));
+      if(art?.kind==='photo'&&/^\/media\/[a-f0-9]{64}\.webp$/.test(art.image||'')&&item.actionable){
+       const img=previewImage(art.image,'Foto da variante para revisão');material.append(img);
+      }
+      material.append(link('Ver a ficha criativa da Maya','/admin/criativos?produto='+encodeURIComponent(item.payload.productId)+'#ficha-criativa'));
+      if(item.actionable){
+       const field=element('label','O que a Maya pode aprender desta decisão? (opcional)');
+       const input=element('select',undefined,'form-select');input.dataset.mayaFeedback='';
+       for(const [key,word] of [['','Sem observação'],['abertura','Manter a abertura'],['direto','Deixar a legenda mais direta'],['contexto','Explicar melhor para quem serve'],['fonte','Reforçar a fonte ou o fato'],['foto','Trocar imagem ou conferir autorização']]){
+        const option=element('option',word);option.value=key;input.append(option);
+       }
+       field.append(input);material.append(field);
+      }
+    }
+
     const sources=element('ul');
     for(const source of item.payload.sources||[]){
       const url=URL.parse(source.url||'');

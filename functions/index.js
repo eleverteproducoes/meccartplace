@@ -13,7 +13,7 @@ export async function onRequestGet({ env, request }) {
   if (!page.ok) return page;
   const site = await readSite(env.TRAFFIC_DB);
   const promoted = vitrinePreviewOrigin(request.url)
-    ? await automaticVitrine(env.TRAFFIC_DB,{site}).catch(()=>[]) : [];
+    ? await automaticVitrine(env.TRAFFIC_DB,{site,details:true}).catch(()=>[]) : [];
   const topIds = new Set();
   try {
     if (env.TRAFFIC_DB) {
@@ -101,7 +101,7 @@ export async function onRequestGet({ env, request }) {
       if(promoted.length)element.prepend('<div class="featured-inner" id="editorial-aprovado"><h2>Escolhas da MECCARTPLACE</h2>'+promoted.map(item=>
         '<article class="featured-text"><h3>'+escape(item.title)+'</h3>'+
         item.caption.split(/\n\s*\n/u).filter(Boolean).map(part=>'<p>'+escape(part)+'</p>').join('')+
-        '<a class="product-button" href="'+escape(item.url)+'" target="_blank" rel="noopener sponsored">Ver anúncio conferido ↗</a></article>'
+        '<a class="product-button" data-editorial-campaign="'+escape(item.campaignId)+'" data-editorial-product="'+escape(item.productId)+'" href="'+escape(item.url)+'" target="_blank" rel="noopener sponsored">Ver anúncio conferido ↗</a></article>'
       ).join('')+'</div>',{html:true});
     }})
     .on('#como-funciona', visibility('how'))
