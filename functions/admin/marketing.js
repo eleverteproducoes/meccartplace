@@ -85,7 +85,7 @@ ${preview ? `<section id="links-shopee" class="card panel">
 </section>` : ''}
 ${preview ? `<section id="links-afiliado" class="card panel">
 <div class="panel-header"><h2>Links de afiliado</h2><button type="button" class="btn btn-outline-secondary" id="release-refresh">Atualizar conferências</button></div>
-<p class="hint">Abra o link e confira a loja, o produto e a variante. No caso da Shopee, primeiro gere ou registre o link em <a href="#links-shopee">Links Shopee</a>. Link conferido não equivale a autorização para publicar.</p>
+<p class="hint">Abra o link e confira a loja, o produto e a variante. No caso da Shopee, primeiro gere ou registre o link em <a href="#links-shopee">Links Shopee</a>. Para o Mercado Livre, cole o endereço completo da barra depois de abrir seu link curto. Não precisa converter o endereço /up/MLBU se ele trouxer o identificador do anúncio. Link conferido não equivale a autorização para publicar.</p>
 <form id="release-form">
 <div class="grid">
 <label>Produto ou campanha<select id="release-item" class="form-select" required><option value="">Carregando…</option></select></label>

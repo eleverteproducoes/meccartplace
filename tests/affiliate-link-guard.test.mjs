@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { ensureBrandSelection } from '../lib/brand-selection.js';
 import { ensureMarketing } from '../lib/marketing.js';
 import { ensureShopeeLinks } from '../lib/shopee-links.js';
-import { confirmReleaseLink, releaseDestination, guardedCampaign, guardedCreative, verifiedMercadoLivreInput, LINK_GUARD_PREVIEW } from '../lib/affiliate-link-guard.js';
+import { confirmReleaseLink, releaseDestination, guardedCampaign, guardedCreative, canonicalMercadoLivreListing, verifiedMercadoLivreInput, LINK_GUARD_PREVIEW } from '../lib/affiliate-link-guard.js';
 import { onRequestPost as marketing } from '../functions/admin/marketing-data.js';
 import { onRequestPost as release } from '../functions/admin/affiliate-link-guard.js';
 const live=Date.now();
@@ -85,4 +85,22 @@ test('confirma Shopee pelo anúncio canônico, avisa se escolheu a vitrine errad
  const ok=await verify({...sh,listing:'https://www.shopee.com.br/Asad-i.123.456?tracking=old'});
  assert.equal(ok.status,200);assert.equal((await ok.json()).shopee.find(row=>row.id===campaignId).confirmed,true);
  assert.equal(sql.prepare('SELECT status FROM marketing_campaigns WHERE id=?').get(campaignId).status,'planned');
+});
+
+test('MLBU copy identifies the seller item by wid, not the store catalog or deal ID',async()=>{
+ const up='https://www.mercadolivre.com.br/asad-100ml/up/MLBU3063059862?pdp_filters=deal%3AMLB1578289-1#polycard_client=affiliates&wid=MLB3998743869&sid=affiliates';
+ const direct='https://produto.mercadolivre.com.br/MLB-3998743869';
+ assert.equal(canonicalMercadoLivreListing(up),direct);
+ assert.equal(canonicalMercadoLivreListing(up.split('#')[0]),'');
+ assert.equal(canonicalMercadoLivreListing(up.replace('www.mercadolivre.com.br','www.mercadolivre.com.br.invalid')),'');
+ assert.equal(canonicalMercadoLivreListing(up+'&wid=MLB987654321'),'');
+ assert.equal(canonicalMercadoLivreListing(up.replace('#','&wid=MLB987654321#')),'');
+ assert.equal(canonicalMercadoLivreListing(direct+'#wid=MLB987654321'),'');
+ assert.equal(canonicalMercadoLivreListing('https://www.mercadolivre.com.br/social/campaign#wid=MLB3998743869'),'');
+ assert.equal(verifiedMercadoLivreInput(direct+'?matt_tool=999',up),true);
+ const {db,sql}=await fixture();
+ const response=await release({env:{TRAFFIC_DB:db},request:request('/admin/affiliate-link-guard',{action:'verify',...ml,listing:up})});
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).products.find(x=>x.id===product.id).confirmed,true);
+ assert.equal(sql.prepare('SELECT listing FROM affiliate_release_links').get().listing,direct);
 });

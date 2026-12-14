@@ -12,7 +12,7 @@ const errors={
  link_changed:'O link de afiliado mudou. Atualize e confira o link atual.',
  listing_changed:'O anúncio não é o mesmo registrado na campanha. Abra Links Shopee e compare os anúncios.',
  wrong_partner:'O item selecionado é da vitrine Mercado Livre. Para conferir esta URL, selecione a campanha Shopee ou registre seu link em Links Shopee.',
- catalog_listing:'Informe o endereço direto do anúncio do Mercado Livre que corresponde ao link de afiliado selecionado.',
+ catalog_listing:'Cole o endereço do anúncio que abriu pelo seu link afiliado. Links /up/MLBU precisam conter o identificador do anúncio (wid=MLB…), não apenas o código do produto.',
 };
 export async function onRequestGet({env,request}){
  if(new URL(request.url).origin!==LINK_GUARD_PREVIEW)return reply({error:'Disponível apenas no Preview.'},404);
