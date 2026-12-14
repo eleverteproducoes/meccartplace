@@ -30,8 +30,8 @@ if(publication){
    const actions=elements('div','','actions');
    item.append(elements('h3',row.title),elements('p',kind[row.kind]+' · '+row.reason,'hint'));
    if(row.state==='ready'){
-    const copy=elements('button','Copiar legenda e link','btn btn-primary');copy.type='button';
-    const record=elements('button','Registrar envio manual','btn btn-outline-secondary');record.type='button';
+    const copy=elements('button','Copiar legenda e link','btn btn-primary');copy.type='button';copy.dataset.intent='ready';
+    const record=elements('button','Registrar envio manual','btn btn-outline-secondary');record.type='button';record.dataset.intent='decision';
     const fallback=elements('textarea','','form-control');fallback.readOnly=true;fallback.hidden=true;fallback.setAttribute('aria-label','Legenda e link conferidos');
     const run=async(action)=>{
      if(busy)return;

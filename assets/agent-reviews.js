@@ -401,6 +401,7 @@ function render(item) {
   for (const approve of item.actionable ? [true,false] : [false]) {
     const button = element('button', approve ? approveLabel : 'Rejeitar', approve ? 'btn btn-primary' : 'btn btn-outline-secondary');
     button.type = 'button';
+    if(modern)button.dataset.intent='decision';
     button.disabled = approve && appliesToSite && preview.revision === null;
     button.onclick = () => submit(item, approve, actions);
     actions.append(button);

@@ -1,3 +1,4 @@
+import { operationRail } from '../../lib/operation-nav.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
@@ -25,6 +26,7 @@ export function onRequestGet({request}={}) {
     <a href="/admin/conexoes" class="btn btn-outline-secondary">Redes e Mídias</a>
   </div>
 </header>
+${modern?operationRail('ready'):''}
 ${workspaceLinks([...(modern?[['decisoes-publicacao','Decisões de revisão'],['historico-publicacao','O que mudou']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']])}
 
 ${modern?`<section class="card panel" id="decisoes-publicacao">

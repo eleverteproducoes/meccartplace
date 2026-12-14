@@ -1,3 +1,4 @@
+import { ensureBrandSelection, selectionHolds, SELECTION_REVIEW } from '../../lib/brand-selection.js';
 import { ensureTeam } from '../../lib/ai-team.js';
 import { readSite } from '../../lib/site.js';
 import { ORGANIC_PREVIEW, organicState, queueOrganicEditorial, saveOrganicBrief, publicBeautyCandidate, validEditorialBarcode } from '../../lib/organic-editorial.js';
@@ -31,6 +32,9 @@ export async function onRequestPost({request,env}){
   if(typeof payload.productId!=='string'||!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(payload.productId))return fail('Selecione o produto.',400);
   await ensureTeam(db);
   const site=await readSite(db);
+  await ensureBrandSelection(db);
+  if((await selectionHolds(db,site.products.filter(p=>p.id===payload.productId))).has(payload.productId))
+   return fail(SELECTION_REVIEW,409);
   if(payload.action==='register'&&!await saveOrganicBrief(db,site,payload))
    return fail('Confira variante, fonte e indicação. Não inclua preço, desconto ou estoque no texto.',400);
   const result=await queueOrganicEditorial(db,site,{productId:payload.productId});

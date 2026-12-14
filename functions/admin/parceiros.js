@@ -1,7 +1,10 @@
+import { operationRail } from '../../lib/operation-nav.js';
+import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { workspaceLinks, sidebar } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
-  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plataformas &amp; Estoque | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/partners.js" defer></script><script src="/assets/admin-theme.js"></script></head><body>${sidebar('/admin/parceiros')}<main>
+export function onRequestGet({request}={}) {
+ const preview=request&&new URL(request.url).origin===REVIEW_PREVIEW;
+  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plataformas &amp; Estoque | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/partners.js" defer></script>${preview?'<script type="module" src="/assets/brand-selection-ui.js"></script>':''}<script src="/assets/admin-theme.js"></script></head><body>${sidebar('/admin/parceiros')}<main>
 <div class="page-header">
   <div>
     <h1>Plataformas, Mídias &amp; Estoque Futuro</h1>
@@ -9,10 +12,21 @@ export function onRequestGet() {
   </div>
   <button id="evaluate-bestsellers" class="btn btn-primary" type="button">Avaliar mais vendidos com a Pesquisadora (IA)</button>
 </div>
-${workspaceLinks([['plataformas', 'Plataformas & Mídias'], ['estoque', 'Catálogo & Estoque Futuro'], ['interacoes', 'Interações dos Agentes']])}
+${preview?operationRail('decision'):''}
+${workspaceLinks([...(preview?[['selecao','Seleção de marcas e produtos']]:[]),['plataformas', 'Plataformas & Mídias'], ['estoque', 'Catálogo & Estoque Futuro'], ['interacoes', 'Interações dos Agentes']])}
 
 <section id="partner-kpis" class="partner-kpis" aria-label="Resumo do ecossistema"></section>
 
+${preview?`<section id="selecao" class="card panel">
+ <div class="panel-header"><div><h2>Seleção de marcas e produtos</h2><p class="hint">Gabriel e Lívia levantam fontes; Caio confere o anúncio. Você registra as decisões separadamente.</p></div><button id="selection-refresh" class="btn btn-outline-secondary" data-intent="audit" type="button">⌕ Atualizar candidatos</button></div>
+ <p id="selection-status" role="status" class="hint">Carregando candidatos…</p>
+ <h3>1. Decidir quais marcas entram</h3>
+ <p class="hint">Aprovar a marca libera a curadoria de produtos; não autoriza compra nem publicação.</p>
+ <div id="selection-brands" class="selection-grid"></div>
+ <h3>2. Aprovar produto e anúncio</h3><p class="hint">Fonte da marca não vale como link afiliado. Confira variante, vendedor, conta e direitos de imagem.</p>
+ <div id="selection-products" class="selection-grid"></div>
+ <details><summary>Histórico das decisões</summary><ul id="selection-history"></ul></details>
+ </section>`:''}
 <section id="plataformas" class="card panel">
   <div class="panel-header">
     <div>

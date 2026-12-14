@@ -1,3 +1,4 @@
+import { operationRail } from '../../lib/operation-nav.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet({request}={}) {
   const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
@@ -34,6 +35,7 @@ ${sidebar('/admin')}
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
+${preview?operationRail(''):''}
 ${workspaceLinks([...(preview ? [['acoes','O que fazer agora']] : []),['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
 ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title">
@@ -86,7 +88,7 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
     <div class="exec-top dashboard-command-head">
       <div><h2>Resumo da operação</h2><p id="exec-status" class="hint" role="status">Consolidando indicadores…</p></div>
       <div class="dashboard-command-actions">
-        <a class="btn btn-outline-danger" href="#piloto-automatico">Freio de emergência</a>
+        <a class="btn btn-outline-danger" data-intent="critical" href="#piloto-automatico">⚠ Freio de emergência</a>
         <button id="exec-refresh" type="button" class="btn btn-outline-secondary">Atualizar resumo</button>
       </div>
     </div>

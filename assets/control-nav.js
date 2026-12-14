@@ -88,6 +88,15 @@
       if (!rows.some(r=>r[0]===href)) rows.push([href,title,route==='/admin/editor'?'Studio':parent.textContent.trim(),true]);
     }
   }
+  if(location.origin==='https://feature-control-theme.meccartplace.pages.dev'){
+    const registry=get('mc-operation-links');
+    for(const a of registry?.content.querySelectorAll('[data-op-url]')||[]){
+      const href=a.dataset.opUrl;
+      const i=rows.findIndex(row=>row[0]===href);
+      if(i>=0)rows.splice(i,1);
+      rows.push([href,a.textContent.trim(),a.dataset.taskArea,false]);
+    }
+  }
   const aliases = {
     '/admin/financeiro':'comissões receita despesas inteligência comercial rentabilidade',
     '/admin/equipe':'agentes especialistas',

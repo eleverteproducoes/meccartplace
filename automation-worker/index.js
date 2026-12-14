@@ -1,3 +1,4 @@
+import { ensureBrandSelection } from '../lib/brand-selection.js';
 import { ensurePublicationTimeline } from '../lib/publication-timeline.js';
 import { REVIEW_PREVIEW } from '../lib/review-dedupe.js';
 import { tickShopeeLinks } from '../lib/shopee-links.js';
@@ -14,7 +15,7 @@ export default {
   if(env.ERP_SCHEDULED==="1")ctx.waitUntil(scheduledErp(env));
   if (env.AI_TEAM_SCHEDULED === '1') {
    const history=env.REVIEW_DEDUP_PREVIEW==='1'&&env.MELI_OAUTH_ORIGIN===REVIEW_PREVIEW
-    ?ensureTeam(env.TRAFFIC_DB).then(()=>ensurePublicationTimeline(env.TRAFFIC_DB)).catch(()=>console.warn('PUBLICATION_TIMELINE_INIT_UNAVAILABLE'))
+    ?ensureTeam(env.TRAFFIC_DB).then(()=>Promise.all([ensurePublicationTimeline(env.TRAFFIC_DB),ensureBrandSelection(env.TRAFFIC_DB)])).catch(()=>console.warn('PUBLICATION_TIMELINE_INIT_UNAVAILABLE'))
     :Promise.resolve();
    if(env.ORGANIC_EDITORIAL_PREVIEW==='1')ctx.waitUntil(history.then(()=>stageOrganicEditorial(env)));
    ctx.waitUntil(history.then(()=>tickTeam(env)));

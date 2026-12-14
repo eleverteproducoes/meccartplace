@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { ensureBrandSelection } from '../lib/brand-selection.js';
 import { ensureMarketing } from '../lib/marketing.js';
 import { ensureShopeeLinks } from '../lib/shopee-links.js';
 import { confirmReleaseLink, releaseDestination, guardedCampaign, guardedCreative, verifiedMercadoLivreInput, LINK_GUARD_PREVIEW } from '../lib/affiliate-link-guard.js';
@@ -14,15 +15,18 @@ const sh={scope:'shopee',productId:product.id,campaignId,link:'https://s.shopee.
 async function fixture(){
  const sql=new DatabaseSync(':memory:');
  const db={
-  prepare(query){const s=sql.prepare(query);let p=[];const o={bind(...a){p=a;return o;},
-   async run(){return {meta:{changes:Number(s.run(...p).changes)}};},async first(){return s.get(...p);},async all(){return {results:s.all(...p)};}};return o;},
-  async batch(s){return Promise.all(s.map(x=>x.all()));}
+  prepare(query){let p=[];const o={bind(...a){p=a;return o;},
+   async run(){return {meta:{changes:Number(sql.prepare(query).run(...p).changes)}};},async first(){return sql.prepare(query).get(...p);},
+   async all(){return /^\s*(SELECT|WITH)\b/i.test(query)?{results:sql.prepare(query).all(...p)}:o.run();}};return o;},
+  async batch(s){const out=[];for(const x of s)out.push(await x.all());return out;}
  };
  await ensureMarketing(db);
  await ensureShopeeLinks(db);
  sql.exec('CREATE TABLE site_versions (revision INTEGER PRIMARY KEY,content TEXT)');
  const version=p=>sql.prepare('INSERT INTO site_versions(content) VALUES (?)').run(JSON.stringify({products:[p],fields:{}}));
  version(product);
+ await ensureBrandSelection(db);
+ sql.exec("UPDATE catalog_brand_selection SET status='approved' WHERE id='lattafa';UPDATE catalog_product_selection SET status='approved',brand_version=1 WHERE id='lattafa-asad'");
  const c={id:campaignId,target:product.id,status:'planned',name:'Editorial Asad',channel:'instagram',medium:'social',date:'2026-12-14',caption:'Publicidade | Link de afiliado.'};
  sql.prepare('INSERT INTO marketing_campaigns VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(c.id,c.name,c.channel,c.medium,c.status,c.date,c.caption,c.target,live,live,1);
  return {sql,db,version,c};

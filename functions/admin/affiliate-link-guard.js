@@ -1,3 +1,4 @@
+import { ensureBrandSelection } from '../../lib/brand-selection.js';
 import { releaseFacts } from '../../lib/release-facts.js';
 import { confirmReleaseLink, guardedCampaign, releaseDestination, releaseSettings, LINK_GUARD_PREVIEW, LINK_GATE_ERROR } from '../../lib/affiliate-link-guard.js';
 import { readLimit } from './affiliate-reconciliation.js';
@@ -13,10 +14,12 @@ export async function onRequestPost({env,request}){
  const data=await readLimit(request,3500),db=env.TRAFFIC_DB;
  try{
   if(data?.action==='campaign'){
+   await ensureBrandSelection(db);
    const c=await guardedCampaign(db,LINK_GUARD_PREVIEW,data.id);
    return c?reply({url:c.url,caption:c.caption}):reply({error:LINK_GATE_ERROR+' Confira também a versão revisada e a validade das informações.'},409);
   }
   if(data?.action==='product'){
+   await ensureBrandSelection(db);
    const d=await releaseDestination(db,{productId:data.id});
    if(!d)return reply({error:LINK_GATE_ERROR},409);
    if(typeof data.caption!=='string'||!data.caption.trim())return reply({error:'Conferência obrigatória do texto da oferta.'},400);

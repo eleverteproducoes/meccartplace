@@ -1,3 +1,4 @@
+import { ensureBrandSelection } from '../../lib/brand-selection.js';
 import { LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { prepareReviewPublication, readReviewPublications } from '../../lib/review-publication.js';
 import { ensureTeam } from '../../lib/ai-team.js';
@@ -6,6 +7,7 @@ const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Contro
 export async function onRequestGet({env,request}){
  if(new URL(request.url).origin!==LINK_GUARD_PREVIEW)return reply({error:'Disponível apenas no Preview.'},404);
  try{
+  await ensureBrandSelection(env.TRAFFIC_DB);
   await ensureTeam(env.TRAFFIC_DB);
   return reply(await readReviewPublications(env.TRAFFIC_DB));
  }catch{return reply({error:'As decisões não puderam ser carregadas. Atualize para tentar de novo.'},503);}
@@ -18,6 +20,7 @@ export async function onRequestPost({env,request}){
  if(!['prepare','record'].includes(body?.action)||!/^[a-zA-Z0-9_-]{1,128}$/.test(body.id||'')||
   !/^[a-f0-9]{64}$/.test(body.version||'')||(body.action==='record'&&body.confirmed!==true))return reply({error:'Confira a decisão e a versão atuais.'},400);
  try{
+  await ensureBrandSelection(env.TRAFFIC_DB);
   await ensureTeam(env.TRAFFIC_DB);
   const packet=await prepareReviewPublication(env.TRAFFIC_DB,body.id,body.version,{record:body.action==='record'});
   return packet?reply(packet):reply({error:'A revisão, a campanha, a oferta ou o link mudou. Confira a versão atual antes de divulgar.'},409);

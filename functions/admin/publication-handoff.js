@@ -1,3 +1,4 @@
+import { ensureBrandSelection } from '../../lib/brand-selection.js';
 import { LINK_GATE_ERROR, LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { publicationHandoff, recordManualPublication } from '../../lib/publication-handoff.js';
 
@@ -16,6 +17,7 @@ export async function onRequestPost({ env,request }) {
     || !['prepare','record_published'].includes(body.action)) return json({error:'Selecione a versão aprovada.'},400);
   try {
     const {id,version,action} = body;
+    if(origin===LINK_GUARD_PREVIEW)await ensureBrandSelection(env.TRAFFIC_DB);
     const result = action === 'record_published'
       ? await recordManualPublication(env.TRAFFIC_DB,id,version,origin)
       : await publicationHandoff(env.TRAFFIC_DB,id,version,origin);

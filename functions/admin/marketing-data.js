@@ -1,3 +1,4 @@
+import { ensureBrandSelection } from '../../lib/brand-selection.js';
 import { releaseFacts } from '../../lib/release-facts.js';
 import { campaignReviewPermits } from '../../lib/review-publication-choice.js';
 import { LINK_GUARD_PREVIEW, LINK_GATE_ERROR, releaseDestination, compatibleReleaseText } from '../../lib/affiliate-link-guard.js';
@@ -25,6 +26,7 @@ export async function onRequestPost({env,request}){
   await ensureMarketing(db);
   const c=body.campaign;
   if(new URL(request.url).origin===LINK_GUARD_PREVIEW&&c?.status==='active'){
+   await ensureBrandSelection(db);
    const destination=c.target==='catalog'?{url:'',partner:'catalog'}:await releaseDestination(db,{productId:c.target,id:c.id});
    if(!destination||!compatibleReleaseText(c.caption,destination))return fail(LINK_GATE_ERROR,409);
    const facts=await releaseFacts(db,{productId:c.target,destination:destination.url,segments:[c.name,c.caption]});

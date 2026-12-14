@@ -2516,7 +2516,11 @@ test('organic Asad flow stages without network or price; human review creates on
  const {onRequestGet:marketingPage}=await import('../functions/admin/marketing.js');
  const {onRequestGet:state,onRequestPost:editorial}=await import('../functions/admin/editorial-data.js');
  const {onRequestGet:reviews,onRequestPost:decide}=await import('../functions/admin/review-data.js');
- const d=db(),env={TRAFFIC_DB:d};
+ const d=db(),env={TRAFFIC_DB:d,ORGANIC_EDITORIAL_PREVIEW:'1'};
+ const {ensureBrandSelection}=await import('../lib/brand-selection.js');
+ await ensureBrandSelection(d);
+ await d.prepare("UPDATE catalog_brand_selection SET status='approved' WHERE id='lattafa'").run();
+ await d.prepare("UPDATE catalog_product_selection SET status='approved',brand_version=1 WHERE id='lattafa-asad'").run();
  const req=(path,body,base=ORGANIC_PREVIEW,origin=base)=>new Request(base+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
  const payload=async()=> (await (await state({env,request:req('/admin/editorial-data')})).json()).products?.find(x=>x.id==='lattafa-asad');
  try{
@@ -2557,7 +2561,11 @@ test('organic evidence needs an exact eligible product, attestation, and no comm
  const {onRequestPost:post}=await import('../functions/admin/editorial-data.js');
  const {stageOrganicEditorial}=await import('../lib/ai-team.js');
  const {onRequestGet:review,onRequestPost:decide}=await import('../functions/admin/review-data.js');
- const d=db(),env={TRAFFIC_DB:d};
+ const d=db(),env={TRAFFIC_DB:d,ORGANIC_EDITORIAL_PREVIEW:'1'};
+ const {ensureBrandSelection}=await import('../lib/brand-selection.js');
+ await ensureBrandSelection(d);
+ await d.prepare("UPDATE catalog_brand_selection SET status='approved' WHERE id='lattafa'").run();
+ await d.prepare("UPDATE catalog_product_selection SET status='approved',brand_version=1 WHERE id='lattafa-asad'").run();
  const data={...pilotEditorial,action:'register',sourceType:'manufacturer',attested:true};
  const request=(path,body)=>new Request(ORGANIC_PREVIEW+path,body?{method:'POST',headers:{Origin:ORGANIC_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
  const send=body=>post({env,request:request('/admin/editorial-data',body)});

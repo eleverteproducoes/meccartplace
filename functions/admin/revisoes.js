@@ -1,3 +1,4 @@
+import { operationRail } from '../../lib/operation-nav.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
@@ -9,6 +10,7 @@ export function onRequestGet({request}={}){
  <link rel="stylesheet" href="/assets/social-creative.css"><link rel="stylesheet" href="/assets/team.css"><script src="/assets/agent-reviews.js" type="module"></script></head><body>${sidebar('/admin/revisoes')}
  <main id="admin-content" tabindex="-1"><header class="page-header"><div><h1>Revisões dos agentes</h1>
  <p>Revise as propostas antes de liberar mudanças. Responsável pela decisão: administrador do painel.</p></div></header>
+${modern?operationRail('decision'):''}
 ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências']])}
  <section id="ocorrencias" class="card panel"><h2>Ocorrências urgentes</h2><ul id="review-alerts"></ul></section>
  <section id="propostas" class="card panel">

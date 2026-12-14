@@ -5,6 +5,7 @@ import { onRequestGet as marketing } from '../functions/admin/marketing.js';
 import { pilotEditorial } from '../lib/organic-editorial.js';
 import { onRequestGet as admin } from '../functions/admin/index.js';
 import { onRequestGet as reviews } from '../functions/admin/revisoes.js';
+import { onRequestGet as partners } from '../functions/admin/parceiros.js';
 import { onRequestGet as publica } from '../functions/admin/publicacao.js';
 import { onRequestGet as offers } from '../functions/admin/ofertas.js';
 
@@ -53,8 +54,8 @@ try{
      const type=p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'application/octet-stream';
      return route.fulfill({status:200,contentType:type,body:readFileSync('.'+p)});
    }
-   if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'||p==='/admin/marketing'||p==='/admin/publicacao'){
-     const response=(p==='/admin'?admin:p==='/admin/ofertas'?offers:p==='/admin/marketing'?marketing:p==='/admin/publicacao'?publica:reviews)({request:new Request(url)});
+   if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'||p==='/admin/marketing'||p==='/admin/publicacao'||p==='/admin/parceiros'){
+     const response=(p==='/admin'?admin:p==='/admin/ofertas'?offers:p==='/admin/marketing'?marketing:p==='/admin/publicacao'?publica:p==='/admin/parceiros'?partners:reviews)({request:new Request(url)});
      return route.fulfill({status:response.status,contentType:'text/html',body:await response.text()});
    }
    if(p==='/admin/review-data'&&route.request().method()==='POST'){
@@ -118,6 +119,9 @@ try{
      return route.fulfill({status:409,json:{error:'A revisão mudou. Confira a versão atual antes de divulgar.'}});
    }
    const data={
+    '/admin/partner-data':{platforms:[],bestsellers:[],messages:[]},
+    '/admin/brand-selection':{brands:[{id:'lattafa',name:'Lattafa',status:'candidate',version:1,source:'https://lattafa.com/',note:'Fonte oficial'}],
+     products:[{id:'lattafa-asad',name:'Asad 100 ml',status:'candidate',brandStatus:'candidate',version:1,source:'https://lattafa.com/product/asad/',note:'Piloto'}],decisions:[]},
     '/admin/publication-timeline':{items:[{id:editorialId,topic:'editorial:lattafa-asad',title:'Editorial do Asad',kind:'organic_editorial',status:'applied',eventCount:2}],
       selected:editorialId,focusFound:true,truncated:false,events:[
        {id:'event-2',event:'changed',title:'Editorial do Asad',status:'applied',beforeStatus:'awaiting_review',at:now,decisionTimeKnown:true,
@@ -333,6 +337,14 @@ try{
  await timeline.getByRole('searchbox',{name:'Buscar publicação'}).fill('não existe');
  await timeline.getByText('Nenhuma publicação encontrada.',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
+ await page.goto(base+'/admin/parceiros#selecao');
+ const selection=page.locator('#selecao');
+ await selection.getByRole('heading',{name:'Seleção de marcas e produtos'}).waitFor();
+ await selection.getByText('Aguardando aprovação da marca',{exact:true}).waitFor();
+ assert.equal(await selection.getByRole('button',{name:/Aprovar produto/}).count(),0);
+ await selection.getByText('Documentar decisão sobre a marca',{exact:true}).click();
+ assert.equal(await selection.getByRole('button',{name:/Aprovar marca/}).getAttribute('data-intent'),'decision');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  assert.equal(errors.length,0,errors.join('\n'));
  console.log('Admin: menu e tema no desktop; 320/375/760 px, foco, bloqueio do Asad, evidências e volta no celular.');
