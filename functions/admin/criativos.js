@@ -1,3 +1,4 @@
+import { editorialRoute,editorialStyles } from '../../lib/editorial-route.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
@@ -15,17 +16,20 @@ export function onRequestGet({request}={}) {
 <script src="/assets/creatives.js" defer></script>
 <script type="module" src="/assets/maya-video-editor.js"></script>
 ${modern?'<script type="module" src="/assets/maya-organic-ui.js"></script><link rel="stylesheet" href="/assets/maya-organic.css"><script type="module" src="/assets/maya-direction-ui.js"></script><link rel="stylesheet" href="/assets/maya-direction.css">':''}
+${modern?editorialStyles:''}
 </head><body>${sidebar('/admin/criativos')}<main>
 <header class="page-header">
   <div><h1>Estúdio da Maya · Marketing &amp; Produção Visual</h1><p>Crie Stories e Reels com duração, gatilho e memória do que mais converte.</p></div>
-  <div class="actions">
-    <button id="cr-pilot" type="button" class="btn btn-primary">Piloto Lattafa Asad (Reel + Story)</button>
-    <a href="/admin/vitrine-criativos" class="btn btn-outline-primary">Vitrine 9:16</a>
+  ${modern?'<details class="route-options"><summary>Ferramentas extras</summary>':''}<div class="actions">
+    <button id="cr-pilot" type="button" class="btn ${modern?'btn-outline-secondary':'btn-primary'}">Piloto Lattafa Asad (Reel + Story)</button>
+    <a href="/admin/vitrine-criativos" class="btn btn-outline-secondary">Vitrine 9:16</a>
     <button id="cr-seo-btn" type="button" class="btn btn-outline-secondary">Gerar Guia SEO (/guia)</button>
-    <a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação</a>
-  </div>
+    ${modern?'':'<a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação</a>'}
+  </div>${modern?'</details>':''}
 </header>
-${workspaceLinks([...(modern?[['ficha-criativa','Ficha criativa'],['direcao-maya','Direção de Reel']]:[]),['editor-video', 'Editor 9:16'], ['criar-criativo', 'Criar'], ['cr-requests-panel', 'Pedidos dos agentes'], ['criativos-salvos', 'Criativos'], ['referencias', 'Referências']])}
+${modern?editorialRoute('studio'):''}
+${workspaceLinks(modern?[['direcao-maya','Direção de Reel'],['ficha-criativa','Ficha e legenda'],['editor-video','Editor 9:16'],['criativos-salvos','Criativos salvos'],['criar-criativo','Ferramentas de criação'],['cr-requests-panel','Pedidos dos agentes'],['referencias','Referências']]:
+ [['editor-video', 'Editor 9:16'], ['criar-criativo', 'Criar'], ['cr-requests-panel', 'Pedidos dos agentes'], ['criativos-salvos', 'Criativos'], ['referencias', 'Referências']],modern?{primary:4}:{})}
 
  ${modern?`<section class="card panel" id="ficha-criativa">
    <div class="panel-header"><div><h2>Ficha criativa da Maya</h2>

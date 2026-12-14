@@ -1,3 +1,4 @@
+import { linkHref } from '../assets/editorial-paths.js';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { existsSync,readFileSync } from 'node:fs';
@@ -33,6 +34,7 @@ try{
   {...campaignFixture,id:'c-'+'c'.repeat(24),name:'Rascunho WhatsApp',channel:'whatsapp',medium:'message'},
   {...campaignFixture,id:'c-'+'d'.repeat(24),name:'Encerrada antes do teste',status:'finished'}];
  let campaignWrites=0,shopeeJob=null,linkProof=false,reviewRevoked=false,publicationRequests=0;
+ let roundTrip=false,shopeeReady=false,shopeeChecked=false;
  const shopeeOrigin='https://shopee.com.br/product/123/456';
 
  const difference={label:'Preço',before:'R$ 159,90',after:'R$ 149,90'};
@@ -107,10 +109,16 @@ try{
          return linkProof?route.fulfill({json:{url:body.link,caption:campaignFixture.caption}}):
           route.fulfill({status:409,json:{error:'Confira o link de afiliado antes de liberar.'}});
        }
-       assert.deepEqual(payload,{action:'verify',scope:'catalog',productId:body.id,link:body.link,listing:proofListing,confirmed:true});
-       linkProof=true;
+       if(payload.scope==='shopee'){
+        assert.deepEqual(payload,{action:'verify',scope:'shopee',productId:body.id,campaignId:plannedId,
+          link:'https://s.shopee.com.br/TestFixture',listing:shopeeOrigin,confirmed:true});
+        shopeeChecked=true;
+       }else{
+        assert.deepEqual(payload,{action:'verify',scope:'catalog',productId:body.id,link:body.link,listing:proofListing,confirmed:true});
+        linkProof=true;
+       }
      }
-     return route.fulfill({json:{products:[{id:body.id,name:body.name,link:body.link,listing:linkProof?proofListing:'',confirmed:linkProof}],shopee:[]}});
+     return route.fulfill({json:{products:[{id:body.id,name:body.name,link:body.link,listing:linkProof?proofListing:'',confirmed:linkProof}],shopee:shopeeReady?[{id:plannedId,productId:body.id,name:campaignFixture.name,link:'https://s.shopee.com.br/TestFixture',listing:shopeeOrigin,confirmed:shopeeChecked}]:[]}});
    }
    if(p==='/admin/review-publication'&&route.request().method()==='POST'){
      const payload=route.request().postDataJSON();
@@ -129,8 +137,10 @@ try{
        {id:'event-1',event:'observed',title:'Editorial do Asad',status:'awaiting_review',beforeStatus:'',at:now-1000,decisionTimeKnown:false,
         baseline:true,snapshot:{caption:'Baunilha e café.'},changes:[]},
       ]},
-    '/admin/review-publication':{items:[{id:editorialId,state:reviewRevoked?'closed':'ready',kind:'organic_editorial',title:'Editorial do Asad',version:'d'.repeat(64),
-      reason:reviewRevoked?'Proposta rejeitada.':'Versão revisada e link conferido.',review:'/admin/revisoes?id='+editorialId+'#propostas'}]},
+    '/admin/review-publication':{items:[{id:editorialId,state:roundTrip?(shopeeChecked?'ready':'hold'):(reviewRevoked?'closed':'ready'),kind:'organic_editorial',title:'Editorial do Asad',version:'d'.repeat(64),
+      reason:roundTrip?(shopeeChecked?'Versão revisada e link conferido.':'O link da Shopee ainda não foi conferido.'):reviewRevoked?'Proposta rejeitada.':'Versão revisada e link conferido.',
+      ...(roundTrip&&!shopeeChecked?{fix:linkHref({campaign:plannedId,product:body.id,review:editorialId,partner:'shopee'})}:{}),
+      review:'/admin/revisoes?id='+editorialId+'#propostas'},...(roundTrip?[{id:newId,state:'ready',kind:'organic_editorial',title:'Outro material, não selecionado',version:'e'.repeat(64),review:'/admin/revisoes?id='+newId+'#propostas'}]:[])]},
     '/admin/team-data':{creatives:[],publishQueue:[],items:url.searchParams.get('id')===editorialId?[organic]:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
     '/admin/editorial-data':{products:[{...body,brief:pilotEditorial,status:queued?'awaiting_review':'ready',proposalId:queued?editorialId:''}]},
     '/admin/campaign-pace':{level:0,version:1,current:{name:'Piloto',active:1,planned:3,launches:1},capacity:{active:1,planned:3},used:1,
@@ -332,9 +342,26 @@ try{
  reviewRevoked=true;
  await prepared.click();
  await sala.getByText('A revisão mudou. Confira a versão atual antes de divulgar.',{exact:true}).waitFor();
- await sala.getByRole('button',{name:'Não liberadas · 1'}).click();
  await sala.getByText('Legenda editorial · Proposta rejeitada.',{exact:true}).waitFor();
+ assert.equal(await sala.getByRole('button',{name:'Não liberadas · 1'}).isVisible(),false);
  assert.equal(await prepared.count(),0);
+ assert.equal(publicationRequests,1);
+ roundTrip=true;
+ await page.reload();
+ await sala.getByRole('link',{name:'Conferir link de afiliado',exact:true}).click();
+ await page.getByText('O link desta campanha Shopee ainda não está disponível para conferência. Não selecionamos um anúncio do Mercado Livre.',{exact:true}).waitFor();
+ assert.equal(await page.locator('#release-item').inputValue(),'');
+ const register=page.locator('#links-afiliado').getByRole('link',{name:'Registrar link na Shopee'});
+ assert.match(await register.getAttribute('href'),new RegExp('revisao='+editorialId));
+ shopeeReady=true;
+ await page.reload();
+ await page.waitForFunction(id=>document.querySelector('#release-item')?.value==='shopee:'+id,plannedId);
+ await page.locator('#links-afiliado').getByRole('checkbox').check();
+ await page.locator('#links-afiliado').getByRole('button',{name:'Confirmar link'}).click();
+ await page.getByRole('link',{name:'Voltar ao material na Sala'}).click();
+ await sala.getByRole('heading',{name:'Editorial do Asad',exact:true}).waitFor();
+ assert.equal(await sala.getByText('Outro material, não selecionado',{exact:true}).count(),0);
+ assert.equal(campaignWrites,1);
  assert.equal(publicationRequests,1);
  await page.goto(base+'/admin/publicacao?revisao='+editorialId+'#historico-publicacao');
  const timeline=page.locator('#historico-publicacao');

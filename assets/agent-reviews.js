@@ -1,4 +1,5 @@
-﻿import { creativeReview } from './social-creative.js';
+import { editorialKinds,publicationHref,reviewHref } from './editorial-paths.js';
+import { creativeReview } from './social-creative.js';
 import { agentNames, impactNames, decisionNames, matchesDecision, catalogChangeKinds, decisionAreas, decisionArea } from './decision-model.js';
 
 const $ = id => document.getElementById(id);
@@ -179,6 +180,14 @@ async function submit(item, approve, actions, autoVitrine=false) {
       throw Error(result.error || 'Falha na revisão.');
     }
     const label = result.detail || (approve ? 'Aprovação registrada.' : 'Proposta rejeitada.');
+    if(modern&&approve&&editorialKinds.includes(item.kind)&&['applied','reviewed'].includes(result.status)){
+      const next=$('review-next-action');
+      if(next){
+       next.hidden=false;
+       const action=link('Abrir este material na Sala de Publicação',publicationHref(item.id));action.className='btn btn-primary';
+       next.replaceChildren(element('p','Decisão registrada: '+item.title),action);
+      }
+    }
     await load(label, approve && result.status === 'rejected' ? 'error' : 'success');
   } catch (error) {
     window.adminFeedback.set('review-status', error.message, 'error');
@@ -267,7 +276,7 @@ function render(item) {
     const recorded=element('div',undefined,'review-alert');
     recorded.append(element('strong','Versão arquivada'),element('p','Motivo: '+item.archive_reason));
     if(item.archived_at)recorded.append(element('p','Registrado em '+clock.format(item.archived_at)+'. Os votos permanecem nesta versão.'));
-    if(item.replacement_id)recorded.append(link('Abrir versão substituta','/admin/revisoes?id='+encodeURIComponent(item.replacement_id)+'#propostas'));
+    if(item.replacement_id)recorded.append(link('Abrir versão substituta',reviewHref(item.replacement_id)));
     section.append(recorded);
   }
   if(item.duplicateCount){
@@ -311,9 +320,11 @@ function render(item) {
       links.append(external);
     }
   }
-  if(modern&&query.get('origem')==='publicacao')section.append(link('Voltar à Sala de Publicação','/admin/publicacao?revisao='+encodeURIComponent(item.id)+'#decisoes-publicacao'));
-  if(modern&&['organic_editorial','campaign_draft','social_creative'].includes(item.kind)&&['applied','reviewed'].includes(item.status))
-    section.append(link('Acompanhar na Sala de Publicação','/admin/publicacao?revisao='+encodeURIComponent(item.id)+'#decisoes-publicacao'));
+  if(modern&&editorialKinds.includes(item.kind)){
+   const fromSala=query.get('origem')==='publicacao'&&(requested===item.id||item.selected_match);
+   if(fromSala||['applied','reviewed'].includes(item.status))
+    section.append(link(fromSala?'Voltar a este material na Sala':'Abrir este material na Sala',publicationHref(item.id)));
+  }
   if(modern&&view!=='history'&&item.versionGroup)
     links.append(link('Histórico deste assunto','/admin/revisoes?view=history&assunto='+encodeURIComponent(item.versionGroup)+'#propostas'));
   extra.append(links);
@@ -488,7 +499,7 @@ function renderFiltered() {
   }
   const buttons = new Map();
   function select(item, reveal = false) {
-    selectedId = item.id;
+    selectedId = item.id;detail.hidden=false;
     for (const [id, button] of buttons) button.setAttribute('aria-pressed', String(id === selectedId));
     const card = render(item);
     detail.replaceChildren(card);
@@ -522,7 +533,12 @@ function renderFiltered() {
     for(const old of other)versions.append(entry(old,old.title));
     topic.append(versions);list.append(topic);
   }
-  select(visible.find(item=>item.id===selectedId)||[...groups.values()][0][0]);
+  const exact=visible.find(item=>item.id===selectedId)||visible.find(item=>focusPending&&item.selected_match);
+  if(modern&&focusPending&&requested&&!exact){
+   list.prepend(element('p','A versão pedida não está nesta fila. Nenhuma outra proposta foi aberta.', 'review-alert'));
+   detail.replaceChildren();detail.hidden=true;
+   for(const button of buttons.values())button.setAttribute('aria-pressed','false');
+  }else select(exact||[...groups.values()][0][0]);
 }
 
 async function load(message, tone) {

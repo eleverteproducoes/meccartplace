@@ -1,5 +1,5 @@
 import { decisionAreas } from '../../assets/decision-model.js';
-import { operationRail } from '../../lib/operation-nav.js';
+import { editorialRoute,editorialStyles } from '../../lib/editorial-route.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
@@ -8,10 +8,10 @@ export function onRequestGet({request}={}){
  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1"><title>Revisões dos agentes | MECCARTPLACE</title>
  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-theme.js"></script>
- <link rel="stylesheet" href="/assets/social-creative.css"><link rel="stylesheet" href="/assets/team.css"><script src="/assets/agent-reviews.js" type="module"></script></head><body>${sidebar('/admin/revisoes')}
+ <link rel="stylesheet" href="/assets/social-creative.css"><link rel="stylesheet" href="/assets/team.css"><script src="/assets/agent-reviews.js" type="module"></script>${modern?editorialStyles:''}</head><body>${sidebar('/admin/revisoes')}
  <main id="admin-content" tabindex="-1"><header class="page-header"><div><h1>Revisões dos agentes</h1>
  <p>Revise as propostas antes de liberar mudanças. Responsável pela decisão: administrador do painel.</p></div></header>
-${modern?operationRail('decision'):''}
+${modern?editorialRoute('review'):''}
 ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências']])}
  <section id="ocorrencias" class="card panel"><h2>Ocorrências urgentes</h2><ul id="review-alerts"></ul></section>
  <section id="propostas" class="card panel">
@@ -39,6 +39,7 @@ ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências'
  <label>Situação<select id="review-state" class="form-select"><option value="">Todas</option><option value="review">Aguarda revisão</option>
  <option value="manual">Liberadas para uso manual</option></select></label>${modern?'</details>':''}</div>
  <p id="review-status" role="status">Buscando propostas…</p>
+ ${modern?'<div class="route-context" id="review-next-action" hidden></div>':''}
  <div id="review-items" class="team-feed-layout review-workspace">
    <div id="review-list" class="team-feed team-entry-list" role="group" aria-label="Escolher proposta"></div>
    <div id="review-detail" class="review-detail" hidden></div>

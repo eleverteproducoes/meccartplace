@@ -1,3 +1,4 @@
+import { reviewHref } from './editorial-paths.js';
 const section=document.getElementById('ficha-criativa');
 if(section){
  const select=document.getElementById('maya-organic-product'),status=document.getElementById('maya-organic-status'),
@@ -107,7 +108,7 @@ if(section){
    const send=button('Enviar este ângulo para revisão');
    send.onclick=()=>act({action:'queue',productId:product.id,angle:draft.angle},result=>{
     status.textContent=result.created?'Proposta enviada. Nada foi publicado.':result.pending?'Já há uma proposta pendente para este produto.':'Esta versão já foi decidida.';
-    status.append(' ',a('Abrir em Revisões','/admin/revisoes?id='+encodeURIComponent(result.id)+'#propostas'));
+    status.append(' ',a('Abrir esta proposta em Revisões',reviewHref(result.id)));
    });
    card.append(title,caption,send);pair.append(card);
   }

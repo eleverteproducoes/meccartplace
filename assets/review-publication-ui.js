@@ -1,12 +1,14 @@
+import { publicationHref,reviewHref,reviewKey,fixLabel } from './editorial-paths.js';
 const publication=document.getElementById('decisoes-publicacao');
 if(publication){
- const focus=new URLSearchParams(location.search).get('revisao');
+ const focus=reviewKey(new URLSearchParams(location.search).get('revisao'));
  const $=id=>document.getElementById(id);
  const elements=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
  const names={ready:'Liberadas',hold:'Com pendência',review:'Em revisão',closed:'Não liberadas',recorded:'Envios registrados'};
  const kind={organic_editorial:'Legenda editorial',social_creative:'Story e Reel',campaign_draft:'Campanha de oferta'};
  const states=Object.keys(names);
  const controls=$('pub-decisions-filters'), list=$('pub-decisions-list'), status=$('pub-decisions-status'), refresh=$('pub-decisions-refresh');
+ const context=$('pub-focused-version');
  const meta=$('pub-meta-check'), metaStatus=$('pub-meta-status'), autoStatus=$('pub-auto-status');
  const metaResult=new URLSearchParams(location.search).get('meta');
  const metaResultText={app:'A conexão de publicação da Meta ainda não está configurada no Preview.',
@@ -40,14 +42,21 @@ if(publication){
   for(const button of controls.querySelectorAll('button')){
    const k=button.dataset.decision;button.textContent=names[k]+' · '+rows.filter(r=>r.state===k).length;button.setAttribute('aria-pressed',String(selection===k));
   }
-  const filtered=rows.filter(r=>r.state===selection);
-  const primary=filtered.find(r=>r.id===focus);
-  const show=(primary?[primary,...filtered.filter(r=>r!==primary)]:filtered).slice(0,12);
+  const focused=focus?rows.find(r=>r.id===focus&&r.state!=='recorded')||rows.find(r=>r.id===focus):null;
+  const filtered=focus?(focused?[focused]:[]):rows.filter(r=>r.state===selection);
+  const show=filtered.slice(0,12);
   list.replaceChildren();
-  if(!show.length)list.append(elements('p','Nenhum item nesta etapa.','hint'));
+  controls.hidden=Boolean(focus);
+  if(context){
+   context.hidden=!focus;context.replaceChildren();
+   if(focus)context.append(elements('p',focused?'Acompanhando apenas este material.':'O material solicitado não está disponível. Nenhum outro foi selecionado.'),
+    href('Ver todos os materiais',publicationHref()));
+  }
+  if(!show.length&&!focus)list.append(elements('p','Nenhum item nesta etapa.','hint'));
   for(const row of show){
    const item=elements('article','','pub-decision-row');
    const actions=elements('div','','actions');
+   const extras=elements('div','','actions');
    item.append(elements('h3',row.title),elements('p',kind[row.kind]+' · '+row.reason,'hint'));
    if(row.state==='ready'){
     const copy=elements('button','Copiar legenda e link','btn btn-primary');copy.type='button';copy.dataset.intent='ready';
@@ -70,7 +79,7 @@ if(publication){
      finally{busy=false;copy.disabled=record.disabled=false;if(update)await load(true);}
     };
     copy.onclick=()=>run('prepare');record.onclick=()=>run('record');
-    actions.append(copy,record);
+    actions.append(copy);extras.append(record);
     if(row.kind!=='social_creative'&&!row.autoVisible){
      const approve=elements('button','Aprovar para vitrine Preview','btn btn-outline-primary');approve.type='button';
      approve.onclick=async()=>{
@@ -88,14 +97,24 @@ if(publication){
      };
      actions.append(approve);
     }
-    if(row.kind==='social_creative')actions.append(href('Ver e baixar material',row.review.replace('#','&origem=publicacao#')));
     item.append(fallback);
    }else if(row.fix){
-    actions.append(href('Resolver pendência',row.fix,'btn btn-primary'));
+    const label=fixLabel(row.fix,location.origin);
+    if(label)actions.append(href(label,row.fix,'btn btn-primary'));
    }
-   if(row.review)actions.append(href(row.state==='review'?'Revisar proposta':'Ver decisão',row.review.replace('#','&origem=publicacao#')));
-   actions.append(href('O que mudou','/admin/publicacao?revisao='+encodeURIComponent(row.id)+'#historico-publicacao'));
-   item.append(actions);list.append(item);
+   if(row.review){
+    const label=row.state==='review'?'Abrir esta proposta em Revisões':row.state==='ready'&&row.kind==='social_creative'?
+      'Ver versão aprovada e baixar material':'Ver decisão desta versão';
+    const primary=!actions.children.length;
+    (primary?actions:extras).append(href(label,reviewHref(row.id,{fromPublication:true}),primary?'btn btn-primary':undefined));
+   }
+   extras.append(href('Ver histórico desta versão',publicationHref(row.id,true)));
+   item.append(actions);
+   if(extras.children.length){
+    const more=elements('details','','route-options');
+    more.append(elements('summary','Mais opções deste material'),extras);item.append(more);
+   }
+   list.append(item);
   }
   if(filtered.length>show.length)list.append(elements('p','Mostrando os 12 itens mais recentes desta etapa. Outros itens continuam em Revisões.','hint'));
  }
@@ -110,10 +129,10 @@ if(publication){
     data.automatic.map(entry=>elements('li',entry.title+' · '+(entry.visible?'Visível na vitrine Preview.':entry.reason)))
     :[elements('li','Nenhuma nova aprovação entrou no teste.')]));
 
-   selection=selection||rows.find(r=>r.id===focus)?.state||states.find(k=>rows.some(r=>r.state===k))||'ready';
+   selection=focus?(rows.find(r=>r.id===focus)?.state||'ready'):(selection||states.find(k=>rows.some(r=>r.state===k))||'ready');
    controls.hidden=false;loaded=true;render();
    if(!keepStatus)status.textContent=focus&&!rows.some(r=>r.id===focus)?
-    'Esta proposta não aparece entre as versões atuais. Confira a fila de Revisões.':
+    'A proposta solicitada não está entre as versões atuais.':
     'A fila segue a última decisão. O Instagram continua manual.';
   }catch(e){status.textContent=e.message;list.replaceChildren();controls.hidden=true;loaded=false;}
   finally{busy=false;refresh.disabled=false;}

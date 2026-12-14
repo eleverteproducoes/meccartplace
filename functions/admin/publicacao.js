@@ -1,4 +1,4 @@
-import { operationRail } from '../../lib/operation-nav.js';
+import { editorialRoute,editorialStyles } from '../../lib/editorial-route.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
@@ -14,27 +14,27 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="/assets/publish-room.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script>':''}
-</head><body>${sidebar('/admin/publicacao')}<main>
+${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao')}<main>
 <header class="page-header">
   <div>
-    <h1>Sala de Teste &amp; Publicação (Story &amp; Reel)</h1>
-    <p>Edite em 9:16, simule e exporte a versão aprovada para envio manual.</p>
+    <h1>${modern?'Sala de Publicação':'Sala de Teste &amp; Publicação (Story &amp; Reel)'}</h1>
+    <p>${modern?'Confira o material revisado, resolva o que falta e veja o que está liberado.':'Edite em 9:16, simule e exporte a versão aprovada para envio manual.'}</p>
   </div>
-  <div class="actions">
+  ${modern?'<details class="route-options"><summary>Atalhos de apoio</summary>':''}<div class="actions">
     <a href="/admin/criativos" class="btn btn-outline-secondary">Estúdio da Maya</a>
     <a id="pub-bio-link" href="/links" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Link na Bio (Afiliado) ↗</a>
     <a href="/admin/conexoes" class="btn btn-outline-secondary">Redes e Mídias</a>
-  </div>
+  </div>${modern?'</details>':''}
 </header>
-${modern?operationRail('ready'):''}
-${workspaceLinks([...(modern?[['decisoes-publicacao','Decisões de revisão'],['historico-publicacao','O que mudou']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']])}
+${modern?editorialRoute('publication'):''}
+${workspaceLinks([...(modern?[['decisoes-publicacao','Materiais para liberar'],['historico-publicacao','Histórico de versões']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']],modern?{primary:2}:{})}
 
 ${modern?`<section class="card panel" id="decisoes-publicacao">
  <div class="panel-header"><div><h2>Decisões de revisão</h2><p class="hint">Use apenas a versão que continua aprovada. Se a revisão mudar, a liberação também muda.</p></div>
   <button type="button" id="pub-decisions-refresh" class="btn btn-outline-secondary">Atualizar decisões</button></div>
- <div class="pub-decision-row">
-  <h3>Publicação automática</h3>
-  <p class="hint">Vitrine: só novas aprovações finais de editoriais e ofertas entram no teste. Instagram: nenhum envio automático foi habilitado.</p>
+ <details class="pub-decision-row route-options">
+  <summary>Configuração dos canais e simulação</summary>
+  <p class="hint">Vitrine Preview: só a versão aprovada e com as conferências em dia. Instagram: o envio continua manual.</p>
   <div class="actions"><a class="btn btn-outline-secondary" href="/#editorial-aprovado">Abrir vitrine Preview</a>
   <a class="btn btn-outline-secondary" href="/links">Ver página da bio (Preview)</a>
   <a class="btn btn-outline-secondary" href="/admin/instagram-feed-preview">Simular post no Feed</a>
@@ -42,7 +42,7 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
   <a class="btn btn-outline-secondary" href="/admin/social-data?action=start&amp;publishing=1">Autorizar publicação na Meta ↗</a></div>
   <p id="pub-meta-status" class="hint" role="status"></p>
   <ul id="pub-auto-status" class="hint"></ul>
- </div>
+ </details>
  <p role="status" class="hint" id="pub-decisions-status">Carregando decisões…</p>
  <div class="actions" id="pub-decisions-filters" role="group" aria-label="Situação da publicação" hidden>
   <button class="btn btn-outline-secondary" type="button" data-decision="ready">Liberadas</button>
@@ -51,6 +51,7 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
   <button class="btn btn-outline-secondary" type="button" data-decision="closed">Não liberadas</button>
   <button class="btn btn-outline-secondary" type="button" data-decision="recorded">Envios registrados</button>
  </div>
+ <div id="pub-focused-version" class="route-context" hidden></div>
  <div id="pub-decisions-list"></div>
  </section>`:''}
 ${modern?`<section class="card panel" id="historico-publicacao">

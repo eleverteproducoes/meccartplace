@@ -1,3 +1,4 @@
+import { linkContext,linkHref } from './editorial-paths.js';
 const root=document.getElementById('links-shopee');
 if(root){
  const form=root.querySelector('form'), by=id=>root.querySelector('#'+id);
@@ -6,6 +7,7 @@ if(root){
  const link=by('shopee-short'),label=by('shopee-sub-id'),confirm=by('shopee-confirm'),submit=by('shopee-link-submit');
  const describe={queued:'Na fila da API',processing:'Em geração',generated:'Gerado pela API',manual:'Registrado manualmente',needs_review:'Geração não confirmada. Confira no portal; o sistema não repete sozinho.'};
  const el=(tag,content)=>Object.assign(document.createElement(tag),{textContent:content});
+ const context=linkContext(location.search);
  let busy=false,ready=false;
  function setFromJob(job){
   if(!job)return;
@@ -34,8 +36,10 @@ if(root){
    if(job.campaignStatus!=='planned')item.append(el('p','A campanha não está mais planejada. Este registro fica no histórico.'));
    if(!job.blocked&&/^https:\/\/(s\.shopee\.com\.br|shope\.ee)\/[a-zA-Z0-9]{4,40}$/.test(job.link)){
     const field=el('input','');field.type='url';field.readOnly=true;field.className='form-control';field.value=job.link;field.setAttribute('aria-label','Link de afiliado da campanha '+job.name);
-    const verify=el('a','Conferir para divulgação');verify.className='btn btn-outline-secondary mt-2';
-    verify.href='/admin/marketing?campanha='+encodeURIComponent(job.campaignId)+'#links-afiliado';
+    const verify=el('a','Conferir destino para divulgação');verify.className='btn btn-outline-secondary mt-2';
+    const same=context.campaign===job.campaignId;
+    verify.href=linkHref({campaign:job.campaignId,product:same?context.product:'',review:same?context.review:'',partner:'shopee'});
+    if(same)verify.className='btn btn-primary mt-2';
     item.append(field,verify);
    }
    results.append(item);
@@ -74,7 +78,7 @@ if(root){
     if(job?.state==='manual'||job?.state==='generated'){
      notice.textContent=payload.action==='move'?
       'Vínculo corrigido. O link ficou no Redmi e ainda precisa de nova conferência. Nada foi publicado.':
-      'Link de afiliado registrado. Agora clique em Conferir para divulgação e confirme o destino e a variante.';
+      'Link de afiliado registrado. Agora clique em Conferir destino para divulgação e confirme o destino e a variante.';
      document.dispatchEvent(new CustomEvent('shopee-link-registered',{detail:job.campaignId}));
     }else notice.textContent='Pedido na fila. O anúncio direto foi salvo, mas o link de afiliado ainda não foi criado. Se já tem o link do portal, registre-o aqui.';
    }else{
