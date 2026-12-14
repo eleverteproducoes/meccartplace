@@ -31,5 +31,7 @@ jobs:
         run: node tests/admin-mobile.browser.mjs
       - name: Validar piloto de direção da Maya
         run: node tests/maya-direction.browser.mjs
+      - name: Validar Radar de Mercado
+        run: node tests/market-radar.browser.mjs
       - name: Validar segurança e experiência de compra
         run: node tests/preview-smoke.mjs

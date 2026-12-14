@@ -4,6 +4,7 @@ compatibility_date = "2026-12-10"
 keep_vars = true
 
 [vars]
+MARKET_RADAR_PREVIEW = "1"
 SHOPEE_LINKS_PREVIEW = "1"
 SHOPEE_REFERENCE_PREVIEW = "1"
 REVIEW_DEDUP_PREVIEW = "1"

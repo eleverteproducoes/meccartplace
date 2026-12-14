@@ -16,4 +16,4 @@ jobs:
         with:
           node-version: '22'
       - name: Testes integrados
-        run: node --experimental-default-type=module --test tests/integration.test.js tests/shopee-links.test.mjs tests/affiliate-link-guard.test.mjs tests/marketing-flow.test.mjs tests/review-publication.test.mjs tests/release-facts.test.mjs tests/publication-timeline.test.mjs tests/brand-selection.test.mjs tests/shopee-reference.test.mjs tests/campaign-pace.test.mjs tests/maya-direction.test.mjs tests/reference-pilot.test.mjs
+        run: node --experimental-default-type=module --test tests/integration.test.js tests/shopee-links.test.mjs tests/affiliate-link-guard.test.mjs tests/marketing-flow.test.mjs tests/review-publication.test.mjs tests/release-facts.test.mjs tests/publication-timeline.test.mjs tests/brand-selection.test.mjs tests/shopee-reference.test.mjs tests/campaign-pace.test.mjs tests/maya-direction.test.mjs tests/reference-pilot.test.mjs tests/market-radar.test.mjs
