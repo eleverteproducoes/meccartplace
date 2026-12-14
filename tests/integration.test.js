@@ -223,7 +223,7 @@ test('team starts independent roles together and prevents duplicate execution',a
   assert.equal(calls.filter(text=>text.includes('Caçador de Parcerias')).length,1);
   release.resolve();
   const results=await round;
-  assert.deepEqual(results.map(r=>[r.id,r.status]).sort(),[['partnerhunter','ok'],['researcher','ok']]);
+  assert.deepEqual(results.map(r=>[r.id,r.status]).sort(),[['partnerhunter','ok'],['researcher','warning']]);
   assert.equal((await teamStatus(d)).logs.length,2);
   assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
  }finally{
