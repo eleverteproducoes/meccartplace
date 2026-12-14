@@ -1,4 +1,4 @@
-const button = document.getElementById('check-offers');
+﻿const button = document.getElementById('check-offers');
 const refreshCompare = document.getElementById('refresh-compare');
 const status = document.getElementById('offer-status');
 const compareStatus = document.getElementById('offer-compare-status');
@@ -204,6 +204,8 @@ function renderCompare(offers) {
   }
 }
 
+const CHECK_LABELS = { available: 'Coleta OK', changed: 'Preço alterado no anúncio', gone: 'Anúncio não encontrado', unavailable: 'Produto indisponível', unknown: 'Bloqueio ou página sem preço legível', unsupported: 'Domínio sem extrator automático' };
+
 async function load() {
   if (button) button.disabled = true;
   if (refreshCompare) refreshCompare.disabled = true;
@@ -232,11 +234,22 @@ async function load() {
       const sourceLabel = health?.source ? (SOURCE_LABELS[health.source] || health.source) : (official ? 'Monitor oficial' : 'Pendente');
 
       if (rows) {
+        const latestCheck = Array.isArray(health?.referenceChecks) && health.referenceChecks.length
+          ? (health.referenceChecks.find(c => c.listing) || health.referenceChecks[0])
+          : null;
+        const checkLabel = latestCheck
+          ? `${CHECK_LABELS[latestCheck.result] || latestCheck.result}${latestCheck.streak > 1 ? ` (${latestCheck.streak}x)` : ''} · ${localTime.format(latestCheck.checkedAt)}`
+          : (verifiedAmount ? 'Sem alerta recente' : 'Aguardando primeira coleta');
         const row = rows.insertRow();
         row.insertCell().textContent = p.name;
         row.insertCell().textContent = verifiedAmount ? money.format(verifiedAmount) : 'Não verificada';
         row.insertCell().textContent = verifiedAmount ? sourceLabel : 'Sem conferência recente';
+        row.insertCell().textContent = checkLabel;
         const cell = row.insertCell();
+        cell.style.display = 'flex';
+        cell.style.gap = '8px';
+        cell.style.alignItems = 'center';
+        cell.style.flexWrap = 'wrap';
         const link = safeHttps(official?.link) || safeHttps(p.link);
         if (link) {
           const a = document.createElement('a');
@@ -247,8 +260,36 @@ async function load() {
           cell.append(a);
           if (verifiedAmount) count++;
         } else {
-          cell.textContent = 'Sem link válido';
+          const span = document.createElement('span');
+          span.textContent = 'Sem link válido';
+          cell.append(span);
         }
+        const collectBtn = document.createElement('button');
+        collectBtn.type = 'button';
+        collectBtn.className = 'btn btn-outline-secondary btn-sm';
+        collectBtn.textContent = 'Coletar agora';
+        collectBtn.onclick = async () => {
+          collectBtn.disabled = true;
+          collectBtn.textContent = 'Coletando…';
+          if (status) status.textContent = `Coletando ${p.name}…`;
+          try {
+            const res = await fetch('/admin/offer-health', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ productId: p.id }),
+            });
+            const out = await res.json().catch(() => ({}));
+            if (!res.ok) throw Error(out.error || 'Falha na coleta');
+            const first = out.results?.[0];
+            if (status) status.textContent = `${p.name}: ${CHECK_LABELS[first?.result] || first?.result || 'concluído'}`;
+            await load();
+          } catch (err) {
+            if (status) status.textContent = err.message || 'Erro ao coletar.';
+            collectBtn.disabled = false;
+            collectBtn.textContent = 'Coletar agora';
+          }
+        };
+        cell.append(collectBtn);
       }
     }
 
@@ -351,3 +392,5 @@ document.addEventListener('admin-workspace-change',e=>{
   if(e.detail==='historico-precos')fetchSeries();
 });
 load();
+
+

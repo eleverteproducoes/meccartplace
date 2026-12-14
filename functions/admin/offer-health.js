@@ -1,9 +1,10 @@
-import { inspectVisibleOffers } from '../../lib/operator-queue.js';
+﻿import { inspectVisibleOffers } from '../../lib/operator-queue.js';
 import { state } from '../../lib/automation.js';
 import { ensureMarketing } from '../../lib/marketing.js';
 import { readSite } from '../../lib/site.js';
 import { ensureTeam } from '../../lib/ai-team.js';
 import { comparePricesBySource } from '../../lib/offer-history.js';
+import { inspectProductNow } from '../../lib/offer-reference-audit.js';
 
 const headers = { 'Cache-Control': 'no-store' };
 
@@ -41,4 +42,24 @@ export async function onRequestGet({ env }) {
   } catch {
     return Response.json({ error: 'Saúde das ofertas indisponível.' }, { status: 503, headers });
   }
+}
+
+export async function onRequestPost({ env, request }) {
+  if (request.headers.get('Origin') !== new URL(request.url).origin) {
+    return Response.json({ error: 'Origem inválida.' }, { status: 403, headers });
+  }
+  const db = env.TRAFFIC_DB;
+  if (!db) return Response.json({ error: 'Banco indisponível.' }, { status: 503, headers });
+  const url = new URL(request.url);
+  let productId = (url.searchParams.get('product') || '').trim();
+  if (!productId) {
+    const body = await request.json().catch(() => ({}));
+    productId = String(body?.productId || '').trim();
+  }
+  if (!productId) return Response.json({ error: 'Produto não informado.' }, { status: 400, headers });
+  const site = await readSite(db);
+  const product = (site.products || []).find(p => p.id === productId && p.visible);
+  if (!product) return Response.json({ error: 'Produto visível não encontrado.' }, { status: 404, headers });
+  const outcome = await inspectProductNow(db, product, Date.now());
+  return Response.json({ ok: true, ...outcome }, { headers });
 }
