@@ -16,6 +16,9 @@ ${preview ? `<section id="fluxo" class="card panel">
   <button type="button" class="btn btn-outline-secondary" data-flow="active" aria-pressed="false">Acompanhar</button>
  </div>
  <div class="flow-priority" id="flow-priority" hidden></div><div id="flow-items"></div>
+ <details id="flow-facts" class="flow-more" hidden><summary>Conferência de informações</summary>
+  <p id="flow-facts-totals" class="hint"></p><p class="hint">Analisa os textos de campanhas planejadas e ativas. Conteúdo sem preço não dispensa revisão humana de produto, fotos e outras afirmações.</p><a href="/admin/ofertas">Abrir monitor de ofertas</a>
+ </details>
 </section>` : ''}
 ${preview ? `<section id="editorial" class="card panel">
  <div class="panel-header"><div><h2>Editorial orgânico</h2><p class="hint">Confira fontes, avalie o produto e prepare uma recomendação sem preço. Nada é divulgado automaticamente.</p></div></div>
@@ -114,7 +117,7 @@ ${preview ? `<section id="conciliacao" class="card panel">
 </section>` : ''}
 <section id="oferta-instagram" class="card panel">
  <h2>Oferta para Instagram</h2>
- <p class="hint">Confira o preço e a disponibilidade no Mercado Livre antes de gerar a legenda e o Story.</p>
+ <p class="hint">Digite o valor para rascunhar. Para copiar a oferta ou baixar o Story, o valor deve bater com a cotação oficial recente do anúncio.</p>
  <form id="offer-draft-form">
   <div class="offer-draft-fields">
    <label>Produto<select id="offer-draft-product" class="form-select" required disabled><option value="">Selecione um produto</option></select></label>

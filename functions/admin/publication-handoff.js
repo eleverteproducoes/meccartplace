@@ -20,7 +20,7 @@ export async function onRequestPost({ env,request }) {
       ? await recordManualPublication(env.TRAFFIC_DB,id,version,origin)
       : await publicationHandoff(env.TRAFFIC_DB,id,version,origin);
     return result ? json(action === 'prepare' ? {packet:result} : {ok:true})
-      : json({error:origin===LINK_GUARD_PREVIEW?LINK_GATE_ERROR+' Confira também a versão aprovada, as fotos e a cotação.':'Confira a aprovação atual, as fotos da biblioteca, a cotação e a campanha.'},409);
+      : json({error:origin===LINK_GUARD_PREVIEW?LINK_GATE_ERROR+' Confira também a versão aprovada, as fotos e se as informações batem com a cotação oficial atual.':'Confira a aprovação atual, as fotos da biblioteca, a cotação e a campanha.'},409);
   } catch {
     return json({error:'Não foi possível preparar a publicação.'},503);
   }

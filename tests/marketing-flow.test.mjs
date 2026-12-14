@@ -13,10 +13,11 @@ const editorial={id:'og-'+'f'.repeat(32),kind:'organic_editorial',status:'awaiti
 test('one next step per campaign, with accurate link blocker and distinction between active and posted',()=>{
  const board=flowBoard({campaigns:[one,two,three,four,five],proposals:[creative,editorial],products:[product],
   jobs:[{campaign_id:two.id,product_id:product.id,state:'queued'}],proofs:[catalog],now});
- assert.deepEqual(Object.fromEntries(Object.entries(board).map(([k,v])=>[k,v.count])),{review:2,blocked:1,ready:1,active:1});
+ assert.deepEqual(Object.fromEntries(Object.entries(board).filter(([k])=>k!=='audit').map(([k,v])=>[k,v.count])),{review:2,blocked:1,ready:1,active:1});
  const campaign=board.review.items.find(x=>x.id===one.id);
  assert.match(campaign.href,/^\/admin\/revisoes\?id=story-reel-/);
  assert.equal(board.blocked.items[0].id,two.id);
+ assert.deepEqual(board.audit,{checked:4,editorial:4,price:0,hold:0});
  assert.match(board.blocked.items[0].href,/#links-shopee$/);
  assert.match(board.active.items[0].note,/não confirma postagem/);
 });
@@ -32,4 +33,12 @@ test('an incompatible caption and unverified finished Shopee link remain blocked
 test('workflow endpoint is not available in production',async()=>{
  const r=await onRequestGet({request:new Request('https://meccartplace.pages.dev/admin/marketing-flow')});
  assert.equal(r.status,404);
+});
+
+test('unverifiable commercial text is flagged even for an active campaign',()=>{
+ const active=make('e','active','Em estoque com frete grátis.');
+ const b=flowBoard({campaigns:[active],proposals:[],products:[product],proofs:[catalog],jobs:[],now});
+ assert.equal(b.active.count,0);
+ assert.equal(b.blocked.items[0].label,'Informações para reconferir');
+ assert.deepEqual(b.audit,{checked:1,editorial:0,price:0,hold:1});
 });

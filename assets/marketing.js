@@ -110,8 +110,8 @@ import {cents,today} from './finance-model.js';
    empty.append(n('p','',note),next);root.append(empty);
   }
  }
- async function releaseRequest(action,id){
-  const r=await fetch('/admin/affiliate-link-guard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id}),cache:'no-store'});
+ async function releaseRequest(action,id,caption){
+  const r=await fetch('/admin/affiliate-link-guard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id,caption}),cache:'no-store'});
   const data=await r.json();
   if(!r.ok)throw Error(data.error||'Confira o link de afiliado.');
   return data;
@@ -276,7 +276,7 @@ import {cents,today} from './finance-model.js';
  $('offer-draft-copy').onclick=async()=>{
   if(!offerDraft)return;
   const draft=offerDraft; let content=draft.caption;
-  try{if(organized)content+='\n\n'+(await releaseRequest('product',draft.product.id)).url;}
+  try{if(organized)content+='\n\n'+(await releaseRequest('product',draft.product.id,draft.caption)).url;}
   catch(e){draftStatus.textContent=e.message;return;}
   if(offerDraft!==draft)return;
   try{await navigator.clipboard.writeText(content);window.adminFeedback.set('offer-draft-status','Legenda copiada.','success')}
@@ -289,7 +289,7 @@ import {cents,today} from './finance-model.js';
  $('offer-draft-story').onclick=async()=>{
   if(!offerDraft)return;
   const draft=offerDraft;
-  if(organized){try{await releaseRequest('product',draft.product.id);}catch(e){draftStatus.textContent=e.message;return;}}
+  if(organized){try{await releaseRequest('product',draft.product.id,draft.caption);}catch(e){draftStatus.textContent=e.message;return;}}
   if(offerDraft!==draft)return;
   const canvas=n('canvas');
   canvas.width=1080;canvas.height=1920;

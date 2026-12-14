@@ -45,11 +45,15 @@ if(root){
    const r=await fetch(url,{cache:'no-store',headers:{Accept:'application/json'}}),data=await r.json();
    if(!r.ok)throw Error(data.error||'O fluxo está indisponível.');
    board=data;
+   const a=data.audit;
+   $('flow-facts').hidden=!a;
+   if(a)$('flow-facts-totals').textContent=a.checked+' campanha(s): '+a.editorial+' sem alegações comerciais detectadas, '+a.price+' com preço oficial compatível e '+a.hold+' com informação pendente.';
+
    stage=stage||order.find(k=>focus&&data[k].items.some(item=>item.id===focus))||order.find(k=>data[k].count)||'review';
    $('flow-status').textContent='Estas etapas organizam o trabalho. Nenhuma delas publica nas redes.';
    $('flow-filters').hidden=false;render();
   }catch(e){
-   $('flow-status').textContent=e.message; $('flow-priority').hidden=true; $('flow-filters').hidden=true; $('flow-items').replaceChildren();
+   $('flow-status').textContent=e.message; $('flow-priority').hidden=true; $('flow-filters').hidden=true; $('flow-items').replaceChildren(); $('flow-facts').hidden=true;
   }finally{loading=false;refresh.disabled=false;}
  }
  $('flow-refresh').onclick=load;

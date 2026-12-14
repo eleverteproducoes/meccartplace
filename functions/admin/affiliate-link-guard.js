@@ -1,3 +1,4 @@
+import { releaseFacts } from '../../lib/release-facts.js';
 import { confirmReleaseLink, guardedCampaign, releaseDestination, releaseSettings, LINK_GUARD_PREVIEW, LINK_GATE_ERROR } from '../../lib/affiliate-link-guard.js';
 import { readLimit } from './affiliate-reconciliation.js';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -13,11 +14,14 @@ export async function onRequestPost({env,request}){
  try{
   if(data?.action==='campaign'){
    const c=await guardedCampaign(db,LINK_GUARD_PREVIEW,data.id);
-   return c?reply({url:c.url,caption:c.caption}):reply({error:LINK_GATE_ERROR},409);
+   return c?reply({url:c.url,caption:c.caption}):reply({error:LINK_GATE_ERROR+' Confira também a versão revisada e a validade das informações.'},409);
   }
   if(data?.action==='product'){
    const d=await releaseDestination(db,{productId:data.id});
-   return d?reply(d):reply({error:LINK_GATE_ERROR},409);
+   if(!d)return reply({error:LINK_GATE_ERROR},409);
+   if(typeof data.caption!=='string'||!data.caption.trim())return reply({error:'Conferência obrigatória do texto da oferta.'},400);
+   const facts=await releaseFacts(db,{productId:data.id,destination:d.url,segments:[data.caption]});
+   return facts.ok?reply(d):reply({error:facts.error},409);
   }
   if(data?.action==='verify'&&await confirmReleaseLink(db,data))return reply(await releaseSettings(db));
   return reply({error:'Confira o link, o anúncio direto e a correspondência da variante.'},400);

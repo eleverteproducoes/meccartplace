@@ -124,7 +124,7 @@ try{
     '/admin/editorial-data':{products:[{...body,brief:pilotEditorial,status:queued?'awaiting_review':'ready',proposalId:queued?editorialId:''}]},
     '/admin/marketing-flow':{review:{count:1,items:[{id:editorialId,name:'Editorial do Asad',label:'Aguardando revisão',note:'Aprovar cria apenas um rascunho.',action:'Abrir revisão',href:'/admin/revisoes?id='+editorialId+'#propostas'}]},
       blocked:{count:1,items:[{id:plannedId,name:campaignFixture.name,label:'Falta conferir o link de afiliado',note:'O link ainda não foi confirmado.',action:'Conferir link',href:'/admin/marketing?campanha='+plannedId+'&produto='+body.id+'#links-afiliado'}]},
-      ready:{count:0,items:[]}, active:{count:0,items:[]}},
+      ready:{count:0,items:[]}, active:{count:0,items:[]},audit:{checked:1,editorial:0,price:0,hold:1}},
     '/admin/marketing-data':{items:campaignRows,products:[body],views:5,clicks:2,channels:{},ranking:[]},
     '/admin/shopee-links':{campaigns:[campaignFixture],jobs:shopeeJob?[shopeeJob]:[]},
     '/admin/offer-health':{offers:[limited,other]},
@@ -207,6 +207,8 @@ try{
  await flow.getByRole('link',{name:'Abrir revisão'}).waitFor();
  await flow.getByRole('button',{name:'Resolver pendência · 1'}).click();
  await flow.getByRole('link',{name:'Conferir link',exact:true}).waitFor();
+ await flow.getByText('Conferência de informações',{exact:true}).click();
+ await flow.getByText('1 com informação pendente.',{exact:false}).waitFor();
  assert.equal(await page.locator('#marketing-metrics').isVisible(),false);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  await page.goto(base+'/admin/marketing#editorial');
