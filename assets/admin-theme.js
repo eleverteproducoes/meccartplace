@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const root=document.documentElement, key='meccartplace:control-theme:v1';
   const media=matchMedia('(prefers-color-scheme: dark)');
   let preference='light';
@@ -171,4 +171,19 @@
 
   });
   media.addEventListener('change',()=>{if(preference==='system')apply()});
+})();
+
+
+/* Design Engineering Shortcuts */
+(() => {
+  let chord = '', timer = 0;
+  const routes = { v: '/admin', p: '/admin/inteligencia', o: '/admin/ofertas', a: '/admin/automacoes', c: '/admin/editor#catalogo', s: '/admin/sala' };
+  document.addEventListener('keydown', e => {
+    const tag = document.activeElement?.tagName;
+    if (e.ctrlKey || e.metaKey || e.altKey || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+    const k = e.key.toLowerCase();
+    if (chord === 'g' && routes[k]) { e.preventDefault(); chord = ''; location.href = routes[k]; return; }
+    if (k === 'g') { chord = 'g'; clearTimeout(timer); timer = setTimeout(() => chord = '', 900); }
+    else chord = '';
+  });
 })();
