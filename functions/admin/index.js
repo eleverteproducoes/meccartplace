@@ -14,7 +14,7 @@ export function onRequestGet() {
 <script src="/assets/operation-audit.js" type="module"></script>
 <script src="/assets/admin.js" defer></script>
 <script src="/assets/operator-queue.js" type="module"></script>
-<script src="/assets/admin-theme.js"></script></head>
+<script src="/assets/admin-funnel.js" defer></script><script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
 ${sidebar('/admin')}
 <main id="visao-geral">
@@ -34,6 +34,41 @@ ${sidebar('/admin')}
   </header>
 ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
+    <section class="card panel funnel-card" id="funil-operacional" aria-label="Funil guiado de operação">
+    <div class="panel-header">
+      <div>
+        <h2>Funil guiado · Da coleta à publicação</h2>
+        <p id="funnel-summary" class="hint" role="status">Carregando estado das 4 etapas…</p>
+      </div>
+      <button type="button" id="funnel-refresh" class="btn btn-outline-secondary btn-sm">Atualizar funil</button>
+    </div>
+    <div class="funnel-grid">
+      <article class="funnel-step" data-funnel-step="1" data-state="idle">
+        <div class="funnel-step-top"><span class="funnel-num">ETAPA 01</span><span class="funnel-badge status-badge status-badge--insufficient">Verificando…</span></div>
+        <h3>Coleta &amp; Histórico (D1)</h3>
+        <p class="funnel-detail">Lê até 3 referências públicas por ciclo (6h) sem repetir preço no mesmo dia.</p>
+        <a class="btn btn-outline-secondary btn-sm" href="/admin/ofertas#ofertas-vitrine">Consultar ofertas</a>
+      </article>
+      <article class="funnel-step" data-funnel-step="2" data-state="idle">
+        <div class="funnel-step-top"><span class="funnel-num">ETAPA 02</span><span class="funnel-badge status-badge status-badge--insufficient">Busca paga: OFF</span></div>
+        <h3>Análise Gemini (JSON)</h3>
+        <p class="funnel-detail">Avalia histórico local e retorna status, faixa observada e fontes validadas no D1.</p>
+        <a class="btn btn-outline-secondary btn-sm" href="/admin/inteligencia#prioridades">Ver diagnóstico</a>
+      </article>
+      <article class="funnel-step" data-funnel-step="3" data-state="idle">
+        <div class="funnel-step-top"><span class="funnel-num">ETAPA 03</span><span class="funnel-badge status-badge status-badge--insufficient">Verificando…</span></div>
+        <h3>Aprovação do Conselho</h3>
+        <p class="funnel-detail">Revisão humana antes de liberar produto ou criativo (trava se dados insuficientes).</p>
+        <a class="btn btn-outline-secondary btn-sm" href="/admin/revisoes#propostas">Abrir revisões</a>
+      </article>
+      <article class="funnel-step" data-funnel-step="4" data-state="idle">
+        <div class="funnel-step-top"><span class="funnel-num">ETAPA 04</span><span class="funnel-badge status-badge status-badge--insufficient">Aguardando 1–3</span></div>
+        <h3>Criativo &amp; Publicação</h3>
+        <p class="funnel-detail">Libera material da Maya e Sala de Publicação após aprovação das etapas anteriores.</p>
+        <a class="btn btn-primary btn-sm" href="/admin/publicacao">Ir para publicação</a>
+      </article>
+    </div>
+  </section>
   <section id="comando" aria-label="Centro de comando executivo">
     <div class="exec-top dashboard-command-head">
       <div><h2>Resumo da operação</h2><p id="exec-status" class="hint" role="status">Consolidando indicadores…</p></div>
@@ -145,4 +180,5 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
 </main>
 </body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
+
 
