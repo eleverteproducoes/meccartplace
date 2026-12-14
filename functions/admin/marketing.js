@@ -66,19 +66,19 @@ ${preview ? `<section id="editorial" class="card panel">
 <section id="campanhas" class="card panel"><h2>Campanhas</h2><p class="hint">Crie um link por canal. Apenas campanhas ativas registram métricas. Os links levam à vitrine, não substituem links de afiliados.</p>${preview?'<nav class="campaign-views actions" aria-label="Organizar campanhas" id="campaign-views"><button class="btn btn-outline-secondary" type="button" data-campaign-view="active">Ativas</button><button class="btn btn-outline-secondary" type="button" data-campaign-view="planned">Planejadas</button><button class="btn btn-outline-secondary" type="button" data-campaign-view="finished">Encerradas</button></nav><p id="campaign-list-status" class="hint" role="status"></p>':''} <div class="catalog-tools"><input id="marketing-search" class="form-control" type="search" placeholder="Buscar campanha" aria-label="Buscar campanha ou produto"><select id="marketing-filter" class="form-select" aria-label="Situação"><option value="all">Todas</option><option value="planned">Planejadas</option><option value="active">Ativas</option><option value="paused">Pausadas</option><option value="finished">Encerradas</option></select></div>${preview?'<div id="draft-batch" class="actions" hidden><button type="button" id="draft-batch-open" class="btn btn-outline-secondary" disabled>Encerrar selecionadas</button><button type="button" id="draft-batch-clear" class="btn btn-outline-secondary" disabled>Limpar seleção</button><span id="draft-batch-count" class="hint" role="status"></span></div>':''}<div id="marketing-campaigns"></div></section>
 ${preview ? `<section id="links-shopee" class="card panel">
 <div class="panel-header"><h2>Links Shopee</h2><button type="button" class="btn btn-outline-secondary" id="shopee-refresh">Atualizar links</button></div>
-<p class="hint">Confirme o anúncio exato e deixe o link na fila. O Worker gera com a API oficial quando as credenciais estiverem configuradas. Se já gerou pelo portal, registre o link existente para não duplicar. Nada é publicado nem substitui o link da vitrine.</p>
+<p class="hint">O anúncio direto identifica o produto, mas não é um link de afiliado. Se você já gerou o link no portal, registre-o com o Sub ID e depois clique em Conferir para divulgação. Gerar pela API só deixa o pedido na fila até o acesso à API ser configurado. Nada é publicado aqui.</p>
 <form>
 <div class="grid">
 <label>Campanha revisada<select id="shopee-campaign" class="form-select" required><option value="">Buscando campanhas…</option></select></label>
 <label>Link direto do anúncio<input id="shopee-origin" class="form-control" type="url" maxlength="500" required placeholder="https://shopee.com.br/product/…"></label>
-<label>Operação<select id="shopee-link-mode" class="form-select"><option value="queue">Gerar pela API oficial</option><option value="manual">Registrar link já gerado</option></select></label>
+<label>Operação<select id="shopee-link-mode" class="form-select"><option value="manual">Registrar link já gerado</option><option value="queue">Gerar pela API oficial</option></select></label>
 </div>
 <div id="shopee-manual-fields" class="grid" hidden>
 <label>Link de afiliado existente<input id="shopee-short" class="form-control" type="url" maxlength="80"></label>
 <label>Sub ID usado no portal<input id="shopee-sub-id" class="form-control" maxlength="40" pattern="[a-zA-Z0-9]+"></label>
 </div>
 <label class="d-block my-2"><input id="shopee-confirm" type="checkbox" required> Conferi se o anúncio corresponde ao produto e à variante aprovada.</label>
-<button class="btn btn-primary" type="submit" id="shopee-link-submit" disabled>Salvar solicitação</button>
+<button class="btn btn-primary" type="submit" id="shopee-link-submit" disabled>Registrar link existente</button>
 </form>
 <p id="shopee-link-status" class="hint mt-2" role="status">Carregando fila…</p>
 <div id="shopee-link-results"></div>
@@ -90,13 +90,13 @@ ${preview ? `<section id="links-afiliado" class="card panel">
 <div class="grid">
 <label>Produto ou campanha<select id="release-item" class="form-select" required><option value="">Carregando…</option></select></label>
 <label>Link de afiliado<input id="release-link" type="url" class="form-control" readonly></label>
-<label>Anúncio direto do mesmo produto<input id="release-listing" type="url" class="form-control" maxlength="1000" required></label>
+<label><span id="release-listing-label">Anúncio direto do mesmo produto</span><input id="release-listing" type="url" class="form-control" maxlength="1000" required></label>
 </div>
 <a id="release-open" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir para conferir</a>
 <label class="d-block my-2"><input id="release-confirm" type="checkbox" required> Conferi o destino e a variante, e o link de afiliado pertence à nossa conta.</label>
 <button class="btn btn-primary" id="release-save" type="submit" disabled>Confirmar link</button>
 </form>
-<p id="release-status" class="hint mt-2" role="status">Carregando conferências…</p>
+<p id="release-status" class="hint mt-2" role="status">Carregando conferências…</p><p><a id="release-shopee-next" href="#links-shopee" hidden>Ir para registro do link Shopee</a></p>
 </section>` : ''}
 ${preview ? `<section id="conciliacao" class="card panel">
 <div class="panel-header"><h2>Conciliação de afiliados</h2><button type="button" class="btn btn-outline-secondary" id="affiliate-refresh">Atualizar</button></div>

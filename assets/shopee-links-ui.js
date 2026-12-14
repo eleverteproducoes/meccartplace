@@ -7,9 +7,17 @@ if(root){
  const describe={queued:'Na fila da API',processing:'Em geração',generated:'Gerado pela API',manual:'Registrado manualmente',needs_review:'Geração não confirmada. Confira no portal; o sistema não repete sozinho.'};
  const el=(tag,content)=>Object.assign(document.createElement(tag),{textContent:content});
  let busy=false,ready=false;
+ function setFromJob(job){
+  if(!job)return;
+  url.value=job.origin||'';
+  if(job.state==='manual'||job.state==='generated'){
+   mode.value='manual';link.value=job.link;label.value=job.label;
+  }
+ }
  function sync(){
   manual.hidden=mode.value!=='manual'; link.required=label.required=!manual.hidden;
   submit.disabled=busy||!ready||!campaign.value;
+  submit.textContent=mode.value==='manual'?'Registrar link existente':'Deixar pedido na fila';
  }
  function present({campaigns,jobs}){
   const prev=campaign.value;
@@ -32,6 +40,8 @@ if(root){
    results.append(item);
   }
   ready=true;sync();
+  campaign.onchange=()=>{url.value='';link.value='';label.value='';confirm.checked=false;setFromJob(jobs.find(j=>j.campaignId===campaign.value));sync();};
+  return jobs;
  }
  async function request(payload){
   if(busy)return;busy=true;sync();notice.textContent='Consultando a fila…';
@@ -40,13 +50,27 @@ if(root){
     ...(payload?{method:'POST',body:JSON.stringify(payload)}:{})});
    const data=await res.json();
    if(!res.ok)throw Error(data.error||'Não foi possível consultar a fila.');
-   present(data);
-   notice.textContent=payload?'Solicitação registrada. Nenhuma publicação foi enviada.':
-    data.campaigns.length?'Escolha uma campanha planejada que veio do Editorial orgânico.':'Nenhuma campanha elegível. Primeiro aprove uma recomendação no Editorial orgânico.';
-   if(payload)confirm.checked=false;
+   const jobs=present(data);
+   const job=jobs.find(j=>j.campaignId===campaign.value);
+   if(payload){
+    confirm.checked=false;
+    if(job?.state==='manual'||job?.state==='generated'){
+     notice.textContent='Link de afiliado registrado. Agora clique em Conferir para divulgação e confirme o destino e a variante.';
+     document.dispatchEvent(new CustomEvent('shopee-link-registered',{detail:job.campaignId}));
+    }else notice.textContent='Pedido na fila. O anúncio direto foi salvo, mas o link de afiliado ainda não foi criado. Se já tem o link do portal, registre-o aqui.';
+   }else{
+    if(job)setFromJob(job);
+    notice.textContent=data.campaigns.length?'Selecione a campanha. Se já tem um link do portal, use Registrar link já gerado.':'Nenhuma campanha elegível. Primeiro aprove uma recomendação no Editorial orgânico.';
+   }
   }catch(error){notice.textContent=error.message;}finally{busy=false;sync();}
  }
- mode.onchange=campaign.onchange=sync;
+ mode.onchange=()=>{confirm.checked=false;sync();};
+ campaign.onchange=sync;
+ form.addEventListener('invalid',e=>{
+  if(e.target===url)notice.textContent='Informe o endereço completo do anúncio direto da Shopee.';
+  else if(e.target===confirm)notice.textContent='Confira a variante e marque a confirmação.';
+  else if(e.target===link||e.target===label)notice.textContent='Para registrar um link existente, preencha o link de afiliado e o Sub ID do portal.';
+ },true);
  by('shopee-refresh').onclick=()=>request();
  form.onsubmit=event=>{event.preventDefault();request({campaignId:campaign.value,action:mode.value,origin:url.value.trim(),
   confirmed:confirm.checked,...(mode.value==='manual'?{link:link.value.trim(),label:label.value.trim()}:{})});};

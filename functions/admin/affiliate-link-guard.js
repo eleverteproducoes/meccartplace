@@ -1,8 +1,19 @@
 import { ensureBrandSelection } from '../../lib/brand-selection.js';
 import { releaseFacts } from '../../lib/release-facts.js';
-import { confirmReleaseLink, guardedCampaign, releaseDestination, releaseSettings, LINK_GUARD_PREVIEW, LINK_GATE_ERROR } from '../../lib/affiliate-link-guard.js';
+import { saveReleaseLinkProof, guardedCampaign, releaseDestination, releaseSettings, LINK_GUARD_PREVIEW, LINK_GATE_ERROR } from '../../lib/affiliate-link-guard.js';
 import { readLimit } from './affiliate-reconciliation.js';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const errors={
+ attestation:'Marque a caixa confirmando destino, variante e vínculo com sua conta de afiliado.',
+ select:'Selecione uma opção de produto ou campanha.',
+ missing_product:'Este produto não está mais visível na vitrine. Atualize a lista.',
+ campaign_changed:'A campanha mudou ou deixou de estar planejada ou ativa. Atualize a lista.',
+ shopee_pending:'O link de afiliado ainda não foi registrado. Abra Links Shopee e escolha Registrar link já gerado.',
+ link_changed:'O link de afiliado mudou. Atualize e confira o link atual.',
+ listing_changed:'O anúncio não é o mesmo registrado na campanha. Abra Links Shopee e compare os anúncios.',
+ wrong_partner:'O item selecionado é da vitrine Mercado Livre. Para conferir esta URL, selecione a campanha Shopee ou registre seu link em Links Shopee.',
+ catalog_listing:'Informe o endereço direto do anúncio do Mercado Livre que corresponde ao link de afiliado selecionado.',
+};
 export async function onRequestGet({env,request}){
  if(new URL(request.url).origin!==LINK_GUARD_PREVIEW)return reply({error:'Disponível apenas no Preview.'},404);
  try{return reply(await releaseSettings(env.TRAFFIC_DB));}catch{return reply({error:'Conferência de links indisponível.'},503);}
@@ -26,7 +37,11 @@ export async function onRequestPost({env,request}){
    const facts=await releaseFacts(db,{productId:data.id,destination:d.url,segments:[data.caption]});
    return facts.ok?reply(d):reply({error:facts.error},409);
   }
-  if(data?.action==='verify'&&await confirmReleaseLink(db,data))return reply(await releaseSettings(db));
+  if(data?.action==='verify'){
+   const result=await saveReleaseLinkProof(db,data);
+   if(result==='saved')return reply(await releaseSettings(db));
+   return reply({code:result,error:errors[result]||'Não foi possível confirmar. Atualize a lista.'},400);
+  }
   return reply({error:'Confira o link, o anúncio direto e a correspondência da variante.'},400);
  }catch{return reply({error:'Não foi possível verificar o link.'},503);}
 }

@@ -72,3 +72,17 @@ test('Shopee job blocks fallback; only exact ready link works and other merchant
  sql.exec("UPDATE marketing_campaigns SET caption='Confira no Mercado Livre.'");
  assert.equal(await guardedCampaign(db,LINK_GUARD_PREVIEW,campaignId),null);
 });
+test('confirma Shopee pelo anúncio canônico, avisa se escolheu a vitrine errada e não libera campanha',async()=>{
+ const {db,sql}=await fixture(), env={TRAFFIC_DB:db};
+ const verify=input=>release({env,request:request('/admin/affiliate-link-guard',{action:'verify',...input})});
+ const wrong=await verify({...ml,listing:sh.listing});
+ assert.equal(wrong.status,400);assert.equal((await wrong.json()).code,'wrong_partner');
+ const noJob=await verify(sh);
+ assert.equal(noJob.status,400);assert.equal((await noJob.json()).code,'shopee_pending');
+ sql.prepare('INSERT INTO shopee_link_jobs VALUES (?,?,?,?,?,?,?,?)').run(campaignId,product.id,sh.listing,'test',sh.link,'manual',live,live);
+ const other=await verify({...sh,listing:'https://shopee.com.br/product/124/456'});
+ assert.equal(other.status,400);assert.equal((await other.json()).code,'listing_changed');
+ const ok=await verify({...sh,listing:'https://www.shopee.com.br/Asad-i.123.456?tracking=old'});
+ assert.equal(ok.status,200);assert.equal((await ok.json()).shopee.find(row=>row.id===campaignId).confirmed,true);
+ assert.equal(sql.prepare('SELECT status FROM marketing_campaigns WHERE id=?').get(campaignId).status,'planned');
+});
