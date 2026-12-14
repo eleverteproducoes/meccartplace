@@ -37,5 +37,7 @@ jobs:
         run: node tests/agent-radars.browser.mjs
       - name: Validar bases dos agentes
         run: node tests/agent-knowledge.browser.mjs
+      - name: Conferir navegação de todos os módulos
+        run: node tests/panel-navigation.browser.mjs
       - name: Validar segurança e experiência de compra
         run: node tests/preview-smoke.mjs

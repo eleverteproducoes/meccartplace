@@ -3,7 +3,8 @@
 export function onRequestGet({request}={}) {
   const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ofertas | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-offers.js" defer></script><script src="/assets/offer-score.js" defer></script><script type="module" src="/assets/compare-offers.js"></script><script src="/assets/admin-theme.js"></script>${preview ? '<script type="module" src="/assets/offer-fallback-ui.js"></script>' : ''}</head><body>${sidebar('/admin/ofertas')}<main><h1>Monitor e comparativo de ofertas</h1>
-${workspaceLinks([...(preview ? [['fontes-alternativas','Fontes alternativas']] : []),['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']])}
+${workspaceLinks(preview?[['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['fontes-alternativas','Fontes alternativas'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']]:
+ [['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']])}
 <section class="card panel" id="comparar">
   <div class="panel-header"><h2>Comparador inteligente</h2><button class="btn btn-outline-primary" type="button" id="cmp-refresh">Atualizar comparação</button></div>
   <div class="grid">

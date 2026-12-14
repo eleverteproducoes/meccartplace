@@ -33,7 +33,7 @@ html:has(#mc-finder[open]) {overflow:hidden}
 #mc-results {overflow:auto;overscroll-behavior:contain;padding:8px 14px 16px}
 #mc-results h3 {margin:14px 12px 4px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.1em}
 #mc-results a {padding:11px 12px;justify-content:space-between;min-height:44px;color:var(--text);font-weight:550;text-decoration:none;border-radius:9px}
-#mc-results a::after {content:"→";color:var(--muted)}
+#mc-results .mc-result-arrow {color:var(--muted);flex:none}
 #mc-results a:is(:hover,:focus-visible) {background:var(--accent-soft);color:var(--accent)}
 #mc-empty {padding:16px}
 #mc-tools:not(:empty) {padding:12px 18px;border-top:1px solid var(--line)}
@@ -116,3 +116,5 @@ html:has(#mc-finder[open]) {overflow:hidden}
 .offer-desk-context .btn,#offer-clear-focus {min-height:44px;display:inline-flex;align-items:center}
 .offer-desk-context span {color:var(--muted);font-weight:650}
 @media(max-width:760px){.mc-admin-preview #mc-finder {width:min(90vw,400px)}}
+
+#mc-results .mc-result-arrow::before {content:"→"}

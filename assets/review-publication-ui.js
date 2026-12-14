@@ -9,6 +9,8 @@ if(publication){
  const states=Object.keys(names);
  const controls=$('pub-decisions-filters'), list=$('pub-decisions-list'), status=$('pub-decisions-status'), refresh=$('pub-decisions-refresh');
  const context=$('pub-focused-version');
+ const feed=$('pub-feed-preview');
+ if(feed&&focus)feed.href='/admin/instagram-feed-preview?'+new URLSearchParams({revisao:focus});
  const meta=$('pub-meta-check'), metaStatus=$('pub-meta-status'), autoStatus=$('pub-auto-status');
  const metaResult=new URLSearchParams(location.search).get('meta');
  const metaResultText={app:'A conexão de publicação da Meta ainda não está configurada no Preview.',
