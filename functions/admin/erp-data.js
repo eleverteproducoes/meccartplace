@@ -1,4 +1,4 @@
-import {ensureErp,priceStatements} from '../../lib/erp.js';
+﻿import {ensureErp,priceStatements} from '../../lib/erp.js';
 import {runErpCycle} from '../../lib/erp-orchestrator.js';
 import {cents,MAX_CENTS} from '../../assets/finance-model.js';
 import { readSite } from '../../lib/site.js';
@@ -43,6 +43,14 @@ export async function onRequestPost({ env, request }) {
     r=await db.prepare("UPDATE company_policies SET policy_value=?,updated_at=datetime('now') WHERE policy_key=?").bind(input.policy_value,input.policy_key).run();
   }else if(input?.action==='retry_task'&&typeof input.id==='string'){
     r=await db.prepare("UPDATE agent_tasks SET status='pending',last_error=NULL,updated_at=datetime('now') WHERE id=? AND status='failed' AND department='pricing' AND task_type='confirm_offer_price'").bind(input.id).run();
+  }else if(input?.action==='approve_all_pricing'){
+    [r]=await db.batch([
+      db.prepare("UPDATE decision_logs SET outcome_status='approved',feedback_notes='Aprovado em lote no ERP',evaluated_at=datetime('now') WHERE outcome_status='pending' AND department='pricing'"),
+      db.prepare(`UPDATE offer_price_sources SET reference_url=(SELECT affiliate_link FROM offer_price_history WHERE offer_price_history.observation_id=offer_price_sources.observation_id LIMIT 1)
+        WHERE note IN ('erp-orchestrator','win-collector') AND reference_url=''
+        AND EXISTS(SELECT 1 FROM decision_logs WHERE decision_logs.id=offer_price_sources.observation_id AND department='pricing' AND outcome_status='approved')`)
+    ]);
+    return respond({ok:true,approved:r.meta.changes||0});
   }else if(input?.action==='evaluate_decision'&&typeof input.id==='string'&&['approved','rejected'].includes(input.outcome_status)){
     [r]=await db.batch([db.prepare("UPDATE decision_logs SET outcome_status=?,feedback_notes=?,evaluated_at=datetime('now') WHERE id=? AND outcome_status='pending' AND department IN ('pricing','sales_meta')").bind(input.outcome_status,String(input.feedback_notes||'').slice(0,400),input.id),
       db.prepare(`UPDATE offer_price_sources SET reference_url=(SELECT affiliate_link FROM offer_price_history WHERE observation_id=? LIMIT 1)
@@ -51,3 +59,4 @@ export async function onRequestPost({ env, request }) {
   }else return respond({error:'Confira a ação e os valores.'},400);
   return r.meta.changes?respond({ok:true}):respond({error:'Registro alterado. Atualize a lista.'},409);
 }
+
