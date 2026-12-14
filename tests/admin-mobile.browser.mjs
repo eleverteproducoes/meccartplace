@@ -194,7 +194,7 @@ try{
  await page.getByText('1 assunto(s) · 1 versão(ões)',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Histórico',exact:true}).click();
  await page.getByText('Motivo: O preço foi atualizado.',{exact:true}).waitFor();
- assert.equal(await page.getByRole('button',{name:'Aprovar e criar rascunho'}).count(),0);
+ assert.equal(await page.getByRole('button',{name:'Aprovar para vitrine Preview'}).count(),0);
  await page.getByRole('button',{name:'Mudou desde a última revisão',exact:true}).click();
  await page.getByRole('heading',{name:'Diferenças desde a última revisão',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
@@ -245,8 +245,8 @@ try{
  await page.getByText('Nenhuma proposta corresponde aos filtros.',{exact:true}).waitFor();
  await area.getByRole('button',{name:'Marketing · 1',exact:true}).click();
  await page.getByRole('textbox',{name:'Legenda editorial'}).waitFor();
- assert.ok(await page.getByRole('button',{name:'Aprovar e criar rascunho',exact:true}).isVisible());
- await page.getByText('Se aprovar: Cria apenas um rascunho.',{exact:false}).waitFor();
+ assert.ok(await page.getByRole('button',{name:'Aprovar para vitrine Preview',exact:true}).isVisible());
+ await page.getByText('Se aprovar: Publica na vitrine Preview',{exact:false}).waitFor();
  assert.equal(await page.locator('details.review-extra').getAttribute('open'),null);
  await page.getByText('Ver detalhes, histórico e votos',{exact:true}).click();
  assert.equal(await page.locator('details.review-extra').getAttribute('open'),'');

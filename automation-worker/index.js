@@ -1,3 +1,4 @@
+import { tickAutomaticVitrine } from '../lib/automatic-publication.js';
 import { ensureCampaignPace } from '../lib/campaign-pace.js';
 import { ensureBrandSelection } from '../lib/brand-selection.js';
 import { ensurePublicationTimeline } from '../lib/publication-timeline.js';
@@ -22,6 +23,7 @@ export default {
     :Promise.resolve();
    if(env.ORGANIC_EDITORIAL_PREVIEW==='1')ctx.waitUntil(Promise.all([history,limits]).then(()=>stageOrganicEditorial(env)));
    ctx.waitUntil(Promise.all([history,limits]).then(()=>tickTeam(env)));
+   if(preview&&env.AUTOMATIC_VITRINE_PREVIEW==='1')ctx.waitUntil(Promise.all([history,limits]).then(()=>tickAutomaticVitrine(env.TRAFFIC_DB)));
    ctx.waitUntil(runInstagramAssist(env));
   }
  },

@@ -158,7 +158,9 @@ async function removeProposal(item, button) {
   }
 }
 
-async function submit(item, approve, actions) {
+const autoVitrineKinds=['campaign_draft','organic_editorial'];
+
+async function submit(item, approve, actions, autoVitrine=false) {
   if (reviewing || loading) return;
   reviewing = true;
   $('review-refresh').disabled = true;
@@ -169,7 +171,7 @@ async function submit(item, approve, actions) {
     const response = await fetch('/admin/review-data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined }),
+      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined, ...(approve && autoVitrine?{autoVitrine:true}:{}) }),
     });
     const result = await response.json();
     if (!response.ok) {
@@ -251,7 +253,7 @@ function render(item) {
   if(compact){
     extra.append(element('summary','Ver detalhes, histórico e votos'));
     const effect=catalogChangeKinds.includes(item.kind)?'Aplica a alteração na vitrine após a conferência da versão.':
-      ['campaign_draft','organic_editorial'].includes(item.kind)?'Cria apenas um rascunho. O link de afiliado ainda precisa ser conferido antes da divulgação.':
+      autoVitrineKinds.includes(item.kind)?(modern?'Publica na vitrine Preview quando o link, a revisão e o ritmo estiverem em dia. Não envia ao Instagram.':'Cria apenas um rascunho.'):
       item.kind==='seo_guide'?'Publica o guia na vitrine, não nas redes sociais.':'Libera o material para uso manual. Nada é enviado automaticamente.';
     section.append(element('p',item.actionable?'Se aprovar: '+effect:'Aprovação indisponível nesta etapa.','review-decision-summary'));
   }
@@ -405,14 +407,20 @@ function render(item) {
   const actions = element('div', undefined, 'actions review-actions');
   const appliesToSite = catalogChangeKinds.includes(item.kind);
   const approveLabel = appliesToSite ? 'Aprovar e aplicar no site' :
-    ['campaign_draft','organic_editorial'].includes(item.kind) ? 'Aprovar e criar rascunho' : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
+    autoVitrineKinds.includes(item.kind) ? (modern?'Aprovar para vitrine Preview':'Aprovar e criar rascunho') : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
   for (const approve of item.actionable ? [true,false] : [false]) {
     const button = element('button', approve ? approveLabel : 'Rejeitar', approve ? 'btn btn-primary' : 'btn btn-outline-secondary');
     button.type = 'button';
     if(modern)button.dataset.intent='decision';
     button.disabled = approve && appliesToSite && preview.revision === null;
-    button.onclick = () => submit(item, approve, actions);
+    button.onclick = () => submit(item, approve, actions, Boolean(approve&&modern&&autoVitrineKinds.includes(item.kind)));
     actions.append(button);
+  }
+  if(modern&&item.actionable&&autoVitrineKinds.includes(item.kind)){
+    const draft=element('button','Aprovar só o rascunho','btn btn-outline-secondary');
+    draft.type='button';draft.dataset.intent='decision';
+    draft.onclick=()=>submit(item,true,actions);
+    actions.append(draft);
   }
   const delPending = element('button', 'Excluir', 'btn btn-outline-danger');
   delPending.type = 'button';

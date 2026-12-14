@@ -1,3 +1,4 @@
+import { approveExistingVitrine, automaticPublicationSummary } from '../../lib/automatic-publication.js';
 import { ensureBrandSelection } from '../../lib/brand-selection.js';
 import { LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { prepareReviewPublication, readReviewPublications } from '../../lib/review-publication.js';
@@ -9,7 +10,8 @@ export async function onRequestGet({env,request}){
  try{
   await ensureBrandSelection(env.TRAFFIC_DB);
   await ensureTeam(env.TRAFFIC_DB);
-  return reply(await readReviewPublications(env.TRAFFIC_DB));
+  const [decisions,automatic]=await Promise.all([readReviewPublications(env.TRAFFIC_DB),automaticPublicationSummary(env.TRAFFIC_DB)]);
+  return reply({...decisions,automatic});
  }catch{return reply({error:'As decisões não puderam ser carregadas. Atualize para tentar de novo.'},503);}
 }
 export async function onRequestPost({env,request}){
@@ -17,11 +19,16 @@ export async function onRequestPost({env,request}){
  if(request.headers.get('Origin')!==LINK_GUARD_PREVIEW||!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))
   return reply({error:'Origem ou formato inválido.'},403);
  const body=await readLimit(request,1000);
- if(!['prepare','record'].includes(body?.action)||!/^[a-zA-Z0-9_-]{1,128}$/.test(body.id||'')||
+ if(!['prepare','record','approve_vitrine'].includes(body?.action)||!/^[a-zA-Z0-9_-]{1,128}$/.test(body.id||'')||
   !/^[a-f0-9]{64}$/.test(body.version||'')||(body.action==='record'&&body.confirmed!==true))return reply({error:'Confira a decisão e a versão atuais.'},400);
  try{
   await ensureBrandSelection(env.TRAFFIC_DB);
   await ensureTeam(env.TRAFFIC_DB);
+  if(body.action==='approve_vitrine'){
+   if(body.confirmed!==true||typeof body.url!=='string'||body.url.length>650)return reply({error:'Confirme o destino exato antes de aprovar.'},400);
+   const result=await approveExistingVitrine(env.TRAFFIC_DB,{id:body.id,version:body.version,url:body.url});
+   return result?reply(result):reply({error:'A revisão ou o link mudou, ou esta versão já foi publicada na vitrine.'},409);
+  }
   const packet=await prepareReviewPublication(env.TRAFFIC_DB,body.id,body.version,{record:body.action==='record'});
   return packet?reply(packet):reply({error:'A revisão, a campanha, a oferta ou o link mudou. Confira a versão atual antes de divulgar.'},409);
  }catch{return reply({error:'Não foi possível verificar a publicação.'},503);}

@@ -32,6 +32,14 @@ ${workspaceLinks([...(modern?[['decisoes-publicacao','Decisões de revisão'],['
 ${modern?`<section class="card panel" id="decisoes-publicacao">
  <div class="panel-header"><div><h2>Decisões de revisão</h2><p class="hint">Use apenas a versão que continua aprovada. Se a revisão mudar, a liberação também muda.</p></div>
   <button type="button" id="pub-decisions-refresh" class="btn btn-outline-secondary">Atualizar decisões</button></div>
+ <div class="pub-decision-row">
+  <h3>Publicação automática</h3>
+  <p class="hint">Vitrine: só novas aprovações finais de editoriais e ofertas entram no teste. Instagram: nenhum envio automático foi habilitado.</p>
+  <div class="actions"><a class="btn btn-outline-secondary" href="/#editorial-aprovado">Abrir vitrine Preview</a>
+  <button class="btn btn-outline-secondary" type="button" id="pub-meta-check">Checar permissão do Instagram</button></div>
+  <p id="pub-meta-status" class="hint" role="status"></p>
+  <ul id="pub-auto-status" class="hint"></ul>
+ </div>
  <p role="status" class="hint" id="pub-decisions-status">Carregando decisões…</p>
  <div class="actions" id="pub-decisions-filters" role="group" aria-label="Situação da publicação" hidden>
   <button class="btn btn-outline-secondary" type="button" data-decision="ready">Liberadas</button>

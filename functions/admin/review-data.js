@@ -1,3 +1,4 @@
+import { tickAutomaticVitrine } from '../../lib/automatic-publication.js';
 import { ensureCampaignPace, paceError } from '../../lib/campaign-pace.js';
 import { ensurePublicationTimeline } from '../../lib/publication-timeline.js';
 ﻿import { archiveOlderReview, reviewViews } from '../../lib/review-versions.js';
@@ -68,10 +69,15 @@ export async function onRequestPost({request,env}){
      return json({error:'Uma proposta idêntica já está sendo revisada ou já foi decidida. Atualize a fila.'},409);
    }
   }
-  done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:new URL(request.url).origin===REVIEW_PREVIEW});
+  const preview=new URL(request.url).origin===REVIEW_PREVIEW;
+  const autoVitrine=preview&&body.approve&&body.autoVitrine===true&&['organic_editorial','campaign_draft'].includes(expectedProposal?.kind);
+  done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine});
   if(!done)return json({error:'Item já revisado ou indisponível.'},409);
   const item=await env.TRAFFIC_DB.prepare('SELECT status, detail FROM ai_proposals WHERE id=?').bind(body.id).first();
-  return json({ok:true,status:item?.status,detail:item?.detail});
+  const published=autoVitrine&&await tickAutomaticVitrine(db,{id:body.id}).catch(()=>0);
+  return json({ok:true,status:item?.status,detail:autoVitrine?
+   published?'Publicada na vitrine Preview. Nada saiu no Instagram.':'Aprovada. A publicação na vitrine Preview aguarda as conferências e o limite de campanhas; veja a Sala.'
+   :item?.detail});
  }catch(error){
   const paced=paceError(error);if(paced)return json({error:paced},409);
   if(error?.message?.startsWith('A oferta mudou ou expirou.')||error?.message?.startsWith('A proposta ainda precisa')||error?.message?.startsWith('A vitrine mudou')||error?.message?.startsWith('A proposta contém'))return json({error:error.message},409);

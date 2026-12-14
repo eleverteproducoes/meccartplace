@@ -7,6 +7,16 @@ if(publication){
  const kind={organic_editorial:'Legenda editorial',social_creative:'Story e Reel',campaign_draft:'Campanha de oferta'};
  const states=Object.keys(names);
  const controls=$('pub-decisions-filters'), list=$('pub-decisions-list'), status=$('pub-decisions-status'), refresh=$('pub-decisions-refresh');
+ const meta=$('pub-meta-check'), metaStatus=$('pub-meta-status'), autoStatus=$('pub-auto-status');
+ if(meta)meta.onclick=async()=>{
+  meta.disabled=true;metaStatus.textContent='Consultando permissão na Meta…';
+  try{
+   const response=await fetch('/admin/instagram-publication-permission',{cache:'no-store'});
+   const data=await response.json();
+   metaStatus.textContent=data.message||'Não foi possível verificar a permissão.';
+  }catch{metaStatus.textContent='Não foi possível verificar a permissão.';}
+  finally{meta.disabled=false;}
+ };
  let rows=[],loaded=false,busy=false,selection='';
  const href=(text,url,css='btn btn-outline-secondary')=>Object.assign(elements('a',text,css),{href:url});
  async function request(action,row){
@@ -51,6 +61,23 @@ if(publication){
     };
     copy.onclick=()=>run('prepare');record.onclick=()=>run('record');
     actions.append(copy,record);
+    if(row.kind!=='social_creative'&&!row.autoVisible){
+     const approve=elements('button','Aprovar para vitrine Preview','btn btn-outline-primary');approve.type='button';
+     approve.onclick=async()=>{
+      if(busy)return;busy=true;approve.disabled=copy.disabled=record.disabled=true;
+      try{
+       const packet=await request('prepare',row);
+       if(!window.confirm('Publicar automaticamente na vitrine Preview quando as conferências e o ritmo permitirem?\n\nLink conferido: '+packet.url))return;
+       const response=await fetch('/admin/review-publication',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'approve_vitrine',id:row.id,version:row.version,url:packet.url,confirmed:true})});
+       const result=await response.json();
+       if(!response.ok)throw Error(result.error||'A versão mudou.');
+       status.textContent=result.published?'Publicada na vitrine Preview.':'Aguardando conferências e limite de campanha. Nada saiu no Instagram.';
+      }catch(error){status.textContent=error.message;}
+      finally{busy=false;approve.disabled=copy.disabled=record.disabled=false;await load(true);}
+     };
+     actions.append(approve);
+    }
     if(row.kind==='social_creative')actions.append(href('Ver e baixar material',row.review.replace('#','&origem=publicacao#')));
     item.append(fallback);
    }else if(row.fix){
@@ -68,12 +95,16 @@ if(publication){
   try{
    const response=await fetch('/admin/review-publication',{cache:'no-store',headers:{Accept:'application/json'}}),data=await response.json();
    if(!response.ok)throw Error(data.error||'A fila está indisponível.');
-   rows=data.items;
+   rows=data.items.map(row=>({...row,autoVisible:data.automatic?.some(entry=>entry.id===row.id&&entry.visible)}));
+   if(autoStatus)autoStatus.replaceChildren(...(data.automatic?.length?
+    data.automatic.map(entry=>elements('li',entry.title+' · '+(entry.visible?'Visível na vitrine Preview.':entry.reason)))
+    :[elements('li','Nenhuma nova aprovação entrou no teste.')]));
+
    selection=selection||rows.find(r=>r.id===focus)?.state||states.find(k=>rows.some(r=>r.state===k))||'ready';
    controls.hidden=false;loaded=true;render();
    if(!keepStatus)status.textContent=focus&&!rows.some(r=>r.id===focus)?
     'Esta proposta não aparece entre as versões atuais. Confira a fila de Revisões.':
-    'A fila segue a última decisão. Nenhuma publicação é enviada pelo painel.';
+    'A fila segue a última decisão. O Instagram continua manual.';
   }catch(e){status.textContent=e.message;list.replaceChildren();controls.hidden=true;loaded=false;}
   finally{busy=false;refresh.disabled=false;}
  }

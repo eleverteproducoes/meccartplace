@@ -1,4 +1,5 @@
-﻿import { applyBrand, brandNonce, brandHeaders } from '../lib/brand-render.js';
+import { automaticVitrine, vitrinePreviewOrigin } from '../lib/automatic-publication.js';
+import { applyBrand, brandNonce, brandHeaders } from '../lib/brand-render.js';
 import { reorderMain } from '../lib/page-layout.js';
 import { readSite } from '../lib/site.js';
 import { brandValues } from '../assets/brand-model.js';
@@ -11,6 +12,8 @@ export async function onRequestGet({ env, request }) {
   const page = await env.ASSETS.fetch(new URL("/", request.url).href);
   if (!page.ok) return page;
   const site = await readSite(env.TRAFFIC_DB);
+  const promoted = vitrinePreviewOrigin(request.url)
+    ? await automaticVitrine(env.TRAFFIC_DB,{site}).catch(()=>[]) : [];
   const topIds = new Set();
   try {
     if (env.TRAFFIC_DB) {
@@ -93,7 +96,14 @@ export async function onRequestGet({ env, request }) {
     .on('meta[property="og:description"]', attribute('content', fields.seoDescription))
     .on('meta[property="og:image"]', attribute('content', new URL(fields.banner, 'https://meccartplace.pages.dev/').href))
     .on('.hero-actions .primary-btn', text(fields.heroButton + ' ↗'))
-    .on('#destaques', visibility('featured'))
+    .on('#destaques', {element(element){
+      if(!sections.has('featured')){element.remove();return;}
+      if(promoted.length)element.prepend('<div class="featured-inner" id="editorial-aprovado"><h2>Escolhas da MECCARTPLACE</h2>'+promoted.map(item=>
+        '<article class="featured-text"><h3>'+escape(item.title)+'</h3>'+
+        item.caption.split(/\n\s*\n/u).filter(Boolean).map(part=>'<p>'+escape(part)+'</p>').join('')+
+        '<a class="product-button" href="'+escape(item.url)+'" target="_blank" rel="noopener sponsored">Ver anúncio conferido ↗</a></article>'
+      ).join('')+'</div>',{html:true});
+    }})
     .on('#como-funciona', visibility('how'))
     .on('#sobre', visibility('about'))
     .on('a[href="#destaques"]', visibility('featured'))
