@@ -18,6 +18,7 @@ export async function onRequestPost({env,request}){
  if(!['prepare','record'].includes(body?.action)||!/^[a-zA-Z0-9_-]{1,128}$/.test(body.id||'')||
   !/^[a-f0-9]{64}$/.test(body.version||'')||(body.action==='record'&&body.confirmed!==true))return reply({error:'Confira a decisão e a versão atuais.'},400);
  try{
+  await ensureTeam(env.TRAFFIC_DB);
   const packet=await prepareReviewPublication(env.TRAFFIC_DB,body.id,body.version,{record:body.action==='record'});
   return packet?reply(packet):reply({error:'A revisão, a campanha, a oferta ou o link mudou. Confira a versão atual antes de divulgar.'},409);
  }catch{return reply({error:'Não foi possível verificar a publicação.'},503);}

@@ -17,11 +17,14 @@ const make=(n,status='applied')=>({id:'og-'+n.repeat(32),kind:'organic_editorial
 const old=make('a'),fresh=make('b','awaiting_review');
 async function fixture(){
  const sql=new DatabaseSync(':memory:');
- const db={prepare(q){const s=sql.prepare(q);let p=[];const o={bind(...params){p=params;return o;},
-  async run(){return {meta:{changes:Number(s.run(...p).changes)}};},async first(){return s.get(...p);},async all(){return {results:s.all(...p)};}};return o;},
-  async batch(stmts){return Promise.all(stmts.map(x=>x.all()));}};
+ const db={prepare(q){let p=[];const o={bind(...params){p=params;return o;},
+  async run(){return {meta:{changes:Number(sql.prepare(q).run(...p).changes)}};},async first(){return sql.prepare(q).get(...p);},
+  async all(){return /^\s*(SELECT|WITH)\b/i.test(q)?{results:sql.prepare(q).all(...p)}:o.run();}};return o;},
+  async batch(stmts){const result=[];for(const s of stmts)result.push(await s.all());return result;}};
  sql.exec(`CREATE TABLE site_versions (revision INTEGER PRIMARY KEY,content TEXT);
-   CREATE TABLE ai_proposals(id TEXT PRIMARY KEY,kind,created_at,title,status,payload_json)`);
+   CREATE TABLE ai_proposals(id TEXT PRIMARY KEY,kind,created_at,title,status,payload_json);
+   CREATE TABLE ai_creatives(id TEXT PRIMARY KEY,title TEXT,status TEXT,updated_at INTEGER,product_id TEXT,campaign_id TEXT,
+    format TEXT,story_headline TEXT,story_cta TEXT,caption TEXT,image_url TEXT,price_label TEXT,reel_script_json TEXT)`);
  sql.prepare('INSERT INTO site_versions VALUES (?,?)').run(1,JSON.stringify({fields:{},products:[product]}));
  await ensureMarketing(db);
  const add=async(r,create=false)=>{

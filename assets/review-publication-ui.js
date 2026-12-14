@@ -57,6 +57,7 @@ if(publication){
     actions.append(href('Resolver pendência',row.fix,'btn btn-primary'));
    }
    if(row.review)actions.append(href(row.state==='review'?'Revisar proposta':'Ver decisão',row.review.replace('#','&origem=publicacao#')));
+   actions.append(href('O que mudou','/admin/publicacao?revisao='+encodeURIComponent(row.id)+'#historico-publicacao'));
    item.append(actions);list.append(item);
   }
   if(filtered.length>show.length)list.append(elements('p','Mostrando os 12 itens mais recentes desta etapa. Outros itens continuam em Revisões.','hint'));

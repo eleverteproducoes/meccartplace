@@ -1,8 +1,10 @@
+import { ensurePublicationTimeline } from '../lib/publication-timeline.js';
+import { REVIEW_PREVIEW } from '../lib/review-dedupe.js';
 import { tickShopeeLinks } from '../lib/shopee-links.js';
 import { runInstagramAssist } from '../lib/instagram-inbox.js';
 import {scheduledErp} from '../lib/erp-orchestrator.js';
 import { tick } from '../lib/jobs.js';
-import { stageOrganicEditorial } from '../lib/ai-team.js';
+import { ensureTeam, stageOrganicEditorial } from '../lib/ai-team.js';
 import { tickTeam } from '../lib/ai-team.js';
 
 export default {
@@ -11,8 +13,11 @@ export default {
   if(env.SHOPEE_LINKS_PREVIEW==="1")ctx.waitUntil(tickShopeeLinks(env));
   if(env.ERP_SCHEDULED==="1")ctx.waitUntil(scheduledErp(env));
   if (env.AI_TEAM_SCHEDULED === '1') {
-   if(env.ORGANIC_EDITORIAL_PREVIEW==='1')ctx.waitUntil(stageOrganicEditorial(env));
-   ctx.waitUntil(tickTeam(env));
+   const history=env.REVIEW_DEDUP_PREVIEW==='1'&&env.MELI_OAUTH_ORIGIN===REVIEW_PREVIEW
+    ?ensureTeam(env.TRAFFIC_DB).then(()=>ensurePublicationTimeline(env.TRAFFIC_DB)).catch(()=>console.warn('PUBLICATION_TIMELINE_INIT_UNAVAILABLE'))
+    :Promise.resolve();
+   if(env.ORGANIC_EDITORIAL_PREVIEW==='1')ctx.waitUntil(history.then(()=>stageOrganicEditorial(env)));
+   ctx.waitUntil(history.then(()=>tickTeam(env)));
    ctx.waitUntil(runInstagramAssist(env));
   }
  },

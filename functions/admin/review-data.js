@@ -1,3 +1,4 @@
+import { ensurePublicationTimeline } from '../../lib/publication-timeline.js';
 ﻿import { archiveOlderReview, reviewViews } from '../../lib/review-versions.js';
 import { claimReview, ensureReviewDedupe, releaseReview, reviewHandle, REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { reviewRepresentative } from '../../lib/review-preview.js';
@@ -29,6 +30,7 @@ export async function onRequestPost({request,env}){
   if(typeof body.id!=='string'||body.id.length>128||!body.id)return json({error:'Proposta inválida.'},400);
   try{
    await ensureTeam(env.TRAFFIC_DB);
+   await ensurePublicationTimeline(env.TRAFFIC_DB);
    const original=await reviewRepresentative(env.TRAFFIC_DB,body.id);
    if(!original||original.id!==body.id||!['approved','awaiting_review'].includes(original.status))
     return json({error:'Não é possível arquivar esta ocorrência. Atualize e abra a versão principal pendente.'},409);
@@ -52,6 +54,8 @@ export async function onRequestPost({request,env}){
  try{
   if(new URL(request.url).origin===REVIEW_PREVIEW){
    await ensureTeam(db);
+   await ensureTeam(db);
+   await ensurePublicationTimeline(db);
    const entry=await reviewRepresentative(db,body.id);
    if(!entry || entry.id!==body.id)return json({error:'Esta ocorrência não pode ser revisada separadamente. Atualize e abra o cartão principal.'},409);
    if(entry.reviewFingerprint && entry.reviewFingerprint!==body.reviewFingerprint)

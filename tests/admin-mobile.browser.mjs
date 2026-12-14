@@ -118,6 +118,13 @@ try{
      return route.fulfill({status:409,json:{error:'A revisão mudou. Confira a versão atual antes de divulgar.'}});
    }
    const data={
+    '/admin/publication-timeline':{items:[{id:editorialId,topic:'editorial:lattafa-asad',title:'Editorial do Asad',kind:'organic_editorial',status:'applied',eventCount:2}],
+      selected:editorialId,focusFound:true,truncated:false,events:[
+       {id:'event-2',event:'changed',title:'Editorial do Asad',status:'applied',beforeStatus:'awaiting_review',at:now,decisionTimeKnown:true,
+        baseline:false,snapshot:{caption:'Pimenta-preta e café.'},changes:[{key:'caption',label:'Legenda',before:'Baunilha e café.',after:'Pimenta-preta e café.'}]},
+       {id:'event-1',event:'observed',title:'Editorial do Asad',status:'awaiting_review',beforeStatus:'',at:now-1000,decisionTimeKnown:false,
+        baseline:true,snapshot:{caption:'Baunilha e café.'},changes:[]},
+      ]},
     '/admin/review-publication':{items:[{id:editorialId,state:reviewRevoked?'closed':'ready',kind:'organic_editorial',title:'Editorial do Asad',version:'d'.repeat(64),
       reason:reviewRevoked?'Proposta rejeitada.':'Versão revisada e link conferido.',review:'/admin/revisoes?id='+editorialId+'#propostas'}]},
     '/admin/team-data':{creatives:[],publishQueue:[],items:url.searchParams.get('id')===editorialId?[organic]:url.searchParams.get('view')==='history'?(archived?[archiveCard]:[]):url.searchParams.get('view')==='changes'?[latest]:archived?[latest]:[latest,old],alerts:[]},
@@ -315,6 +322,17 @@ try{
  await sala.getByText('Legenda editorial · Proposta rejeitada.',{exact:true}).waitFor();
  assert.equal(await prepared.count(),0);
  assert.equal(publicationRequests,1);
+ await page.goto(base+'/admin/publicacao?revisao='+editorialId+'#historico-publicacao');
+ const timeline=page.locator('#historico-publicacao');
+ await timeline.getByRole('heading',{name:'O que mudou',exact:true}).waitFor();
+ await timeline.locator('.pt-before').getByText('Baunilha e café.',{exact:false}).waitFor();
+ await timeline.locator('.pt-after').getByText('Pimenta-preta e café.',{exact:false}).waitFor();
+ assert.equal(await timeline.locator('.pt-compare-grid mark').count(),2);
+ await timeline.getByRole('button',{name:/Versão existente/}).click();
+ await timeline.getByText('Ponto de partida: não há uma versão anterior registrada para comparar.',{exact:true}).waitFor();
+ await timeline.getByRole('searchbox',{name:'Buscar publicação'}).fill('não existe');
+ await timeline.getByText('Nenhuma publicação encontrada.',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  assert.equal(errors.length,0,errors.join('\n'));
  console.log('Admin: menu e tema no desktop; 320/375/760 px, foco, bloqueio do Asad, evidências e volta no celular.');

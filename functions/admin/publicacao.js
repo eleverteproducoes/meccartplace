@@ -12,7 +12,7 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="/assets/team.css">
 <link rel="stylesheet" href="/assets/publish-room.css">
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script>':''}
+<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script>':''}
 </head><body>${sidebar('/admin/publicacao')}<main>
 <header class="page-header">
   <div>
@@ -25,7 +25,7 @@ export function onRequestGet({request}={}) {
     <a href="/admin/conexoes" class="btn btn-outline-secondary">Redes e Mídias</a>
   </div>
 </header>
-${workspaceLinks([...(modern?[['decisoes-publicacao','Decisões de revisão']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']])}
+${workspaceLinks([...(modern?[['decisoes-publicacao','Decisões de revisão'],['historico-publicacao','O que mudou']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']])}
 
 ${modern?`<section class="card panel" id="decisoes-publicacao">
  <div class="panel-header"><div><h2>Decisões de revisão</h2><p class="hint">Use apenas a versão que continua aprovada. Se a revisão mudar, a liberação também muda.</p></div>
@@ -40,6 +40,20 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
  </div>
  <div id="pub-decisions-list"></div>
  </section>`:''}
+${modern?`<section class="card panel" id="historico-publicacao">
+ <div class="pt-hero"><div class="pt-kicker">Sala de publicação · histórico</div><h2>O que mudou</h2>
+  <p>Compare a legenda, o link, o preço e o roteiro das versões guardadas. Uma aprovação no painel não significa que a peça foi publicada na rede.</p>
+  <button type="button" id="pt-refresh" class="btn btn-outline-secondary">Atualizar histórico</button>
+ </div>
+ <p id="pt-status" class="pt-muted" role="status">Buscando versões registradas…</p>
+ <div class="pt-shell">
+  <aside class="pt-library" aria-label="Escolher publicação"><div class="pt-filters">
+   <label>Buscar publicação<input id="pt-search" type="search" class="form-control" placeholder="Ex.: Asad"></label>
+   <label>Tipo<select id="pt-filter" class="form-select"><option value="">Todos os materiais</option><option value="organic_editorial">Editorial</option><option value="campaign_draft">Oferta</option><option value="social_creative">Story / Reel</option><option value="studio">Estúdio 9:16</option></select></label>
+  </div><div id="pt-list" class="pt-list" role="group" aria-label="Publicações"></div></aside>
+  <div id="pt-stage" class="pt-stage"></div>
+ </div>
+</section>`:''}
 <p id="pub-status" role="status"${modern?' data-workspace-for="editar-criativo"':''}></p>
 
 <section class="card panel" style="margin-bottom:18px"${modern?' data-workspace-for="editar-criativo"':''}>
