@@ -355,7 +355,13 @@
       document.querySelector('#team-cards [data-agent="' + agent.id + '"]')?.focus();
       if (!document.activeElement?.matches('#team-cards button')) $('team-search').focus();
     };
-    actions.append(runBtn, closeBtn);
+    actions.append(runBtn);
+    if($('admin-content').hasAttribute('data-role-radars')){
+      const radar=el('a','btn btn-outline-primary','Abrir radar da função');
+      radar.href='/admin/radares-agentes?agente='+encodeURIComponent(agent.id);
+      actions.append(radar);
+    }
+    actions.append(closeBtn);
     head.append(profile, actions);
 
     const rt = roleTools[agent.id];

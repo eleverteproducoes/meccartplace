@@ -19,3 +19,11 @@
 .market-table :is(th,td){border-bottom:1px solid var(--border,#8391a455);padding:.48rem .25rem}
 .market-notes{padding-left:1.25rem}
 .market-notes li{margin:.35em 0}
+.role-menu {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem;margin-block:.8rem}
+.role-menu a {display:flex;flex-direction:column;gap:.2rem;border:1px solid var(--border,#8391a455);padding:.65rem .8rem;border-radius:.7rem;text-decoration:none;color:inherit;min-width:0}
+.role-menu a[aria-current=page] {border-color:currentColor;background:var(--hover,#5295ca16);box-shadow:inset .2rem 0 currentColor}
+.role-menu small {color:var(--muted,#687182)}
+.role-header {display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:.7rem}
+.role-forecast p,.role-menu span {overflow-wrap:anywhere}
+.role-forecast form button {justify-self:start}
+.role-forecast summary{cursor:pointer}

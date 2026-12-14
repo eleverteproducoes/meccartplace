@@ -1,3 +1,4 @@
+import { tickRoleRadar } from '../lib/agent-radars.js';
 import { enabled as marketRadarEnabled, tickMarketRadar } from '../lib/market-radar.js';
 import { flushEditorialWaitlist } from '../lib/organic-editorial.js';
 import { tickAutomaticVitrine } from '../lib/automatic-publication.js';
@@ -15,7 +16,10 @@ import { tickTeam } from '../lib/ai-team.js';
 export default {
  async scheduled(event, env, ctx) {
   ctx.waitUntil(tick(env));
-  if(marketRadarEnabled(env))ctx.waitUntil(tickMarketRadar(env).catch(()=>console.warn('MARKET_RADAR_UNAVAILABLE')));
+  if(marketRadarEnabled(env)){
+   ctx.waitUntil(tickMarketRadar(env).catch(()=>console.warn('MARKET_RADAR_UNAVAILABLE')));
+   ctx.waitUntil(tickRoleRadar(env).catch(()=>console.warn('ROLE_RADARS_UNAVAILABLE')));
+  }
   if(env.SHOPEE_LINKS_PREVIEW==="1")ctx.waitUntil(tickShopeeLinks(env));
   if(env.ERP_SCHEDULED==="1")ctx.waitUntil(scheduledErp(env));
   if (env.AI_TEAM_SCHEDULED === '1') {

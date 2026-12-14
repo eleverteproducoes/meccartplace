@@ -10,7 +10,7 @@ export function onRequestGet({request}={}){
 <body>${sidebar('/admin/mercado-radar',{marketPreview:true})}<main>
 <header class="page-header market-header"><div><small>INTELIGÊNCIA DE MERCADO · PREVIEW</small>
 <h1>Radar de Mercado</h1><p>O catálogo não limita a pesquisa. Separe sinais, evidências e previsões antes de decidir.</p></div>
-<a class="btn btn-outline-primary" href="/admin/inteligencia">Prioridades da operação</a></header>
+<div class="actions"><a class="btn btn-outline-primary" href="/admin/radares-agentes">Radares dos Agentes</a><a class="btn btn-outline-primary" href="/admin/inteligencia">Prioridades da operação</a></div></header>
 <p role="status" id="market-status">Carregando o Radar…</p>
 <div id="market-summary"></div>
 <section class="card panel market-panel" aria-labelledby="market-create-title">
