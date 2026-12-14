@@ -3,8 +3,13 @@ main = "index.js"
 compatibility_date = "2026-12-10"
 keep_vars = true
 
+[vars]
+AI_TEAM_SCHEDULED = "1"
+ERP_SCHEDULED = "1"
+MELI_OAUTH_ORIGIN = "https://feature-control-theme.meccartplace.pages.dev"
+
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/5 * * * *"]
 
 [[d1_databases]]
 binding = "TRAFFIC_DB"

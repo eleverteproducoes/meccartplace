@@ -1,14 +1,35 @@
-(() => {
+﻿(() => {
  const $=id=>document.getElementById(id), dialog=$('media-dialog'), status=$('media-status');
  let selection=null, busy=false;
  const create=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
  async function api(options){const r=await fetch('/admin/media',{...options,cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Biblioteca indisponível.');return d}
+ async function removeItem(item,btn){
+  if(busy||!window.confirm('Excluir a imagem "'+item.name+'" da biblioteca?'))return;
+  busy=true;btn.disabled=true;btn.textContent='Excluindo…';
+  try{
+   await api({method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id})});
+   status.textContent='Imagem excluída.';
+   await refresh();
+  }catch(e){status.textContent=e.message;btn.disabled=false;btn.textContent='Excluir';}
+  finally{busy=false;}
+ }
  function render(target,items,pick){
   target.replaceChildren();
-  for(const item of items){const card=create('button','media-card');card.type='button';const img=create('img');img.src=item.url;img.alt=item.name;img.loading='lazy';card.append(img,create('strong','',item.name),create('small','',Math.ceil(item.size/1024)+' KB'));
-   if(pick){card.onclick=()=>{if(busy)return;const cb=selection;dialog.close();cb?.(item.url)}}
-   else{card.disabled=true}
-   target.append(card);
+  for(const item of items){
+   if(pick){
+    const card=create('button','media-card');card.type='button';
+    const img=create('img');img.src=item.url;img.alt=item.name;img.loading='lazy';
+    card.append(img,create('strong','',item.name),create('small','',Math.ceil(item.size/1024)+' KB'));
+    card.onclick=()=>{if(busy)return;const cb=selection;dialog.close();cb?.(item.url)};
+    target.append(card);
+   }else{
+    const card=create('div','media-card');
+    const img=create('img');img.src=item.url;img.alt=item.name;img.loading='lazy';
+    const del=create('button','btn btn-outline-danger btn-sm','Excluir');del.type='button';del.style.marginTop='6px';
+    del.onclick=()=>removeItem(item,del);
+    card.append(img,create('strong','',item.name),create('small','',Math.ceil(item.size/1024)+' KB'),del);
+    target.append(card);
+   }
   }if(!items.length)target.append(create('p','hint','Ainda não há imagens. Envie a primeira.'));
  }
  async function refresh(){try{const d=await api();$('media-summary').textContent=d.items.length+' de '+d.limit+' imagens';render($('media-library'),d.items,false);if(dialog.open){render($('media-picker'),d.items,Boolean(selection));if(!busy)status.textContent=d.items.length+' de '+d.limit+' imagens'}}catch(e){$('media-summary').textContent=e.message;status.textContent=e.message}}

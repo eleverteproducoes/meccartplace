@@ -27,7 +27,7 @@
     if (sort.value === 'az' || sort.value === 'za') ordered.sort((a, b) => (sort.value === 'az' ? 1 : -1) * collator.compare(title(a), title(b)));
     let visible = 0;
     for (const card of ordered) {
-      const text = normalize(card.querySelector('.product-info')?.textContent || '');
+      const text = normalize([...card.querySelectorAll('.product-info > :not(.buy-verdict):not(.pa-trigger)')].map(el=>el.textContent).join(' '));
       card.hidden = (category.value && card.dataset.category !== category.value) || (onlySaved && !saved.has(card.dataset.product)) || !words.every(word => text.includes(word));
       if (!card.hidden) visible++;
       const button = card.querySelector('.save-product');
@@ -69,5 +69,29 @@
     search.value = ''; category.value = link.dataset.filter; onlySaved = false;
     render(); search.focus();
   }));
+  grid.querySelectorAll('.product-thumb').forEach(btn => btn.addEventListener('click', () => {
+    const box = btn.closest('.product-image');
+    const mainImg = box?.querySelector(':scope > img');
+    if (!mainImg || !btn.dataset.src) return;
+    mainImg.src = btn.dataset.src;
+    box.querySelectorAll('.product-thumb').forEach(b => b.classList.toggle('is-active', b === btn));
+  }));
+  // Teste A/B na Vitrine (foto principal quando há 2+ fotos)
+  let abVariant = 'A';
+  try {
+    abVariant = sessionStorage.getItem('mc_ab_variant') || (Math.random() < 0.5 ? 'A' : 'B');
+    sessionStorage.setItem('mc_ab_variant', abVariant);
+  } catch {}
+  for (const card of cards) {
+    const thumbs = card.querySelectorAll('.product-thumb');
+    if (abVariant === 'B' && thumbs.length > 1) {
+      const mainImg = card.querySelector('.product-image > img');
+      const altSrc = thumbs[1]?.dataset?.src;
+      if (mainImg && altSrc) {
+        mainImg.src = altSrc;
+        thumbs.forEach((b, idx) => b.classList.toggle('is-active', idx === 1));
+      }
+    }
+  }
   render(); controls.hidden = false;
 })();

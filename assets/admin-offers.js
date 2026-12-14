@@ -1,1 +1,353 @@
-const button=document.getElementById('check-offers'), status=document.getElementById('offer-status'), rows=document.getElementById('offer-rows'); const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}); async function load(){button.disabled=true;status.textContent='Consultando…';try{const [s,o]=await Promise.all(['/admin/site','/api/offers'].map(async path=>{const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Consulta indisponível');return r.json()}));rows.replaceChildren();let count=0;for(const p of s.products){const offer=o.offers?.[p.id];const row=rows.insertRow();row.insertCell().textContent=p.name;row.insertCell().textContent=offer&&Number.isFinite(offer.price)?money.format(offer.price):'Não verificada';const cell=row.insertCell();if(offer&&typeof offer.link==='string'&&/^https:\/\/meli\.la\/[A-Za-z0-9]+$/.test(offer.link)){const a=document.createElement('a');a.href=offer.link;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir oferta';cell.append(a);count++;}else cell.textContent='Sem oferta validada';}status.textContent=count+' ofertas verificadas · '+new Date().toLocaleTimeString('pt-BR');}catch(e){rows.replaceChildren();status.textContent='Não foi possível consultar as ofertas.';}finally{button.disabled=false;}}button.addEventListener('click',load);load();
+const button = document.getElementById('check-offers');
+const refreshCompare = document.getElementById('refresh-compare');
+const status = document.getElementById('offer-status');
+const compareStatus = document.getElementById('offer-compare-status');
+const compareList = document.getElementById('offer-compare-list');
+const rows = document.getElementById('offer-rows');
+const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const SOURCE_LABELS = {
+  magalu: 'Magalu',
+  facebook: 'Facebook / Meta',
+  mercadolivre: 'Mercado Livre',
+  manual: 'Conferência manual',
+  official: 'Monitor oficial',
+};
+
+function parseReaisToCents(raw) {
+  const cleaned = String(raw || '').trim().replace(/\s+/g, '').replace(/^R\$/i, '');
+  if (!cleaned) return 0;
+  const normalized = cleaned.includes(',') ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned;
+  const num = Number(normalized);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.round(num * 100);
+}
+
+function safeHttps(url) {
+  return typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url) ? url : '';
+}
+
+function renderCompare(offers) {
+  if (!compareList) return;
+  compareList.replaceChildren();
+  let withCompare = 0;
+
+  for (const item of offers) {
+    const card = document.createElement('article');
+    card.className = 'card panel';
+
+    const head = document.createElement('div');
+    head.className = 'panel-header';
+    const title = document.createElement('h3');
+    title.textContent = item.name || item.id;
+    head.append(title);
+
+    const badge = document.createElement('span');
+    badge.className = 'badge ' + (item.price ? 'bg-success-lt text-success' : 'bg-warning-lt text-warning');
+    badge.textContent = item.price ? `${money.format(item.price / 100)} (${SOURCE_LABELS[item.source] || item.source || 'Conferido'})` : 'Sem preço recente';
+    head.append(badge);
+    card.append(head);
+
+    const comp = item.comparison || { sources: [], bestSource: '', bestAmount: 0, spreadCents: 0 };
+    const sources = Array.isArray(comp.sources) ? comp.sources : [];
+    if (sources.length) withCompare++;
+
+    const list = document.createElement('div');
+    list.className = 'hint';
+    if (!sources.length) {
+      list.textContent = 'Nenhuma cotação registrada nos últimos 7 dias.';
+    } else {
+      const ul = document.createElement('ul');
+      ul.style.margin = '0';
+      ul.style.paddingLeft = '18px';
+      for (const s of sources) {
+        const li = document.createElement('li');
+        const isBest = comp.bestSource === s.source && sources.length > 1;
+        const label = document.createElement('strong');
+        label.textContent = (SOURCE_LABELS[s.source] || s.label || s.source) + ': ';
+        li.append(label, document.createTextNode(money.format(s.amount / 100) + (isBest ? ' (menor preço sem frete) ' : ' ')));
+        const ref = safeHttps(s.referenceUrl);
+        if (ref) {
+          const a = document.createElement('a');
+          a.href = ref;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = 'ver link';
+          li.append(a);
+        }
+        if (s.note) li.append(document.createTextNode(' · ' + s.note));
+        ul.append(li);
+      }
+      list.append(ul);
+      if (comp.spreadCents > 0) {
+        const diff = document.createElement('p');
+        diff.style.margin = '6px 0 0';
+        diff.textContent = `Diferença entre fontes: ${money.format(comp.spreadCents / 100)}`;
+        list.append(diff);
+      }
+    }
+    card.append(list);
+    const referenceStates = { available:'compatível com a cotação', changed:'preço mudou', gone:'anúncio não encontrado',
+      unavailable:'indisponibilidade informada pelo anúncio', unknown:'inconclusiva', unsupported:'fonte sem suporte à verificação automática' };
+    if (item.referenceChecks?.length) {
+      const checks = document.createElement('ul');
+      for (const check of item.referenceChecks) {
+        const li = document.createElement('li');
+        const date = new Date(check.checkedAt).toLocaleString('pt-BR', { timeZone:'America/Sao_Paulo' });
+        li.textContent = `${check.listing ? 'Anúncio da vitrine' : 'Referência comparativa'} · ${referenceStates[check.result] || 'inconclusiva'} · ${date}`;
+        checks.append(li);
+      }
+      card.append(checks);
+    }
+    const usage = document.createElement('p');
+    usage.className = 'hint';
+    usage.textContent = 'Só a cotação do anúncio da vitrine pode entrar nos criativos. Para vincular uma fonte, use o link exato da vitrine como referência.';
+    card.append(usage);
+
+    const form = document.createElement('form');
+    form.className = 'quick-actions';
+    form.style.marginTop = '10px';
+    form.style.marginBottom = '0';
+
+    const srcSelect = document.createElement('select');
+    srcSelect.className = 'form-select';
+    srcSelect.setAttribute('aria-label', 'Fonte da cotação');
+    for (const [val, label] of [['magalu', 'Magalu'], ['facebook', 'Facebook / Meta'], ['mercadolivre', 'Mercado Livre'], ['manual', 'Conferência manual']]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label;
+      srcSelect.append(opt);
+    }
+
+    const priceInput = document.createElement('input');
+    priceInput.type = 'text';
+    priceInput.className = 'form-control';
+    priceInput.placeholder = 'Preço (ex: 149,90)';
+    priceInput.required = true;
+
+    const urlInput = document.createElement('input');
+    urlInput.type = 'url';
+    urlInput.className = 'form-control';
+    urlInput.placeholder = 'Link HTTPS do anúncio para comparar';
+    urlInput.maxLength=500;
+    urlInput.setAttribute('aria-label','Link HTTPS do anúncio para comparar');
+    priceInput.setAttribute('aria-label','Preço do produto sem frete');
+
+    const noteInput = document.createElement('input');
+    noteInput.type = 'text';
+    noteInput.className = 'form-control';
+    noteInput.placeholder = 'Obs. (ex: cupom, anúncio)';
+    noteInput.maxLength = 160;
+
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'submit';
+    submitBtn.className = 'btn btn-primary';
+    submitBtn.textContent = 'Registrar preço';
+
+    const msg = document.createElement('span');
+    msg.className = 'hint';
+
+    form.append(srcSelect, priceInput, urlInput, noteInput, submitBtn, msg);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const amount = parseReaisToCents(priceInput.value);
+      if (!amount) {
+        msg.textContent = 'Informe um preço válido.';
+        return;
+      }
+      submitBtn.disabled = true;
+      msg.textContent = 'Salvando…';
+      try {
+        const res = await fetch('/admin/offer-history?product=' + encodeURIComponent(item.id), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: crypto.randomUUID(),
+            amount,
+            source: srcSelect.value,
+            referenceUrl: urlInput.value.trim(),
+            note: noteInput.value.trim(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw Error(data.error || 'Falha ao salvar');
+        priceInput.value = '';
+        noteInput.value = '';
+        msg.textContent = 'Registrado!';
+        await load();
+      } catch (err) {
+        msg.textContent = err.message || 'Erro ao salvar.';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    const historyButton = document.createElement('button');
+    historyButton.type='button';
+    historyButton.className='btn btn-outline-secondary mt-2';
+    historyButton.textContent='Ver histórico de preços';
+    historyButton.onclick=()=>{
+      ph('product').value=item.id;
+      window.adminWorkspace.show('historico-precos',{scroll:true});
+    };
+    const compareButton=document.createElement('button');
+    compareButton.type='button';
+    compareButton.className='btn btn-outline-primary mt-2';
+    compareButton.textContent='Comparar com frete';
+    compareButton.onclick=()=>document.dispatchEvent(new CustomEvent('compare-product',{detail:item.id}));
+    card.append(form,historyButton,compareButton);
+    compareList.append(card);
+  }
+
+  if (compareStatus) {
+    compareStatus.textContent = `${withCompare}/${offers.length} produtos com cotação recente · ${new Date().toLocaleTimeString('pt-BR')}`;
+  }
+}
+
+async function load() {
+  if (button) button.disabled = true;
+  if (refreshCompare) refreshCompare.disabled = true;
+  if (status) status.textContent = 'Consultando…';
+  try {
+    const [s, o, h] = await Promise.all([
+      fetch('/admin/site', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw Error(); return r.json(); }),
+      fetch('/api/offers', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw Error(); return r.json(); }),
+      fetch('/admin/offer-health', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : { offers: [] }).catch(() => ({ offers: [] })),
+    ]);
+
+    const selected=ph('product').value;
+    const options=s.products.filter(p=>p.visible).map(p=>new Option(p.name,p.id,false,p.id===selected));
+    ph('product').replaceChildren(...options);
+    if(location.hash==='#historico-precos') fetchSeries();
+    else ph('status').textContent=options.length?'Escolha o produto e o período.':'Nenhum produto visível.';
+    const healthMap = new Map((h.offers || []).map(item => [item.id, item]));
+    if (rows) rows.replaceChildren();
+    let count = 0;
+
+    for (const p of s.products || []) {
+      if (!p.visible) continue;
+      const official = o.offers?.[p.id];
+      const health = healthMap.get(p.id);
+      const verifiedAmount = health?.price ? health.price / 100 : (official && Number.isFinite(official.price) ? official.price : 0);
+      const sourceLabel = health?.source ? (SOURCE_LABELS[health.source] || health.source) : (official ? 'Monitor oficial' : 'Pendente');
+
+      if (rows) {
+        const row = rows.insertRow();
+        row.insertCell().textContent = p.name;
+        row.insertCell().textContent = verifiedAmount ? money.format(verifiedAmount) : 'Não verificada';
+        row.insertCell().textContent = verifiedAmount ? sourceLabel : 'Sem conferência recente';
+        const cell = row.insertCell();
+        const link = safeHttps(official?.link) || safeHttps(p.link);
+        if (link) {
+          const a = document.createElement('a');
+          a.href = link;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = 'Abrir oferta';
+          cell.append(a);
+          if (verifiedAmount) count++;
+        } else {
+          cell.textContent = 'Sem link válido';
+        }
+      }
+    }
+
+    if (status) status.textContent = `${count} ofertas conferidas · ${new Date().toLocaleTimeString('pt-BR')}`;
+    if (Array.isArray(h.offers) && h.offers.length) renderCompare(h.offers);
+  } catch {
+    if (!ph('product').value) ph('status').textContent='Não foi possível carregar os produtos. Tente atualizar.';
+    if (rows) rows.replaceChildren();
+    if (status) status.textContent = 'Não foi possível consultar as ofertas.';
+    if (compareStatus) compareStatus.textContent = 'Não foi possível carregar o comparativo.';
+  } finally {
+    if (button) button.disabled = false;
+    if (refreshCompare) refreshCompare.disabled = false;
+  }
+}
+
+if (button) button.addEventListener('click', load);
+if (refreshCompare) refreshCompare.addEventListener('click', load);
+const ph = key=>document.getElementById('ph-'+key);
+const reais = value=>money.format(value/100);
+const localTime = new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+let series, requestNumber=0;
+async function fetchSeries() {
+  const product=ph('product').value;
+  const number=++requestNumber;
+  ph('data').hidden=true;
+  series=null;
+  ph('source').disabled=true;
+  if(!product) return;
+  ph('status').textContent='Consultando histórico…';
+  try {
+    const query=new URLSearchParams({product,days:ph('days').value});
+    const response=await fetch('/admin/offer-history?'+query,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw Error();
+    const result=await response.json();
+    if(number!==requestNumber)return;
+    const previous=ph('source').value;
+    const sources=[...new Set(result.rows.map(row=>row.source))];
+    ph('source').replaceChildren(...sources.map(key=>new Option(SOURCE_LABELS[key]||key,key,false,key===previous)));
+    if(!sources.length)ph('source').add(new Option('Sem cotações',''));
+    ph('source').disabled=!sources.length;
+    series=result;
+    drawHistory();
+  } catch {
+    if(number===requestNumber)ph('status').textContent='Histórico indisponível. Tente atualizar.';
+  }
+}
+function drawHistory(){
+  if(!series)return;
+  const values=series.rows.filter(r=>r.source===ph('source').value);
+  ph('data').hidden=!values.length;
+  if(!values.length){
+    ph('status').textContent='Nenhuma cotação neste período para o link atual. Amplie o período ou registre uma cotação.';
+    return;
+  }
+  const last=values[0],low=Math.min(...values.map(r=>r.low)),high=Math.max(...values.map(r=>r.high));
+  const mean=Math.round(values.reduce((sum,r)=>sum+r.amount,0)/values.length);
+  ph('status').textContent=values.length+' de '+series.days+' dias com registros · Última coleta em '+localTime.format(last.checked_at);
+  ph('stats').replaceChildren();
+  for(const [label,value] of [['Último preço',last.amount],['Média diária',mean],['Menor preço',low],['Maior preço',high]]){
+    const box=document.createElement('div'), strong=document.createElement('strong');
+    strong.className='d-block fs-2';
+    strong.textContent=reais(value);
+    box.append(label,strong);
+    ph('stats').append(box);
+  }
+  const svg=(name,attrs)=>{
+    const node=document.createElementNS('http://www.w3.org/2000/svg',name);
+    for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+    return node;
+  };
+  const chart=svg('svg',{viewBox:'0 0 600 146',width:'100%',role:'img','aria-label':'Últimos preços diários. Valores disponíveis na tabela abaixo.'});
+  for(const y of [12,65,118])chart.append(svg('path',{d:'M12 '+y+'H588',stroke:'currentColor',opacity:0.15}));
+  ph('rows').replaceChildren();
+  let prev;
+  for(const row of values){
+    const x=12+576*(row.day-series.first)/(series.days-1);
+    const y=high===low?65:118-106*(row.amount-low)/(high-low);
+    if(prev && prev.day-row.day===1)chart.append(svg('path',{d:'M'+prev.x+' '+prev.y+'L'+x+' '+y,stroke:'var(--accent)','stroke-width':2}));
+    const dot=svg('circle',{cx:x,cy:y,r:row===last?5:3,fill:'var(--accent)'});
+    const title=svg('title',{});
+    title.textContent=localTime.format(row.checked_at)+' · '+reais(row.amount);
+    dot.append(title);
+    chart.append(dot);
+    prev={x,y,day:row.day};
+    const tr=ph('rows').insertRow();
+    for(const text of [localTime.format(row.checked_at),reais(row.amount),reais(row.low),reais(row.high)])tr.insertCell().textContent=text;
+  }
+  for(const [day,x,anchor] of [[series.first,12,'start'],[series.first+series.days-1,588,'end']]){
+    const label=svg('text',{x,y:142,'text-anchor':anchor,fill:'currentColor','font-size':15});
+    label.textContent=new Date(day*86400000).toLocaleDateString('pt-BR',{timeZone:'UTC'});
+    chart.append(label);
+  }
+  ph('chart').replaceChildren(chart);
+}
+ph('product').onchange=ph('days').onchange=fetchSeries;
+ph('source').onchange=drawHistory;
+ph('update').onclick=()=>ph('product').value?fetchSeries():load();
+document.addEventListener('admin-workspace-change',e=>{
+  if(e.detail==='historico-precos')fetchSeries();
+});
+load();

@@ -44,15 +44,15 @@
   <div>
    <div class="eyebrow">UM NOVO JEITO DE DESCOBRIR</div>
    <h1>Boas escolhas começam com <span>descobertas.</span></h1>
-   <p class="hero-copy">Explore um universo de produtos, conheça novidades e encontre oportunidades selecionadas para facilitar suas escolhas.</p>
+   <p class="hero-copy">Explore recomendações por categoria e acesse ofertas em lojas parceiras. Preço, disponibilidade, frete e compra são confirmados no site do parceiro.</p>
    <div class="hero-actions">
     <a class="primary-btn" href="#categorias">EXPLORAR CATEGORIAS ↗</a>
-    <a class="text-link" href="#destaques">Conheça a MECCARTPLACE</a>
+    <a class="text-link" href="#como-funciona">Como funciona</a>
    </div>
   </div>
   <div class="hero-visual">
    <div class="hero-photo">
-    <img fetchpriority="high" src="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=1100&q=85" alt="Seleção de produtos e estilo">
+    <img fetchpriority="high" src="https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=1100&q=85" alt="Imagem editorial ilustrativa de perfumaria">
    </div>
    <div class="hero-stamp"><strong>Descubra.</strong><span>Compare. Escolha.</span></div>
   </div>
@@ -61,9 +61,9 @@
 
 <div class="trust-strip">
  <div class="trust-inner">
-  <div class="trust-item"><span class="trust-icon">✦</span> Descobertas selecionadas</div>
-  <div class="trust-item"><span class="trust-icon">⌕</span> Diversas categorias</div>
-  <div class="trust-item"><span class="trust-icon">♡</span> Escolhas com praticidade</div>
+  <div class="trust-item"><span class="trust-icon">✦</span> Seleção organizada por categorias</div>
+   <div class="trust-item"><span class="trust-icon">↗</span> Links para lojas parceiras</div>
+   <div class="trust-item"><span class="trust-icon">♡</span> Compra e entrega no parceiro</div>
  </div>
 </div>
 
@@ -110,8 +110,9 @@
   <label>Ordenar
     <select id="catalog-sort"><option value="featured">Seleção original</option><option value="az">Nome A–Z</option><option value="za">Nome Z–A</option></select>
   </label>
-  <div class="catalog-summary"><p id="catalog-results" role="status"></p><div class="catalog-actions"><button type="button" class="catalog-button" id="catalog-saved" aria-pressed="false">Salvos (0)</button><button type="button" class="catalog-button" id="catalog-reset">Limpar filtros</button></div></div>
+  <div class="catalog-summary"><p id="catalog-results" role="status"></p><div class="catalog-actions"><button type="button" class="catalog-button" id="catalog-saved" aria-pressed="false">Salvos (0)</button><button type="button" class="catalog-button" id="price-alerts" hidden>Meus alertas</button><button type="button" class="catalog-button" id="catalog-reset">Limpar filtros</button></div></div>
 </div>
+<div id="price-news" role="status" hidden></div>
 <div class="product-grid" id="novidades">
 
   <!-- LATTAFA YARA -->
@@ -124,7 +125,7 @@
       <h3>Lattafa Yara Eau de Parfum 100 ml</h3>
       <p>Uma fragrância importada para quem procura uma nova descoberta.</p>
       <p class="offer-detail" aria-live="polite" hidden></p>
-      <a class="product-button" href="https://meli.la/1E7XCi9" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: Lattafa Yara Eau de Parfum 100 ml (abre em nova aba)">VER OFERTA ↗</a>
+      <a class="product-button" href="https://meli.la/1E7XCi9" target="_blank" rel="noopener sponsored" aria-label="Ver oferta no Mercado Livre: Lattafa Yara Eau de Parfum 100 ml (abre em nova aba)">Ver oferta no Mercado Livre ↗</a>
     </div>
   </article>
 
@@ -138,7 +139,7 @@
       <h3>Lattafa Asad EDP 100 ml</h3>
       <p>Uma fragrância masculina importada para quem busca personalidade e presença.</p>
       <p class="offer-detail" aria-live="polite" hidden></p>
-      <a class="product-button" href="https://meli.la/1Q7336B" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: Lattafa Asad EDP 100 ml (abre em nova aba)">VER OFERTA ↗</a>
+      <a class="product-button" href="https://meli.la/1Q7336B" target="_blank" rel="noopener sponsored" aria-label="Ver oferta no Mercado Livre: Lattafa Asad EDP 100 ml (abre em nova aba)">Ver oferta no Mercado Livre ↗</a>
     </div>
   </article>
 <!-- REDMI BUDS 6 PLAY -->
@@ -153,7 +154,7 @@
     <p>Fones sem fio para acompanhar sua rotina com praticidade.</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
     <a class="product-button" href="https://meli.la/2sUpm2o"
-       target="_blank" rel="noopener sponsored" aria-label="Ver oferta: Redmi Buds 6 Play (abre em nova aba)">VER OFERTA ↗</a>
+       target="_blank" rel="noopener sponsored" aria-label="Ver oferta no Mercado Livre: Redmi Buds 6 Play (abre em nova aba)">Ver oferta no Mercado Livre ↗</a>
   </div>
 </article>
 <!-- CARREGADOR APPLE 20W -->
@@ -168,7 +169,7 @@
     <p>Carregador compacto para dispositivos Apple compatíveis.</p>
     <p class="offer-detail" aria-live="polite" hidden></p>
     <a class="product-button" href="https://meli.la/2YYDww2"
-       target="_blank" rel="noopener sponsored" aria-label="Ver oferta: Adaptador de energia Apple USB-C 20W (abre em nova aba)">VER OFERTA ↗</a>
+       target="_blank" rel="noopener sponsored" aria-label="Ver oferta no Mercado Livre: Adaptador de energia Apple USB-C 20W (abre em nova aba)">Ver oferta no Mercado Livre ↗</a>
 
 </div>
 </article>
@@ -187,11 +188,11 @@
    <div class="featured-banner">
     <div class="featured-text">
      <div class="kicker">O SEU PRÓXIMO ACHADO</div>
-     <h2>Mais possibilidades. Melhores descobertas.</h2>
-     <p>Explore os produtos da vitrine e consulte as ofertas no Mercado Livre.</p>
-     <a class="primary-btn" href="#novidades">EXPLORAR PRODUTOS ↗</a>
-    </div>
-    <div class="featured-image"><img loading="lazy" src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1000&q=85" alt="Produto em destaque"></div>
+     <h2>Descobertas para explorar no seu ritmo.</h2>
+      <p>Compare nossas indicações e confira preço, estoque e condições atualizadas na loja parceira.</p>
+      <a class="primary-btn" href="#novidades">VER NOVIDADES ↗</a>
+     </div>
+     <div class="featured-image"><img loading="lazy" src="https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?auto=format&fit=crop&w=1000&q=85" alt="Imagem ilustrativa de fones sem fio"><span class="featured-image-note">Imagem ilustrativa</span></div>
    </div>
   </div>
  </section>
@@ -229,7 +230,21 @@
  </div>
 </footer>
 <script src="assets/menu.js" defer></script>
-<script src="assets/offers.js" defer></script>
+<dialog id="price-dialog" aria-labelledby="price-title">
+  <div class="pa-head"><h2 id="price-title">Meus alertas</h2><button type="button" id="pa-close" aria-label="Fechar alertas">×</button></div>
+  <p id="pa-info">Avisos nesta vitrine, apenas neste navegador. Conferimos ao abrir e a cada 5 minutos com a página visível. Sem mensagens com o site fechado.</p>
+  <form id="pa-form" hidden>
+    <h3 id="pa-name"></h3>
+    <label for="pa-value">Quero pagar até (R$, sem frete)</label>
+    <input id="pa-value" inputmode="decimal" maxlength="16" placeholder="Ex. 159,90" required autocomplete="off" aria-describedby="pa-error">
+    <p role="alert" id="pa-error"></p>
+    <button type="submit" class="pa-primary">Salvar alerta</button>
+  </form>
+  <div id="pa-list"></div>
+  <p id="pa-feedback" role="status"></p>
+  <button type="button" id="pa-back" hidden>Ver meus alertas</button>
+</dialog>
+<script src="assets/offers.js" type="module"></script>
 <script src="assets/traffic.js" defer></script>
 <script src="assets/catalog.js" defer></script>
 </body>

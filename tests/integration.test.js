@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { timingSafeEqual } from 'node:crypto';
 import { readFileSync,readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { initialSite } from '../lib/defaults.js';
-import { validSite,readSite } from '../lib/site.js';
+import { validSite,readSite,hydrateSite } from '../lib/site.js';
 import { reorderMain } from '../lib/page-layout.js';
-import { validBrand,brandCSS } from '../assets/brand-model.js';
+import { validBrand,brandCSS,appearanceDefaults } from '../assets/brand-model.js';
 import { parseCSV,assessImport } from '../assets/import-model.js';
 import { backupOf,parseBackup,ensureAudit } from '../lib/security.js';
 import { createEntry,transitionEntry,ensureFinance,financeData } from '../lib/finance.js';
@@ -16,9 +17,17 @@ import { collect } from '../lib/intelligence.js';
 import { onRequest as middleware,publicPath } from '../functions/_middleware.js';
 import { onRequest as adminAuth } from '../functions/admin/_middleware.js';
 import { onRequestPut } from '../functions/admin/site.js';
-import { scanOffers } from '../lib/offers.js';
+import { approvedGallery, scanOffers } from '../lib/offers.js';
+import { decisionMemory, measureDecisionMemory } from '../lib/decision-memory.js';
+import { publicProductPhotos, searchPublicGallery } from '../lib/public-gallery.js';
+import { ensureTeam, runAgent, runAgentTask, runTeamRound, teamStatus, reviewAgentUpdate } from '../lib/ai-team.js';
+import { instagramOffer } from '../assets/marketing-model.js';
+import { ensureOfferHistory, priceHistory, recordPrice } from '../lib/offer-history.js';
 import { oauthRedirect } from '../lib/meli-oauth.js';
 import { onRequestGet as startOAuth } from '../functions/admin/oauth/start.js';
+import { ensureSocial, listSocial, saveOAuthToken, socialAccessToken } from '../lib/social-oauth.js';
+import { onRequestGet as startSocialOAuth } from '../functions/admin/social-data.js';
+import { researchApprovedProduct, extractWebCitations } from '../lib/public-web-research.js';
 
 function db(){
  const sqlite=new DatabaseSync(':memory:');
@@ -40,6 +49,22 @@ test('default catalog, brand and real template reorder',()=>{
  assert.notEqual(reordered,html);
  assert.ok(reordered.indexOf('id="sobre"')<reordered.indexOf('id="categorias"'));
  assert.equal(reorderMain(html,'bad'),html);
+});
+test('banner and text controls preserve legacy drafts and validate contrast',()=>{
+ const oldFields={...initialSite.fields};
+ for(const key of Object.keys(appearanceDefaults))delete oldFields[key];
+ const site=hydrateSite(3,{fields:oldFields,products:initialSite.products});
+ assert.equal(site.fields.brandBanner,'split');
+ assert.ok(validSite(site));
+ const fields={...site.fields,brandTextMode:'custom',brandLightText:'#243144',brandDarkText:'#E7DFC7',brandBanner:'wide',brandBannerFocus:'bottom'};
+ assert.ok(validSite({...site,fields}));
+ assert.match(brandCSS(fields),/--banner-focus:bottom/);
+ assert.match(brandCSS(fields),/color:#243144/);
+ assert.match(brandCSS(fields),/color:#E7DFC7/);
+ assert.equal(validBrand({...fields,brandLightText:'#FFFFFF'}),false);
+ assert.equal(validBrand({...fields,brandDarkText:'#171719'}),false);
+ assert.equal(validBrand({...fields,brandBanner:'unknown'}),false);
+ assert.equal(validBrand({...fields,brandBannerFocus:'invalid'}),false);
 });
 test('CSV imports quoted fields and blocks duplicates',()=>{
  const rows=parseCSV('nome;categoria;descricao;imagem;link;visivel\nPerfume;;"Descrição; teste";https://images.unsplash.com/a;https://meli.la/abc;sim');
@@ -89,6 +114,42 @@ test('campaign attribution only for active campaigns',async()=>{
  const s=await marketingData(d,7);assert.equal(s.views,1);assert.equal(s.clicks,1);
  }finally{d.close()}
 });
+test('Instagram draft uses the verified price and remains a planned campaign',async()=>{
+ const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+ const draft=instagramOffer(product,'149,90','2026-12-11');
+ assert.match(draft.caption,/Lattafa Asad/);
+ assert.match(draft.caption,/11\/12\/2026.*149,90/);
+ assert.match(draft.caption,/link de afiliado/);
+ assert.equal(instagramOffer(product,'0','2026-12-11'),null);
+ assert.equal(instagramOffer(product,'149,90','2026-02-30'),null);
+ assert.equal(instagramOffer({id:'invalid',name:'Teste'},'149,90','2026-12-11'),null);
+ const d=db();
+ try{
+  await ensureMarketing(d);
+  const campaign={id:'c-'+'c'.repeat(24),name:product.name,channel:'instagram',medium:'social',status:'planned',date:'2026-12-11',target:product.id,caption:draft.caption};
+  assert.ok(await saveCampaign(d,campaign,0));
+  await recordCampaign(d,campaign.id,'view');
+  const result=await marketingData(d,7);
+  assert.equal(result.items[0].caption,draft.caption);
+  assert.equal(result.items[0].status,'planned');
+  assert.equal(result.views,0);
+ }finally{d.close()}
+});
+test('manual prices are idempotent and stay with the catalog affiliate link',async()=>{
+ const d=db();
+ const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+ const first={id:crypto.randomUUID(),amount:14990};
+ try{
+  assert.deepEqual(await priceHistory(d,product),[]);
+  assert.ok(await recordPrice(d,product,first));
+  assert.ok(await recordPrice(d,product,first));
+  assert.equal((await priceHistory(d,product)).length,1);
+  assert.equal(await recordPrice(d,product,{id:crypto.randomUUID(),amount:0}),false);
+  assert.ok(await recordPrice(d,product,{id:crypto.randomUUID(),amount:12990}));
+  assert.deepEqual((await priceHistory(d,product)).map(row=>row.amount).sort(),[12990,14990]);
+  assert.deepEqual(await priceHistory(d,{...product,link:'https://meli.la/outro'}),[]);
+ }finally{d.close()}
+});
 test('job rules, backup and executive report integrate with D1 schema',async()=>{
  const d=db(),env={TRAFFIC_DB:d};try{await ensureJobs(d);
  assert.ok(await setRule(d,'offers',false,30));
@@ -98,9 +159,266 @@ test('job rules, backup and executive report integrate with D1 schema',async()=>
  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM intelligence_reports').first()).total,1);
  }finally{d.close()}
 });
-test('all administrative page renderers and referenced assets',async()=>{
- const pages=['index','editor','ofertas','automacoes','financeiro','marketing','seguranca','inteligencia'];
- for(const name of pages){const {onRequestGet}=await import('../functions/admin/'+name+'.js');const html=await (await onRequestGet()).text();assert.ok(html.includes('class="sidebar navbar"'),name);assert.ok(html.includes('admin-theme.js'),name);for(const m of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g))assert.doesNotThrow(()=>readFileSync('.'+m[1]),name+': '+m[1]);}
+test('every administrative module renders one active route and valid navigation destinations',async()=>{
+ const pages=['index','inteligencia','editor','ofertas','equipe','revisoes','recomendacoes','sala',
+  'marketing','conexoes','financeiro','erp','automacoes','seguranca','infraestrutura','criativos','publicacao','vitrine-criativos','parceiros'];
+ const rendered=new Map();
+ for(const name of pages){
+  const {onRequestGet}=await import('../functions/admin/'+name+'.js');
+  const html=await (await onRequestGet({env:{}})).text();
+  const path=name==='index'?'/admin':'/admin/'+name;
+  assert.ok(html.includes('class="sidebar"'),name);
+  assert.ok(html.includes('admin-theme.js'),name);
+  assert.equal([...html.matchAll(/aria-current="page"/g)].length,1,path);
+  const active = name === 'editor' ? path + '#catalogo' : path;
+  assert.ok(html.includes('href="'+active+'" aria-current="page"'),path);
+  const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(match=>match[1]);
+  assert.equal(new Set(ids).size,ids.length,'Duplicate IDs in '+path);
+  rendered.set(path,{html,ids:new Set(ids)});
+  for(const m of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)){
+   const assetPath=m[1].split('?')[0];
+   assert.doesNotThrow(()=>readFileSync('.'+assetPath),name+': '+assetPath);
+  }
+ }
+ for(const [path,{html}] of rendered){
+  const sidebar=html.match(/<nav id="admin-navigation".*?<\/nav>/s)[0];
+  const hrefs = [...sidebar.matchAll(/href="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(hrefs).size, hrefs.length, path);
+  assert.deepEqual(new Set(hrefs.map(href => href.split('#')[0])), new Set(rendered.keys()), path);
+  for(const m of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)){
+   const url=new URL(m[1],'https://preview.example.test'+path);
+   if(url.origin!=='https://preview.example.test'||url.pathname==='/')continue;
+   const target=rendered.get(url.pathname);
+   if(!target){
+    if(['/admin/logout','/links','/guia','/privacidade','/termos'].includes(url.pathname))continue;
+    assert.ok(url.pathname.startsWith('/admin/'),url.pathname);
+    assert.doesNotThrow(()=>readFileSync('functions'+url.pathname+'.js'),path+' → '+m[1]);
+   }
+   if(url.hash)assert.ok(target?.ids.has(url.hash.slice(1)),path+' → '+m[1]);
+  }
+ }
+});
+
+test('team starts independent roles together and prevents duplicate execution',async t=>{
+ const d=db();
+ const env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ const calls=[];
+ const both=Promise.withResolvers();
+ const release=Promise.withResolvers();
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const instruction=JSON.parse(options.body).systemInstruction.parts[0].text;
+  calls.push(instruction);
+  if(calls.length===2)both.resolve();
+  await release.promise;
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({title:'Concluído',summary:'Curadoria',detail:'Parcerias'})}]}}]});
+ });
+ let round;
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id NOT IN ('researcher','partnerhunter')").run();
+  round=runTeamRound(env);
+  await Promise.race([both.promise,new Promise((_,reject)=>setTimeout(()=>reject(Error('As duas funções não começaram em paralelo')),1500).unref())]);
+  assert.equal((await runAgent(env,'researcher')).status,'busy');
+  assert.equal(calls.filter(text=>text.includes('Pesquisadora')).length,1);
+  assert.equal(calls.filter(text=>text.includes('Caçador de Parcerias')).length,1);
+  release.resolve();
+  const results=await round;
+  assert.deepEqual(results.map(r=>[r.id,r.status]).sort(),[['partnerhunter','ok'],['researcher','warning']]);
+  assert.equal((await teamStatus(d)).logs.length,2);
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+ }finally{
+  release.resolve();
+  await round?.catch(()=>{});
+  d.close();
+ }
+});
+
+test('event agents wait for work and a verified price produces only one draft',async()=>{
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id NOT IN ('copywriter','siteeditor','publisher','ceo')").run();
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+  const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+  await recordPrice(d,{...product,link:'https://meli.la/other'},{id:crypto.randomUUID(),amount:14990});
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:12990});
+  assert.deepEqual((await runTeamRound(env,'scheduled')).map(result=>[result.id,result.status]),[['copywriter','ok']]);
+  assert.equal((await marketingData(d,30)).items.length,0);
+  const draft=(await teamStatus(d)).proposals[0];
+  assert.equal(draft.status,'awaiting_review');
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+  assert.equal(await reviewAgentUpdate(env,draft.id,true),true);
+  assert.equal(await reviewAgentUpdate(env,draft.id,true),false);
+  const saved=(await marketingData(d,30)).items;
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].status,'planned');
+  assert.match(saved[0].caption,/129,90/);
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+ }finally{d.close()}
+});
+
+test('Helena audits each new revision without publishing another one',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ const request=t.mock.method(globalThis,'fetch',async()=>Response.json({candidates:[{content:{parts:[{text:'{"reason":"Sugestão de SEO","seoTitle":"Título alternativo"}'}]}}]}));
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id<>'publisher'").run();
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(initialSite)).run();
+  assert.equal((await runTeamRound(env,'scheduled'))[0].status,'ok');
+  assert.equal((await readSite(d)).revision,1);
+  assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
+  assert.equal(request.mock.callCount(),1);
+ }finally{d.close()}
+});
+
+test('photo council keeps all five votes and applies the approved revision once',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const body=JSON.parse(options.body);
+  const instruction=body.systemInstruction.parts[0].text;
+  const output=instruction.includes('três pareceres')?{advisers:{siteeditor:'Viável',copywriter:'Coerente',partnerhunter:'Aderente'}}:
+   instruction.includes('cadeira de CEO')?{verdict:'support',rationale:'Consenso com evidência.',lesson:'Conferir a foto no anúncio.'}:
+   {approve:true,reason:'Validada'};
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(output)}]}}]});
+ });
+ try{
+  await ensureTeam(d);
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json) VALUES(?,1,'siteeditor','update_image',?,?)")
+   .bind('fixture-photo','Atualizar visual',JSON.stringify({target:'banner',imageUrl:initialSite.fields.featuredImage})).run();
+  await Promise.all([runAgentTask(env,'siteeditor','convene_council'),runAgentTask(env,'siteeditor','convene_council')]);
+  const stored=(await teamStatus(d)).proposals[0];
+  assert.equal(stored.status,'awaiting_review');
+  assert.equal(stored.executive_outcome,'support');
+  assert.equal(Object.keys(stored.executiveArguments.advisers).length,3);
+  assert.equal((await readSite(d)).revision,0);
+  assert.equal(await reviewAgentUpdate(env,stored.id,true),true);
+  assert.equal(Object.values(stored.votes).filter(vote=>vote.approve).length,5);
+  const site=await readSite(d);
+  assert.equal(site.revision,1);
+  assert.equal(site.fields.banner,initialSite.fields.featuredImage);
+ }finally{d.close()}
+});
+
+test('council skips an unchanged image and keeps strategic decisions out of publication',async()=>{
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  await ensureTeam(d);
+  const insert=d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'siteeditor',?,? ,?,'approved')");
+  await insert.bind('same-photo','update_image','Foto repetida',JSON.stringify({target:'banner',imageUrl:initialSite.fields.banner})).run();
+  await insert.bind('strategy','council_decision','Plano de parcerias','{}').run();
+  await d.prepare("INSERT INTO ai_executive_decisions VALUES('same-photo','support','Foto confirmada','Rever depois','{}',1)").run();
+  await runAgentTask(env,'siteeditor','convene_council');
+  assert.equal((await readSite(d)).revision,0);
+  assert.equal(await reviewAgentUpdate(env,'strategy',true),false);
+  assert.equal(await reviewAgentUpdate(env,'same-photo',true),true);
+  const {proposals}=await teamStatus(d);
+  assert.equal(proposals.find(p=>p.id==='same-photo').status,'unchanged');
+  assert.equal(proposals.find(p=>p.id==='strategy').status,'approved');
+ }finally{d.close()}
+});
+
+test('gallery uses the same linked listing and preserves the primary photo',async t=>{
+ const d=db(),product=initialSite.products.find(p=>p.id==='lattafa-asad');
+ const picture='https://http2.mlstatic.com/D_Fixture.webp',mediaId='a'.repeat(64);
+ const env={TRAFFIC_DB:d,MELI_ACCESS_TOKEN:'fixture',MELI_AFFILIATE_OFFERS:JSON.stringify({
+  [product.id]:{catalogId:'MLB100',offers:[{itemId:'MLB101',link:product.link}]},
+ })};
+ let catalog='MLB100';
+ const fetchMock=t.mock.method(globalThis,'fetch',async url=>{
+  assert.equal(url,'https://api.mercadolibre.com/items/MLB101');
+  return Response.json({id:'MLB101',catalog_product_id:catalog,status:'active',pictures:[
+   {secure_url:picture},{secure_url:picture},{secure_url:'https://example.test/unverified.jpg'},
+  ]});
+ });
+ try{
+  assert.equal(await approvedGallery(env,{...product,link:'https://meli.la/other'}),null);
+  assert.equal(fetchMock.mock.callCount(),0);
+  assert.deepEqual(await approvedGallery(env,product),[picture]);
+  catalog='MLB999';
+  assert.equal(await approvedGallery(env,product),null);
+  await ensureTeam(d);
+  await d.prepare('CREATE TABLE IF NOT EXISTS media_library (id TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL, bytes BLOB NOT NULL)').run();
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind(mediaId,'Foto',1,1,new Uint8Array([0])).run();
+  const photo='/media/'+mediaId+'.webp';
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'producthunter','add_gallery_images',?,?,'approved')")
+   .bind('gallery-fixture','Foto adicional',JSON.stringify({productId:product.id,sourceLink:product.link,imageUrls:[photo,photo]})).run();
+  await d.prepare("INSERT INTO ai_executive_decisions VALUES('gallery-fixture','support','Foto confirmada','Rever depois','{}',1)").run();
+  await runAgentTask(env,'siteeditor','convene_council');
+  assert.equal(await reviewAgentUpdate(env,'gallery-fixture',true),true);
+  const saved=(await readSite(d)).products.find(p=>p.id===product.id);
+  assert.equal(saved.image,product.image);
+  assert.deepEqual(saved.images,[photo]);
+ }finally{d.close()}
+});
+
+test('public gallery follows the featured product and uses only its structured photos',async t=>{
+ const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+ const photo='https://http2.mlstatic.com/D_Fixture.webp';
+ const listing='https://produto.mercadolivre.com.br/MLB-123456789';
+ const profile='https://www.mercadolivre.com.br/social/fixture';
+ const html=entry=>'<script type="application/ld+json">'+JSON.stringify(entry)+'</script>';
+ const asad={'@type':'Product',name:'Perfume Lattafa Asad Eau de Parfum 100 ml',image:[photo,photo,'https://elsewhere.test/photo.png']};
+ assert.deepEqual(publicProductPhotos(html(asad),product),[photo]);
+ assert.deepEqual(publicProductPhotos(html({...asad,name:'Kit Lattafa Asad Eau de Parfum 100 ml'}),product),[]);
+ assert.deepEqual(publicProductPhotos(html({...asad,name:'Lattafa Yara Eau de Parfum 100 ml'}),product),[]);
+ const request=t.mock.method(globalThis,'fetch',async(url,options)=>{
+  assert.equal(options.redirect,'manual');
+  if(url===product.link)return Response.redirect(profile);
+  if(url===profile)return new Response('<a href="'+listing+'">Ir para produto</a>',{headers:{'Content-Type':'text/html'}});
+  assert.equal(url,listing);return new Response(html(asad),{headers:{'Content-Type':'text/html'}});
+ });
+ assert.deepEqual(await searchPublicGallery(product),[photo]);
+ assert.equal(request.mock.callCount(),3);
+ request.mock.mockImplementation(async()=>Response.redirect('https://elsewhere.test/listing'));
+ assert.deepEqual(await searchPublicGallery(product),[]);
+ assert.equal(request.mock.callCount(),4);
+});
+
+test('CEO backfills decisions once without changing their outcomes',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ const ids=['historic','future'];
+ let call=0;
+ const fetchMock=t.mock.method(globalThis,'fetch',async()=>Response.json({candidates:[{content:{parts:[{
+  text:JSON.stringify({reviews:[{id:ids[call++],verdict:'attention',summary:'Conferir os votos.',recommendation:'Revisar os dados do anúncio.'}]}),
+ }]}}]}));
+ try{
+  await ensureTeam(d);
+  const decision=d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'analyst','council_decision','Estratégia','{}','approved')");
+  await decision.bind(ids[0]).run();
+  assert.equal((await runAgent(env,'ceo')).status,'ok');
+  assert.equal((await runAgent(env,'ceo')).status,'skipped');
+  await decision.bind(ids[1]).run();
+  assert.equal((await runAgent(env,'ceo')).status,'ok');
+  const {proposals}=await teamStatus(d);
+  assert.equal(fetchMock.mock.callCount(),2);
+  assert.ok(proposals.every(p=>p.status==='approved'&&p.ceo_verdict==='attention'));
+  assert.equal((await readSite(d)).revision,0);
+ }finally{d.close()}
+});
+
+test('decision memory waits for complete windows and stores the measured result once',async()=>{
+ const d=db();
+ const minute=25000000;
+ const publish=minute*60000;
+ try{
+  await ensureTeam(d);
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(initialSite)).run();
+  await d.prepare('INSERT INTO publication_audit(revision,published_at) VALUES(1,?)').bind(publish).run();
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status,detail) VALUES('photo-memory',?,'producthunter','update_image','Foto nova',?,'applied',?)")
+   .bind(publish,JSON.stringify({productId:'lattafa-asad'}),'Publicada na Versão 1 após consenso do time.').run();
+  const event=d.prepare('INSERT INTO traffic(minute,event,total) VALUES(?,?,?)');
+  for(const row of [[minute-1,'view',40],[minute-1,'lattafa-asad',8],[minute,'view',99],[minute+1,'view',50],[minute+1,'lattafa-asad',15],[minute+1,'lattafa-yara',22]])await event.bind(...row).run();
+  await measureDecisionMemory(d,(minute+1440)*60000);
+  assert.equal((await decisionMemory(d,['photo-memory'])).get('photo-memory').status,null);
+  await measureDecisionMemory(d,(minute+1441)*60000);
+  const ready=(await decisionMemory(d,['photo-memory'])).get('photo-memory');
+  assert.equal(ready.status,'comparable');
+  assert.deepEqual([ready.before_views,ready.before_clicks,ready.after_views,ready.after_clicks],[40,8,50,15]);
+  await event.bind(minute+2,'lattafa-asad',2).run();
+  await measureDecisionMemory(d,(minute+1442)*60000);
+  assert.deepEqual((await decisionMemory(d,['photo-memory'])).get('photo-memory'),ready);
+ }finally{d.close()}
 });
 
 test('offers use official sale prices and preserve the selected affiliate link',async t=>{
@@ -150,7 +468,7 @@ test('offers use official sale prices and preserve the selected affiliate link',
 test('OAuth Preview requires an explicit origin and uses the same canonical callback',async()=>{
  const preview='https://feature-control-theme.meccartplace.pages.dev';
  const production='https://meccartplace.pages.dev';
- const request=new Request(preview+'/admin/oauth/start');
+ const request=new Request(preview+'/admin/oauth/start',{headers:{Cookie:'mc_admin_session=fixture.session'}});
  const env={MELI_OAUTH_ORIGIN:preview};
  assert.equal(oauthRedirect(request,{}),null);
  assert.equal(oauthRedirect(new Request(production),{}),production+'/admin/oauth/callback');
@@ -160,12 +478,1680 @@ test('OAuth Preview requires an explicit origin and uses the same canonical call
  assert.equal((await startOAuth({request,env:{}})).status,400);
  const d=db();
  try{
-  const result=await startOAuth({request,env:{...env,TRAFFIC_DB:d,MELI_CLIENT_ID:'123',MELI_CLIENT_SECRET:'fixture',MELI_TOKEN_KEY:'A'.repeat(43)}});
+  const result=await startOAuth({request,env:{...env,TRAFFIC_DB:d,MELI_CLIENT_ID:'123',MELI_CLIENT_SECRET:'fixture',MELI_TOKEN_KEY:'A'.repeat(43),MELI_EXPECTED_USER_ID:'123456789012'}});
   assert.equal(result.status,302);
   const location=new URL(result.headers.get('Location'));
   assert.equal(location.origin,'https://auth.mercadolivre.com.br');
   assert.equal(location.searchParams.get('redirect_uri'),preview+'/admin/oauth/callback');
   assert.equal(location.searchParams.get('code_challenge_method'),'S256');
+  assert.equal(location.searchParams.get('scope'),'read offline_access');
   assert.match(result.headers.get('Set-Cookie'),/HttpOnly; SameSite=Lax/);
  }finally{d.close()}
+});
+
+test('offer health reports matching official checks, history and expired prices', async()=>{
+ const database=db();
+ const {onRequestGet:health}=await import('../functions/admin/offer-health.js');
+ const {onRequestGet:publicOffers}=await import('../functions/api/offers.js');
+ const {state}=await import('../lib/automation.js');
+ const {products}=await readSite(database);
+ const [first,second]=products.filter(p=>p.visible);
+ try {
+  await state(database);
+  const timestamp=Date.now();
+  const offers={
+   [first.id]:{price:129.90,link:first.link},
+   [second.id]:{price:30,link:'https://meli.la/Other'},
+  };
+  await database.prepare("UPDATE automation_state SET status='ok',offers=?,finished=? WHERE id=1").bind(JSON.stringify(offers),timestamp).run();
+  await ensureTeam(database);
+  await ensureMarketing(database);
+  await database.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES('p',?,'producthunter','update_image','Foto avaliada',?,'rejected')").bind(timestamp,JSON.stringify({productId:first.id})).run();
+  await database.prepare("INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated) VALUES('c','Instagram','instagram','social','planned',?,'',?,?,?)").bind(today(),first.id,timestamp,timestamp).run();
+  const context={env:{TRAFFIC_DB:database}};
+  const result=await health(context);
+  assert.equal(result.status,200);
+  const body=await result.json();
+  const confirmed=body.offers.find(item=>item.id===first.id);
+  assert.equal(confirmed.amount,12990);
+  assert.equal(confirmed.checkedAt,timestamp);
+  assert.equal(confirmed.campaigns[0].status,'planned');
+  assert.equal(confirmed.decisions[0].status,'rejected');
+  assert.match(body.offers.find(item=>item.id===second.id).reason,/difere/);
+  assert.equal((await (await publicOffers(context)).json()).offers[first.id].checkedAt,timestamp);
+  await database.prepare('UPDATE automation_state SET finished=? WHERE id=1').bind(timestamp-3600000).run();
+  assert.deepEqual((await (await publicOffers(context)).json()).offers,{});
+  assert.equal((await (await health(context)).json()).offers[0].reason,'Verificação expirada.');
+ } finally { database.close(); }
+});
+
+test('admin login sends same-origin policy and rejects a foreign login origin', async t=>{
+ if(!crypto.subtle.timingSafeEqual){
+  Object.defineProperty(crypto.subtle,'timingSafeEqual',{configurable:true,value:(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b))});
+  t.after(()=>{delete crypto.subtle.timingSafeEqual;});
+ }
+ const origin='https://preview.example.test';
+ const env={ADMIN_PASSWORD:'local-test-password'.repeat(3)};
+ const next=()=>{throw Error('must not serve')};
+ const form=await adminAuth({request:new Request(origin+'/admin/ofertas'),env,next});
+ assert.equal(form.headers.get('Referrer-Policy'),'same-origin');
+ const post=(from,password)=>adminAuth({request:new Request(origin+'/admin/login',{
+  method:'POST',headers:{Origin:from},body:new URLSearchParams({password,next:'/admin/ofertas'}),
+ }),env,next});
+ assert.equal((await post('null',env.ADMIN_PASSWORD)).status,403);
+ assert.equal((await post('https://external.example.test',env.ADMIN_PASSWORD)).status,403);
+ const invalid=await post(origin,'wrong');
+ assert.equal(invalid.status,401);
+ assert.equal(invalid.headers.get('Referrer-Policy'),'same-origin');
+ const signedIn=await post(origin,env.ADMIN_PASSWORD);
+ assert.equal(signedIn.status,303);
+ assert.equal(signedIn.headers.get('Location'),origin+'/admin/ofertas');
+});
+
+test('social OAuth encrypts tokens, migrates legacy rows and requests only read scopes',async()=>{
+ const d=db(),secret=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+ const env={TRAFFIC_DB:d,MELI_TOKEN_KEY:secret};
+ try{
+  await ensureSocial(d);
+  await saveOAuthToken(d,'instagram','MECCARTPLACE','meta-token-secret',env);
+  const stored=await d.prepare("SELECT access_token FROM social_connections WHERE id='instagram'").first();
+  assert.match(stored.access_token,/^v1\./);
+  assert.ok(!stored.access_token.includes('meta-token-secret'));
+  assert.equal(await socialAccessToken(env,'instagram'),'meta-token-secret');
+  assert.equal((await listSocial(d)).find(row=>row.id==='instagram').has_token,true);
+
+  await d.prepare("UPDATE social_connections SET access_token='legacy-meta-token' WHERE id='instagram'").run();
+  assert.equal(await socialAccessToken(env,'instagram'),'legacy-meta-token');
+  const migrated=await d.prepare("SELECT access_token FROM social_connections WHERE id='instagram'").first();
+  assert.match(migrated.access_token,/^v1\./);
+  assert.ok(!migrated.access_token.includes('legacy-meta-token'));
+
+  const start=await startSocialOAuth({
+   request:new Request('https://preview.example.test/admin/social-data?action=start'),
+   env:{...env,META_APP_ID:'123456789',META_APP_SECRET:'unused-test-secret'},
+  });
+  const authUrl=new URL(start.headers.get('Location'));
+  assert.equal(authUrl.hostname,'www.facebook.com');
+  assert.equal(authUrl.pathname,'/v27.0/dialog/oauth');
+  const scopes=authUrl.searchParams.get('scope').split(',');
+  assert.deepEqual(scopes,['pages_show_list','pages_read_engagement','instagram_basic','instagram_manage_comments']);
+  assert.ok(!scopes.includes('pages_manage_posts'));
+  assert.ok(!scopes.includes('instagram_content_publish'));
+
+  await assert.rejects(()=>saveOAuthToken(d,'tiktok','MECCARTPLACE','must-not-persist',{TRAFFIC_DB:d}),/SOCIAL_TOKEN_KEY_UNAVAILABLE/);
+  assert.equal((await d.prepare("SELECT access_token FROM social_connections WHERE id='tiktok'").first()).access_token,'');
+  await assert.rejects(()=>socialAccessToken({TRAFFIC_DB:d},'instagram'),/SOCIAL_TOKEN_KEY_UNAVAILABLE/);
+ }finally{d.close()}
+});
+
+test('review API highlights enabled blocked agents and rejects a cross-origin decision',async()=>{
+ const d=db(),env={TRAFFIC_DB:d};
+ const api=await import('../functions/admin/review-data.js');
+ const url='https://preview.example.test/admin/review-data';
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET status='blocked' WHERE id='ceo'").run();
+  await d.prepare("UPDATE ai_agents SET enabled=0,status='error' WHERE id='analyst'").run();
+  const data=await (await api.onRequestGet({env,request:new Request(url+'?alerts')})).json();
+  assert.deepEqual(data.alerts.map(item=>item.id),['ceo']);
+  const approval=origin=>api.onRequestPost({env,request:new Request(url,{
+   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+   body:JSON.stringify({id:'unknown',approve:true}),
+  })});
+  assert.equal((await approval('https://external.example.test')).status,403);
+  assert.equal((await approval('https://preview.example.test')).status,409);
+ }finally{d.close()}
+});
+
+test('Instagram inbox keeps tokens private and queues a reply to a verified comment for manual review', async t=>{
+ const d=db();
+ const env={TRAFFIC_DB:d,MELI_TOKEN_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')};
+ t.after(()=>d.close());
+ await saveOAuthToken(d,'instagram','Test account','test-user-token',env);
+ const origin='https://preview.example.test';
+ const api=await import('../functions/admin/social-data.js');
+ const get=query=>api.onRequestGet({env,request:new Request(origin+'/admin/social-data?'+query)});
+ const draft=(comment,from=origin)=>api.onRequestPost({env,request:new Request(origin+'/admin/social-data',{
+  method:'POST',headers:{Origin:from,'Content-Type':'application/json'},
+  body:JSON.stringify({action:'draft',account:'10',media:'20',comment,reply:'Resposta preparada no painel.'}),
+ })});
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(href,options)=>{
+  const url=new URL(href);
+  calls.push([url.origin,url.pathname,options.method,url.searchParams.get('access_token')]);
+  const data={
+   '/v27.0/me/accounts':{data:[{name:'Page',access_token:'test-page-token',instagram_business_account:{id:'10',username:'store'}}]},
+   '/v27.0/10/media':{data:[{id:'20',media_type:'IMAGE',caption:'Produto',permalink:'https://www.instagram.com/p/sample/'}],
+    paging:{next:'https://graph.facebook.com/?access_token=test-page-token',cursors:{after:'cursor-only'}}},
+   '/v27.0/20':{id:'20',owner:{id:'10'},permalink:'https://www.instagram.com/p/sample/'},
+   '/v27.0/20/comments':{data:[{id:'30',text:'Qual o preço?',username:'visitor'}]},
+   '/v27.0/30':{id:'30',text:'Qual o preço?',media:{id:'20'}},
+   '/v27.0/31':{id:'31',text:'Outra publicação',media:{id:'22'}},
+  }[url.pathname];
+  return Response.json(data || {error:true},{status:data?200:404});
+ });
+ assert.deepEqual((await (await get('action=accounts')).json()).accounts,[{id:'10',name:'@store'}]);
+ const media=await (await get('action=media&account=10')).json();
+ assert.equal(media.next,'cursor-only');
+ assert.equal(media.items[0].url,'https://www.instagram.com/p/sample/');
+ assert.equal((await get('action=comments&account=11&media=20')).status,404);
+ const thread=()=>get('action=comments&account=10&media=20').then(r=>r.json());
+ assert.equal((await thread()).items[0].status,'');
+ assert.equal((await draft('30','https://external.example.test')).status,403);
+ assert.equal((await draft('31')).status,404);
+ assert.equal((await draft('30')).status,201);
+ assert.equal((await draft('30')).status,409);
+ assert.equal((await thread()).items[0].status,'awaiting_review');
+ assert.equal(await reviewAgentUpdate(env,'ig-reply-30',true),true);
+ assert.equal((await thread()).items[0].status,'reviewed');
+ assert.ok(calls.every(([host,path,method,auth])=>
+  host==='https://graph.facebook.com' && !method &&
+  auth===(path.endsWith('/me/accounts')?'test-user-token':'test-page-token')));
+});
+
+test('social team keeps briefings attributed to their agents and produces only reviewable channel-specific drafts', async t => {
+ const d=db(), env={TRAFFIC_DB:d};
+ t.after(()=>d.close());
+ const request = await import('../functions/admin/social-team-data.js');
+ const url = 'https://preview.example.test/admin/social-team-data';
+ const post = (body, from=new URL(url).origin) => request.onRequestPost({env,request:new Request(url,{
+   method:'POST',headers:{Origin:from,'Content-Type':'application/json'},body:JSON.stringify(body),
+ })});
+ const input={action:'request',agent:'researcher',product:'lattafa-asad',channel:'facebook',format:'reel',brief:'Apresentar o perfume e direcionar para a vitrine.'};
+ assert.equal((await post(input,'https://invalid.example')).status,403);
+ assert.equal((await post({...input,agent:'unknown'})).status,400);
+ assert.equal((await post({...input,product:'desconhecido'})).status,409);
+ const first=await post(input);
+ assert.equal(first.status,201);
+ const id=(await first.json()).result.id;
+ assert.equal((await (await post(input)).json()).result.id,id);
+ assert.equal((await (await post({...input,agent:'analyst'})).json()).result.id,id);
+
+ const before=await (await request.onRequestGet({env})).json();
+ assert.equal(before.agents.length,9);
+ assert.equal(before.agents.find(agent=>agent.id==='researcher').activity.at(-1).total,1);
+ assert.deepEqual(new Set(before.requests.find(row=>row.id===id).contributors),new Set(['researcher','analyst']));
+ const rejected=await post({action:'publish',id});
+ assert.equal(rejected.status,400);
+ const firstPrepare=await post({action:'prepare',id});
+ assert.equal(firstPrepare.status,201);
+ const prepared=(await firstPrepare.json()).result;
+ assert.equal((await post({action:'prepare',id})).status,409);
+ const creative=await d.prepare('SELECT format,status FROM ai_creatives WHERE id=?').bind(prepared.id).first();
+ assert.deepEqual({...creative},{format:'reel',status:'pending_review'});
+ const campaign=await d.prepare('SELECT channel,status FROM marketing_campaigns WHERE id=?').bind(prepared.campaignId).first();
+ assert.deepEqual({...campaign},{channel:'facebook',status:'planned'});
+ const after=await (await request.onRequestGet({env})).json();
+ assert.equal(after.requests.find(row=>row.id===id).creativeId,prepared.id);
+ assert.equal(after.requests.find(row=>row.id===id).status,'prepared');
+});
+
+test('Maya drafts only comments that belong to the selected Instagram publication', async t => {
+ const d=db();
+ t.after(()=>d.close());
+ const env={TRAFFIC_DB:d,GEMINI_API_KEY:'mock',MELI_TOKEN_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')};
+ await saveOAuthToken(d,'instagram','Test account','user-token',env);
+ const requests=[];
+ t.mock.method(globalThis,'fetch',async(href,options={})=>{
+   const url=new URL(href);
+   requests.push({host:url.hostname,path:url.pathname,method:options.method,body:options.body});
+   if(url.hostname==='generativelanguage.googleapis.com')return Response.json({candidates:[{content:{parts:[{text:'{"reply":"Confira os detalhes na vitrine!"}'}]}}]});
+   const fixtures={
+     '/v27.0/me/accounts':{data:[{access_token:'page-token',instagram_business_account:{id:'10',username:'store'}}]},
+     '/v27.0/20':{id:'20',owner:{id:'10'},permalink:'https://www.instagram.com/p/exemplo/'},
+     '/v27.0/30':{id:'30',media:{id:'20'},text:'Onde encontro? Meu e-mail é teste@example.com.',username:'cliente'},
+     '/v27.0/31':{id:'31',media:{id:'99'},text:'Outra publicação'},
+   };
+   return Response.json(fixtures[url.pathname] || {error:true},{status:fixtures[url.pathname]?200:404});
+ });
+ const {onRequestPost}=await import('../functions/admin/social-data.js');
+ const origin='https://preview.example.test';
+ const request=comment=>onRequestPost({env,request:new Request(origin+'/admin/social-data',{
+   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({action:'agent_draft',account:'10',media:'20',comment}),
+ })});
+ assert.equal((await request('31')).status,404);
+ assert.equal(requests.filter(item=>item.host==='generativelanguage.googleapis.com').length,0);
+ const result=await request('30');
+ assert.equal(result.status,201);
+ assert.equal((await result.json()).id,'ig-reply-30');
+ assert.equal((await request('30')).status,409);
+ const prompts=requests.filter(item=>item.host==='generativelanguage.googleapis.com');
+ assert.equal(prompts.length,1);
+ assert.doesNotMatch(prompts[0].body,/teste@example\.com|cliente/);
+ assert.ok(requests.filter(item=>item.host==='graph.facebook.com').every(item=>!item.method));
+ const stored=await d.prepare("SELECT author_id,status,payload_json FROM ai_proposals WHERE id='ig-reply-30'").first();
+ assert.equal(stored.author_id,'copywriter');
+ assert.equal(stored.status,'awaiting_review');
+ assert.equal(JSON.parse(stored.payload_json).url,'https://www.instagram.com/p/exemplo/');
+});
+
+test('weekly operation separates attributed clicks, confirmed commissions and cash dates',async()=>{
+ const d=db();
+ const {reconcileCommission}=await import('../lib/finance.js');
+ const {weeklyOperation}=await import('../lib/weekly-operation.js');
+ const now=Date.parse('2026-12-12T02:30:00Z');
+ const id=crypto.randomUUID(), duplicate=crypto.randomUUID(), unlinked=crypto.randomUUID(), forecast=crypto.randomUUID();
+ const campaign='c-'+'a'.repeat(24);
+ const income={kind:'commission',category:'Mercado Livre',description:'Comissão reportada',
+  amount:1850,status:'approved',event_date:'2026-12-01',cash_date:null};
+ try{
+  await ensureFinance(d);
+  await ensureMarketing(d);
+  assert.ok(await saveCampaign(d,{id:campaign,name:'Instagram',channel:'instagram',medium:'social',status:'active',date:'2026-12-10',caption:'',target:'catalog'},0));
+  for(const rowId of [id,duplicate,unlinked])assert.ok(await createEntry(d,income,rowId));
+  assert.ok(await createEntry(d,{...income,amount:700,status:'estimated',event_date:'2026-12-09'},forecast));
+  assert.equal(await reconcileCommission(d,id,1,'ML-100','c-'+'b'.repeat(24)),false);
+  assert.equal(await reconcileCommission(d,id,1,'ML-100',campaign),true);
+  assert.equal(await reconcileCommission(d,id,1,'ML-101',campaign,1),true);
+  assert.equal(await reconcileCommission(d,id,1,'ML-102',campaign,1),false);
+  assert.equal(await reconcileCommission(d,duplicate,1,'ML-101',null),false);
+  assert.equal(await reconcileCommission(d,forecast,1,'ML-200',null),true);
+  assert.equal(await reconcileCommission(d,unlinked,1,'ML-300',null),true);
+  for(const rowId of [id,duplicate,unlinked])await d.prepare(
+   "UPDATE finance_entries SET status='received',cash_date='2026-12-11' WHERE id=?"
+  ).bind(rowId).run();
+  await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind('2026-12-12',campaign,'lattafa-asad',7).run();
+  await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind('2026-12-13',campaign,'lattafa-asad',9).run();
+  const week=await weeklyOperation(d,{products:initialSite.products},now);
+  assert.equal(week.day,'2026-12-11');
+  assert.equal(week.utc,'2026-12-12');
+  assert.equal(week.campaigns[0].clicks,7);
+  assert.deepEqual(week.finance,{estimated:700,approved:0,received:3700,unattributed:1850,byCampaign:{[campaign]:1850}});
+  assert.ok(week.offers.some(p=>p.id==='lattafa-asad'));
+  assert.equal((await financeData(d,'2026-12')).entries.find(e=>e.id===id).campaign_id,campaign);
+ }finally{d.close()}
+});
+
+test('per-agent productivity survives log pruning and groups days in São Paulo',async()=>{
+ const d=db();
+ const {agentActivity}=await import('../lib/agent-productivity.js');
+ try{
+  await ensureTeam(d);
+  const now=new Date();
+  now.setUTCHours(4,0,0,0);
+  if(+now>Date.now())now.setUTCDate(now.getUTCDate()-1);
+  const insert=(id,agent,time,status)=>d.prepare('INSERT INTO ai_logs VALUES(?,?,?,?,?,?,?)')
+   .bind(id,agent,+time,status,'Atividade','',200).run();
+  await insert('first','researcher',+now-2*3600000,'ok');
+  await insert('second','researcher',now,'blocked');
+  await insert('third','analyst',now,'warning');
+  await ensureTeam(d);
+  await d.prepare("DELETE FROM ai_logs WHERE id='first'").run();
+  const data=await agentActivity(d,+now);
+  assert.equal(data.byAgent.researcher.days.at(-2).ok,1);
+  assert.equal(data.byAgent.researcher.days.at(-1).failed,1);
+  assert.equal(data.byAgent.analyst.days.at(-1).warning,1);
+  assert.deepEqual(data.byAgent.researcher.logs.map(log=>log.id),['second']);
+ }finally{d.close()}
+});
+
+test('daily queue ranks offer demand and exposes only actionable reviews and active failures',async()=>{
+ const d=db(),now=Date.now();
+ const {dailyQueue}=await import('../lib/operator-queue.js');
+ const {onRequestGet:reviewList}=await import('../functions/admin/review-data.js');
+ try{
+  await ensureTeam(d);
+  const minute=Math.floor(now/60000);
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(minute,'lattafa-asad',9).run();
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(minute-10080,'apple-usb-c-20w',100).run();
+  const proposal=d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,?, 'copywriter','social_reply',?,'{}',?)");
+  await proposal.bind('first',now-2000,'Primeira','awaiting_review').run();
+  await proposal.bind('second',now-1000,'Segunda','awaiting_review').run();
+  await proposal.bind('done',now-5000,'Liberada','reviewed').run();
+  await d.prepare("UPDATE ai_agents SET status='blocked' WHERE id='ceo'").run();
+  await d.prepare("UPDATE ai_agents SET enabled=0,status='error' WHERE id='analyst'").run();
+  const q=await dailyQueue(d,now);
+  assert.equal(q.offers.items[0].id,'lattafa-asad');
+  assert.equal(q.offers.items[0].clicks,9);
+  assert.deepEqual(q.reviews.items.map(x=>x.id),['first','second']);
+  assert.deepEqual(q.agents.items.map(x=>x.id),['ceo']);
+  const focused=await reviewList({env:{TRAFFIC_DB:d},request:new Request('https://example.test/admin/review-data?id=second')});
+  assert.equal((await focused.json()).items[0].id,'second');
+ }finally{d.close()}
+});
+
+test('campaign agent chooses higher interest only among recently verified offers',async()=>{
+ const d=db(),now=Date.now(),site={products:initialSite.products};
+ const {campaignOffer}=await import('../lib/agent-policy.js');
+ try{
+  await ensureTeam(d);
+  for(const id of ['lattafa-asad','lattafa-yara']){
+   const product=site.products.find(p=>p.id===id);
+   assert.equal(await recordPrice(d,product,{id:crypto.randomUUID(),amount:12990}),true);
+  }
+  const minute=Math.floor(now/60000);
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(minute,'apple-usb-c-20w',80).run();
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(minute,'lattafa-asad',19).run();
+  const offer=await campaignOffer(d,site,Date.now());
+  assert.equal(offer.product.id,'lattafa-asad');
+  const out=await runAgent({TRAFFIC_DB:d},'copywriter');
+  assert.equal(out.status,'ok');
+  assert.equal((await teamStatus(d)).proposals[0].status,'awaiting_review');
+  assert.equal((await campaignOffer(d,site,Date.now())).product.id,'lattafa-yara');
+ }finally{d.close()}
+});
+
+test('CEO veto blocks publication, and executive support cannot replace photo unanimity',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ let verdict='veto',oneDissent=false,priorDecisions=[];
+ t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const body=JSON.parse(options.body);
+  const instruction=body.systemInstruction.parts[0].text;
+  let response;
+  if(instruction.includes('três pareceres'))response={advisers:{siteeditor:'Vitrine',copywriter:'Marketing',partnerhunter:'Parcerias'}};
+  else if(instruction.includes('cadeira de CEO')){
+   const input=JSON.parse(body.contents[0].parts[0].text);
+   assert.equal(Object.keys(input.arguments.votes).length,5);
+   assert.equal(Object.keys(input.arguments.advisers).length,3);
+   priorDecisions=input.memory.decisions;
+   response={verdict,rationale:'Risco de curadoria observado.',lesson:'Verificar o anúncio e medir após aprovação.'};
+  }else response={approve:!(oneDissent&&instruction.includes('Pesquisadora')),reason:'Parecer conferido'};
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(response)}]}}]});
+ });
+ try{
+  await ensureTeam(d);
+  const insert=d.prepare(`INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status)
+   VALUES(?,1,'siteeditor','update_image',?,? ,?)`);
+  const payload=JSON.stringify({target:'banner',imageUrl:initialSite.fields.featuredImage});
+  await insert.bind('veto-case','Foto em análise',payload,'awaiting_review').run();
+  await assert.rejects(()=>reviewAgentUpdate(env,'veto-case',true),/decisão favorável do CEO/);
+  await runAgentTask(env,'siteeditor','convene_council');
+  assert.equal((await teamStatus(d)).proposals.find(p=>p.id==='veto-case').status,'vetoed');
+  assert.equal(await reviewAgentUpdate(env,'veto-case',true),false);
+  verdict='support';oneDissent=true;
+  await insert.bind('missing-unanimity','Foto com ressalva',payload,'voting').run();
+  await runAgentTask(env,'siteeditor','convene_council');
+  const next=(await teamStatus(d)).proposals.find(p=>p.id==='missing-unanimity');
+  assert.equal(next.status,'rejected');
+  assert.equal(next.executive_outcome,'council_rejected');
+  assert.ok(priorDecisions.some(p=>p.outcome==='veto'&&p.lesson));
+  assert.equal((await readSite(d)).revision,0);
+ }finally{d.close();}
+});
+
+test('strategic Council records eight perspectives and a separate CEO veto',async t=>{
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'};
+ const {runCouncilRoom}=await import('../lib/ai-team.js');
+ const roles=['researcher','producthunter','priceintel','siteeditor','copywriter','publisher','analyst','partnerhunter'];
+ let complete=false;
+ const mock=t.mock.method(globalThis,'fetch',async(_url,options)=>{
+  const body=JSON.parse(options.body);
+  const ceo=body.systemInstruction.parts[0].text.includes('cadeira de CEO');
+  if(ceo)assert.equal(Object.keys(JSON.parse(body.contents[0].parts[0].text).arguments.votes).length,8);
+  const output=ceo?{verdict:'veto',rationale:'Faltam dados de conversão.',lesson:'Testar uma campanha antes de expandir.'}:
+   {title:'Testar uma campanha',summary:'Medir comissões conciliadas.',debate:roles.slice(0,complete?8:7).map(agentId=>({agentId,approve:true,reason:'Argumento de '+agentId}))};
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(output)}]}}]});
+ });
+ try{
+  await assert.rejects(()=>runCouncilRoom(env,'Vamos testar?'),/Faltou um argumento/);
+  assert.equal(mock.mock.callCount(),1);
+  complete=true;
+  const result=await runCouncilRoom(env,'Vamos testar?');
+  assert.equal(result.outcome,'veto');
+  assert.equal(result.approvals,8);
+  const team=await teamStatus(d);
+  assert.ok(team.messages.some(message=>message.from_agent==='ceo'));
+  assert.equal(team.proposals[0].status,'vetoed');
+  assert.equal((await readSite(d)).revision,0);
+ }finally{d.close();}
+});
+
+test('experiment scopes clicks and reconciled amounts to its dates and cannot activate a campaign',async()=>{
+ const d=db();
+ const {experiments,saveExperiment,experimentEvidence}=await import('../lib/experiments.js');
+ const {reconcileCommission}=await import('../lib/finance.js');
+ const id=crypto.randomUUID(),commission=crypto.randomUUID(),campaign='c-'+'a'.repeat(24);
+ const input={id,action:'create',campaign,name:'Piloto de produto',hypothesis:'Medir interesse e conciliar comissões.',starts:'2026-12-01',ends:'2026-12-07'};
+ try{
+  await ensureMarketing(d);
+  const row={id:campaign,name:'Piloto',channel:'instagram',medium:'social',status:'planned',date:'2026-12-01',caption:'',target:'lattafa-asad'};
+  assert.equal(await saveCampaign(d,row,0),true);
+  assert.equal(await saveExperiment(d,input),true);
+  assert.equal(await saveExperiment(d,{...input,id:crypto.randomUUID()}),false);
+  for(const [day,event,count] of [['2026-12-01','view',21],['2026-12-07','lattafa-asad',8],['2026-12-07','lattafa-yara',17],['2026-12-08','lattafa-asad',30]]){
+   await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind(day,campaign,event,count).run();
+  }
+  await ensureFinance(d);
+  await createEntry(d,{kind:'commission',category:'Mercado Livre',description:'Relatório',amount:840,status:'approved',event_date:'2026-12-06'},commission);
+  assert.equal(await reconcileCommission(d,commission,1,'TESTE-01',campaign),true);
+  const close={action:'close',id,decision:'repeat',conclusion:'Repetir com outra oferta verificada.'};
+  assert.equal(await saveExperiment(d,close,Date.parse('2026-12-07')),false);
+  assert.equal(await saveExperiment(d,close,Date.parse('2026-12-08')),true);
+  assert.equal(await saveExperiment(d,close,Date.parse('2026-12-08')),false);
+  const [experiment]=await experiments(d);
+  assert.deepEqual([experiment.clicks,experiment.views,experiment.confirmed,experiment.decision],[8,21,840,'repeat']);
+  assert.equal((await experimentEvidence(d))[0].confirmedCents,840);
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(campaign).first()).status,'planned');
+ }finally{d.close();}
+});
+
+test('Maya reuses campaign drafts and only exports material after administrative review',async()=>{
+ const d=db(),env={TRAFFIC_DB:d};
+ const {requestCreative,approvedCreative}=await import('../lib/social-creative.js');
+ const api=await import('../functions/admin/creative-data.js');
+ const campaign='c-'+'a'.repeat(24),origin='https://preview.example.test';
+ const row={id:campaign,name:'Asad',channel:'instagram',medium:'social',status:'planned',
+  date:'2026-12-13',caption:'',target:'lattafa-asad'};
+ const request=source=>api.onRequestPost({env,request:new Request(origin+'/admin/creative-data',{
+  method:'POST',headers:{Origin:source,'Content-Type':'application/json','Content-Length':String(JSON.stringify({campaign}).length)},
+  body:JSON.stringify({campaign}),
+ })});
+ try{
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  assert.ok(await saveCampaign(d,row,0));
+  assert.equal((await request('https://external.example.test')).status,403);
+  const result=await (await request(origin)).json();
+  assert.equal(result.status,'created');
+  const duplicate=await requestCreative(d,{campaignId:campaign,requester:'researcher'});
+  assert.deepEqual(duplicate,{id:result.id,status:'existing'});
+  assert.equal(await approvedCreative(d,result.id,origin),null);
+  const {proposals}=await teamStatus(d);
+  assert.equal(proposals[0].status,'awaiting_review');
+  assert.equal(proposals[0].payload.scenes.length,3);
+  assert.match(proposals[0].payload.caption,/Publicidade/);
+  assert.doesNotMatch(proposals[0].payload.caption,/R\$/);
+  assert.ok(await reviewAgentUpdate(env,result.id,true));
+  const asset=await approvedCreative(d,result.id,origin);
+  const url=new URL(asset.shareUrl);
+  assert.equal(url.searchParams.get('mc_campaign'),campaign);
+  assert.equal(url.hash,'#lattafa-asad');
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(campaign).first()).status,'planned');
+  await d.prepare("UPDATE marketing_campaigns SET status='paused' WHERE id=?").bind(campaign).run();
+  assert.equal(await approvedCreative(d,result.id,origin),null);
+ }finally{d.close();}
+});
+
+test('Lucas routes a verified offer to Maya and a repeated experiment can request a new version',async()=>{
+ const d=db(),env={TRAFFIC_DB:d},campaign='c-'+'b'.repeat(24);
+ const {requestCreative}=await import('../lib/social-creative.js');
+ try{
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  const product=initialSite.products.find(p=>p.id==='lattafa-asad');
+  assert.ok(await saveCampaign(d,{id:campaign,name:'Asad',channel:'instagram',medium:'social',status:'planned',
+   date:'2026-12-13',caption:'',target:product.id},0));
+  await runAgent(env,'priceintel');
+  assert.equal((await teamStatus(d)).proposals.length,0);
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:12990});
+  await runAgent(env,'priceintel');
+  const [first]=(await teamStatus(d)).proposals;
+  assert.equal(first.kind,'social_creative');
+  assert.match(first.payload.source,/Lucas/);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id='copywriter'").run();
+  const input={campaignId:campaign,requester:'experiment',reference:crypto.randomUUID()};
+  assert.equal((await requestCreative(d,input)).status,'paused');
+  await d.prepare("UPDATE ai_agents SET enabled=1 WHERE id='copywriter'").run();
+  const variant=await requestCreative(d,input);
+  assert.equal(variant.status,'created');
+  assert.notEqual(variant.id,first.id);
+  assert.equal((await requestCreative(d,input)).status,'existing');
+ }finally{d.close();}
+});
+
+test('Maya Studio exports only the approved revision and keeps scheduling and Meta writes blocked', async t => {
+ const d = db(), env = {TRAFFIC_DB:d};
+ const {onRequestPost} = await import('../functions/admin/team-data.js');
+ const request = body => onRequestPost({
+  env,
+  request: new Request('https://preview.example.test/admin/team-data', {
+   method:'POST', headers:{ Origin:'https://preview.example.test', 'Content-Type':'application/json' },
+   body: JSON.stringify(body),
+  }),
+ });
+ const external = t.mock.method(globalThis,'fetch', () => { throw Error('Unexpected network request'); });
+ try {
+  const create = await request({action:'creative_save_manual', creative:{
+   productId:'lattafa-asad', title:'Story da Maya', status:'approved',
+   imageUrl:'https://http2.mlstatic.com/test.webp', caption:'Confira a vitrine. Divulgação de afiliado.',
+   priceLabel:'R$ 1,00',
+  }});
+  assert.equal(create.status,200);
+  const initial = (await create.json()).creatives[0];
+  const id = initial.id, version = initial.updated_at;
+  const decide = (action, status, revision = version) => request({action, id, version:revision, status});
+  assert.equal(initial.status,'pending_review');
+  assert.equal(initial.price_label,'');
+  await d.prepare("UPDATE ai_creatives SET status='approved' WHERE id=?").bind(id).run();
+  assert.equal((await decide('creative_export')).status,409,'Legacy status alone must not grant export');
+  assert.equal((await decide('creative_status','approved',version-1)).status,409);
+  assert.equal((await decide('creative_status','published')).status,409);
+  assert.equal((await decide('creative_status','approved')).status,200);
+  const approved = await (await request({action:'creative_export', id, version, caption:'Cliente adulterado'})).json();
+  assert.equal(approved.creative.caption,initial.caption);
+  const dryRun = await (await request({action:'creative_test_publish', creative:{id,version,caption:'Legenda do formulário'}})).json();
+  assert.equal(dryRun.testResult.readyToPublish,true);
+  assert.equal(dryRun.testResult.payloadPreview.caption,initial.caption);
+  assert.equal((await request({action:'creative_publish_social', creative:{id,version}})).status,403);
+  assert.equal((await request({action:'creative_schedule', creative:{id,version}})).status,403);
+  await d.prepare("INSERT INTO ai_publish_queue(id,created_at,scheduled_at,target,payload_json) VALUES('legacy',1,2,'instagram_story','{}')").run();
+  assert.equal((await teamStatus(d)).publishQueue[0].status,'held');
+  assert.equal((await request({action:'creative_schedule_cancel',id:'legacy'})).status,200);
+  assert.equal((await teamStatus(d)).publishQueue[0].status,'cancelled');
+  assert.equal((await decide('creative_status','published')).status,200);
+  const change = {id,version,status:'published',title:'Story editado',imageUrl:initial.image_url};
+  const edit = await request({action:'creative_save_manual',creative:change});
+  assert.equal(edit.status,200);
+  const edited = (await edit.json()).creatives[0];
+  assert.equal(edited.status,'pending_review');
+  assert.ok(edited.updated_at > version);
+  assert.equal((await request({action:'creative_save_manual',creative:change})).status,400);
+  assert.equal((await decide('creative_export')).status,409);
+  assert.equal((await decide('creative_export',null,edited.updated_at)).status,409);
+  assert.equal((await decide('creative_status','approved',edited.updated_at)).status,200);
+  assert.equal((await decide('creative_export',null,edited.updated_at)).status,200);
+  assert.equal(external.mock.callCount(),0);
+ } finally { d.close(); }
+});
+
+test('Rafaela receives weekly campaign clicks and reconciled receipts through the agent entry point', async t => {
+ const d = db();
+ const prompts = [];
+ t.mock.method(globalThis, 'fetch', async (url, options) => {
+  assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com');
+  prompts.push(JSON.parse(JSON.parse(options.body).contents[0].parts[0].text));
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({
+   title:'Resumo da Rafaela',briefing:'Revisar resultados da campanha.',
+  })}]}}]});
+ });
+ try {
+  const day = today();
+  const utc = new Date().toISOString().slice(0, 10);
+  const campaign = 'c-' + 'a'.repeat(24);
+  const entry = crypto.randomUUID();
+  const {reconcileCommission} = await import('../lib/finance.js');
+  await ensureMarketing(d);
+  await ensureFinance(d);
+  assert.ok(await saveCampaign(d,{id:campaign,name:'Instagram',channel:'instagram',medium:'social',status:'active',date:day,caption:'',target:'catalog'},0));
+  await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind(utc,campaign,'lattafa-asad',7).run();
+  assert.ok(await createEntry(d,{kind:'commission',category:'Mercado Livre',description:'Comissão reportada',amount:1850,status:'approved',event_date:day,cash_date:null},entry));
+  assert.ok(await reconcileCommission(d,entry,1,'ML-RAFAELA',campaign));
+  await d.prepare("UPDATE finance_entries SET status='received', cash_date=? WHERE id=?").bind(day,entry).run();
+
+  assert.equal((await runAgent({TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'}, 'analyst')).status, 'ok');
+  assert.deepEqual(prompts[0].campaigns,[{channel:'instagram',clicks:7}]);
+  assert.equal(prompts[0].reconciledReceived,1850);
+  const message = await d.prepare("SELECT message FROM ai_messages WHERE from_agent='analyst' AND topic='Resumo Diário'").first();
+  assert.match(message.message,/Revisar resultados da campanha/);
+ } finally {
+  d.close();
+ }
+});
+
+test('council and review scopes omit unrelated data and distinguish advisory decisions from site changes', async () => {
+ const d = db();
+ const {onRequestGet} = await import('../functions/admin/team-data.js');
+ const {matchesDecision} = await import('../assets/decision-model.js');
+ try {
+  await ensureTeam(d);
+  const insert = d.prepare('INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,votes_json,status) VALUES(?,?,?,?,?,?,?,?)');
+  await insert.bind('historic-photo',1,'producthunter','update_image','Foto publicada','{}','{}','applied').run();
+  for (let index=2; index<70; index++) {
+   await insert.bind('debate-'+index,index,'analyst','council_decision','Debate sobre fotos',JSON.stringify({topic:'Trocar fotos'}),
+    JSON.stringify({copywriter:{approve:true,reason:'Revisar o anúncio'}}),'approved').run();
+  }
+  await insert.bind('campaign',75,'copywriter','campaign_draft','Rascunho registrado','{}','{}','applied').run();
+  await insert.bind('vote',76,'producthunter','add_gallery_images','Votação de galeria','{}','{}','voting').run();
+
+  const queries = [];
+  const queryLog = { ...d, prepare(sql) { queries.push(sql); return d.prepare(sql); } };
+  await ensureTeam(queryLog);
+  queries.length = 0;
+  const request = scope => onRequestGet({env:{TRAFFIC_DB:queryLog},request:new Request('https://preview.example.test/admin/team-data?scope='+scope)});
+  const council = await (await request('council')).json();
+  assert.deepEqual(Object.keys(council).sort(),['agents','configured','messages','proposals']);
+  assert.equal(queries.some(sql=>/ai_creatives|seo_guides|site_versions|ai_logs/.test(sql)), false);
+  assert.ok(council.proposals.some(row=>row.id==='historic-photo' && matchesDecision(row,{status:'applied',impact:'media'})));
+  assert.equal(council.proposals.some(row=>row.id==='campaign' && matchesDecision(row,{status:'applied'})), false);
+  assert.ok(council.proposals.some(row=>row.id.startsWith('debate-') && matchesDecision(row,{agent:'copywriter',status:'debate',impact:'media'})));
+  assert.ok(council.proposals.some(row=>row.id==='vote' && matchesDecision(row,{status:'voting',impact:'media'})));
+  assert.ok(council.proposals.every(row=>!Object.hasOwn(row,'payload_json')));
+  queries.length = 0;
+  assert.deepEqual(Object.keys(await (await request('reviews')).json()).sort(),['alerts','configured','items']);
+  assert.equal(queries.some(sql=>/ai_creatives|seo_guides|traffic|site_versions/.test(sql)), false);
+  const summary = await (await request('summary')).json();
+  assert.ok(summary.agents.length);
+  assert.ok(!Object.hasOwn(summary,'creatives') && !Object.hasOwn(summary.insights,'catalog'));
+  assert.ok(!Object.hasOwn(await (await request('creatives')).json(),'proposals'));
+  const indexNames = (await d.prepare("SELECT name FROM sqlite_master WHERE type='index'").all()).results.map(row=>row.name);
+  for (const name of ['ai_logs_created_at','ai_creatives_status_updated_at','ai_proposals_status_created_at','ai_publish_queue_status_scheduled_at','traffic_event_minute'])
+   assert.ok(indexNames.includes(name),name);
+ } finally { d.close(); }
+});
+
+test('review previews show live images and SEO, and prevent applying a stale comparison', async () => {
+ const d = db();
+ const env = {TRAFFIC_DB:d};
+ const {onRequestGet,onRequestPost} = await import('../functions/admin/review-data.js');
+ const url = 'https://preview.example.test/admin/review-data';
+ const review = body => onRequestPost({env,request:new Request(url,{
+  method:'POST',headers:{Origin:'https://preview.example.test','Content-Type':'application/json'},body:JSON.stringify(body),
+ })});
+ try {
+  await ensureTeam(d);
+  const current = await readSite(d);
+  const product = current.products.find(item=>item.id==='lattafa-asad');
+  const image = 'https://http2.mlstatic.com/photo-review.webp';
+  const proposal = d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'publisher',?,?,?,'awaiting_review')");
+  await proposal.bind('photo','update_image','Foto do produto',JSON.stringify({productId:product.id,sourceLink:product.link,imageUrl:image})).run();
+  await proposal.bind('seo','update_seo','Título global',JSON.stringify({fields:{seoTitle:'Novo título para aprovação'}})).run();
+  const imported = {name:'Colônia do anúncio',description:'Descrição fornecida pelo vendedor',category:'Perfumes',image,link:'https://meli.la/Proposta123',visible:true};
+  await proposal.bind('new-product','create_product','Importação',JSON.stringify({
+    product:imported, source:{title:imported.name,description:imported.description,imageOrigin:'listing'},
+  })).run();
+  await proposal.bind('historic-product','create_product','Importação anterior',JSON.stringify({
+    product:{...imported,image:current.fields.banner,link:'https://mercadolivre.com.br.example.invalid/oferta'},
+  })).run();
+  const checked = Date.now();
+  await d.prepare("UPDATE automation_state SET offers=?,finished=?,enabled=1,status='ok' WHERE id=1")
+    .bind(JSON.stringify({[product.id]:{price:145.9,link:product.link}}),checked).run();
+  await proposal.bind('unsupported-price','update_product','Sugestão de preço',JSON.stringify({productId:product.id,changes:{price:'R$ 99,90'}})).run();
+  for(const id of ['photo','seo','unsupported-price','new-product','historic-product'])
+   await d.prepare("INSERT INTO ai_executive_decisions VALUES(?,'support','Apoiado','Lição','{}',1)").bind(id).run();
+
+  const list = await (await onRequestGet({env,request:new Request(url)})).json();
+  const photo = list.items.find(item=>item.id==='photo');
+  assert.equal(photo.preview.siteUrl,'/#lattafa-asad');
+  assert.deepEqual(photo.preview.changes[0].before,[product.image]);
+  assert.deepEqual(photo.preview.changes[0].after,[image]);
+  assert.equal(photo.preview.product.title,product.name);
+  assert.equal(photo.preview.product.image,image);
+  assert.equal(photo.preview.product.listing,product.link);
+  assert.equal(photo.preview.product.price?.checkedAt,checked);
+  const proposed = list.items.find(item=>item.id==='new-product').preview.product;
+  assert.equal(proposed.title,imported.name);
+  assert.equal(proposed.source.description,imported.description);
+  assert.equal(proposed.image,imported.image);
+  assert.equal(proposed.price,null);
+  const historical = list.items.find(item=>item.id==='historic-product').preview.product;
+  assert.equal(historical.image,null);
+  assert.equal(historical.listing,null);
+  assert.match(historical.imageNote,/ilustrativa/);
+  assert.equal(list.items.find(item=>item.id==='seo').preview.changes[0].before,current.fields.seoTitle);
+  assert.equal(list.items.find(item=>item.id==='unsupported-price').actionable,false);
+  assert.equal((await review({id:'unsupported-price',approve:true,revision:0})).status,409);
+
+  const changed = {...current,fields:{...current.fields,seoDescription:'Descrição alterada no editor'}};
+  await d.prepare('INSERT INTO site_versions VALUES(?,?)').bind(1,JSON.stringify(changed)).run();
+  assert.equal((await review({id:'seo',approve:true,revision:0})).status,409);
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id='seo'").first()).status,'awaiting_review');
+  const response = await review({id:'seo',approve:true,revision:1});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).status,'applied');
+  const final = await readSite(d);
+  assert.equal(final.revision,2);
+  assert.equal(final.fields.seoTitle,'Novo título para aprovação');
+  assert.equal(final.fields.seoDescription,'Descrição alterada no editor');
+ } finally { d.close(); }
+});
+
+test('link import does not propose catalogue placeholders when the listing provides no image', async t => {
+ const d = db();
+ try {
+  const { importProductFromLink } = await import('../lib/ai-team.js');
+  const fetch = t.mock.method(globalThis,'fetch',async () => new Response('<meta property="og:title" content="Produto do anúncio">'));
+  await assert.rejects(importProductFromLink({TRAFFIC_DB:d,GEMINI_API_KEY:'test'},'https://meli.la/Ficticio123'), /não forneceu título e foto/);
+  assert.equal(fetch.mock.callCount(),1);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS total FROM ai_proposals WHERE kind='create_product'").first()).total,0);
+ } finally { d.close(); }
+});
+
+test('offer link audit reuses fresh successful inspections and rechecks expired exact URLs', async t => {
+ const d = db();
+ let calls = 0;
+ t.mock.method(globalThis,'fetch',async () => {
+  calls++;
+  return new Response('<meta property="product:price:amount" content="120.50">');
+ });
+ try {
+  const env = { TRAFFIC_DB:d };
+  const original = (await readSite(d)).products;
+  const count = new Set(original.filter(p=>p.visible).slice(0,10).map(p=>p.link)).size;
+  assert.equal((await runAgentTask(env,'priceintel','audit_all_links')).status,'ok');
+  assert.equal(calls,count);
+  await runAgentTask(env,'priceintel','audit_all_links');
+  assert.equal(calls,count);
+  const first = original.find(p=>p.visible);
+  await d.prepare('UPDATE ai_offer_checks SET checked_at=? WHERE link=?').bind(Date.now()-21*60000,first.link).run();
+  await runAgentTask(env,'priceintel','audit_all_links');
+  assert.equal(calls,count+1);
+  const changed = original.map(p=>p.id===first.id?{...p,link:'https://meli.la/newExactLink'}:p);
+  await d.prepare('INSERT INTO site_versions VALUES(?,?)').bind(1,JSON.stringify({products:changed})).run();
+  await runAgentTask(env,'priceintel','audit_all_links');
+  assert.equal(calls,count+2);
+ } finally { d.close(); }
+});
+
+test('automation health separates manual triggers from scheduled Worker runs', async () => {
+ const d = db();
+ const { automationHealth, runTeamRound } = await import('../lib/ai-team.js');
+ try {
+  await ensureTeam(d);
+  await d.prepare('UPDATE ai_agents SET enabled=0').run();
+  await runTeamRound({ TRAFFIC_DB: d }, 'manual');
+  const afterManual = await automationHealth(d);
+  assert.equal(afterManual.lastScheduled.status, 'never');
+  assert.ok(afterManual.lastManual);
+  await d.prepare("INSERT INTO ai_worker_runs(id,started_at,finished_at,source,status,detail,outcomes_json) VALUES('sched-1',1000,2000,'scheduled','empty','Nenhuma tarefa elegível','[]')").run();
+  const afterSched = await automationHealth(d, 2500);
+  assert.equal(afterSched.lastScheduled.status, 'empty');
+  assert.equal(afterSched.lastScheduled.at, 2000);
+ } finally { d.close(); }
+});
+
+test('Maya request queue groups concurrent agent recommendations while preserving A/B variants', async () => {
+ const d = db();
+ const { enqueueCreativeRequest, listCreativeRequests } = await import('../lib/ai-team.js');
+ try {
+  await ensureTeam(d);
+  const [r1, r2, rA, rB] = await Promise.all([
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'researcher', evidence: '12 cliques em 7d', channel: 'instagram', goal: 'conversao' }),
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'priceintel', evidence: 'Oferta conferida R$ 189,90', channel: 'instagram', goal: 'conversao' }),
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'analyst', evidence: 'Piloto Gancho A', channel: 'instagram', goal: 'conversao', abVariant: 'A', hypothesis: 'Gancho fixação' }),
+   enqueueCreativeRequest(d, { productId: 'lattafa-asad', requesterId: 'analyst', evidence: 'Piloto Gancho B', channel: 'instagram', goal: 'conversao', abVariant: 'B', hypothesis: 'Gancho custo-benefício' }),
+  ]);
+  assert.equal(r1.id, r2.id);
+  assert.notEqual(rA.id, rB.id);
+  assert.notEqual(rA.id, r1.id);
+  const queue = await listCreativeRequests(d);
+  const grouped = queue.find(q => q.id === r1.id);
+  assert.equal(grouped.contributors.length, 2);
+  assert.deepEqual(grouped.contributorAgents.sort(), ['priceintel', 'researcher']);
+ } finally { d.close(); }
+});
+
+test('Lattafa Asad 7-day A/B pilot tracks two links separately without altering official affiliate link', async () => {
+ const d = db();
+ const { createLattafaAsadPilot, experiments } = await import('../lib/experiments.js');
+ const { recordCampaign } = await import('../lib/marketing.js');
+ try {
+  await ensureTeam(d);
+  const siteBefore = await readSite(d);
+  const lattafaBefore = siteBefore.products.find(p => p.id === 'lattafa-asad');
+  const pilot = await createLattafaAsadPilot(d);
+  assert.equal(pilot.campaigns.length, 2);
+  assert.equal(pilot.creatives.length, 2);
+  await d.prepare("UPDATE marketing_campaigns SET status='active' WHERE id IN (?,?)").bind(...pilot.campaigns).run();
+  await recordCampaign(d, pilot.campaigns[0], 'lattafa-asad');
+  await recordCampaign(d, pilot.campaigns[0], 'lattafa-asad');
+  await recordCampaign(d, pilot.campaigns[1], 'lattafa-asad');
+  const rows = await experiments(d);
+  const exp = rows.find(r => r.id === pilot.id);
+  assert.equal(exp.attributionAvailable, false);
+  assert.equal(exp.variants[0].clicks, 2);
+  assert.equal(exp.variants[1].clicks, 1);
+  const siteAfter = await readSite(d);
+  assert.equal(siteAfter.products.find(p => p.id === 'lattafa-asad').link, lattafaBefore.link);
+ } finally { d.close(); }
+});
+
+test('dailyQueue exposes 5-stage operational pipeline', async () => {
+ const d = db();
+ const { dailyQueue } = await import('../lib/operator-queue.js');
+ try {
+  await ensureTeam(d);
+  const q = await dailyQueue(d);
+  assert.equal(q.pipeline.length, 5);
+  assert.deepEqual(q.pipeline.map(s => s.key), ['verified_offers', 'maya_requests', 'creative_review', 'active_campaigns', 'results']);
+ } finally { d.close(); }
+});
+
+test('extractMlbId and findDuplicateProduct prevent duplicate Mercado Livre listings', async () => {
+ const { extractMlbId, findDuplicateProduct } = await import('../lib/site.js');
+ assert.equal(extractMlbId('https://produto.mercadolivre.com.br/MLB-123456789-perfume-_JM'), 'MLB123456789');
+ const products = [{ id: 'lattafa-asad', name: 'Lattafa Asad', link: 'https://produto.mercadolivre.com.br/MLB-123456789-asad' }];
+ assert.ok(findDuplicateProduct(products, 'https://meli.la/abc123', 'https://produto.mercadolivre.com.br/MLB123456789-outro'));
+ assert.equal(findDuplicateProduct(products, 'https://produto.mercadolivre.com.br/MLB-999999999-outro'), null);
+});
+
+test('PATCH /admin/site updates one product on latest revision without 409 conflict', async () => {
+ const d = db();
+ const { onRequestPatch } = await import('../functions/admin/site.js');
+ try {
+  await ensureTeam(d);
+  await d.prepare('INSERT INTO site_versions(revision, content) VALUES(1, ?)').bind(JSON.stringify({ fields: initialSite.fields, products: initialSite.products })).run();
+  const target = { ...initialSite.products[0], description: 'Descrição atualizada sem conflito de revisão.' };
+  const res = await onRequestPatch({
+   env: { TRAFFIC_DB: d },
+   request: new Request('https://preview.example.test/admin/site', {
+    method: 'PATCH',
+    headers: { Origin: 'https://preview.example.test', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ product: target, expectedRevision: 0 }),
+   }),
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.revision, 2);
+  assert.equal(body.product.description, target.description);
+ } finally { d.close(); }
+});
+
+test('dynamic sitemap.xml includes published SEO guides', async () => {
+ const d = db();
+ const { onRequestGet } = await import('../functions/sitemap.xml.js');
+ try {
+  await ensureTeam(d);
+  await d.prepare("INSERT INTO seo_guides(id,slug,title,summary,body_html,updated_at) VALUES('g1','lattafa-asad','Guia Asad','Resumo','<p>ok</p>',1)").run();
+  const res = await onRequestGet({ env: { TRAFFIC_DB: d }, request: new Request('https://preview.example.test/sitemap.xml') });
+  assert.equal(res.status, 200);
+  const xml = await res.text();
+  assert.match(xml, /guia\?slug=lattafa-asad/);
+ } finally { d.close(); }
+});
+
+test('partner ecosystem manages affiliate platforms, multi-source prices and bestseller stock queue', async () => {
+ const d = db();
+ const { listPlatforms, upsertPlatform, saveBestsellerEvaluation, listBestsellers } = await import('../lib/partner-ecosystem.js');
+ const { comparePricesBySource } = await import('../lib/offer-history.js');
+ try {
+  const initialPlatforms = await listPlatforms(d);
+  assert.ok(initialPlatforms.some(p => p.id === 'magalu' && p.status === 'active'));
+  assert.ok(initialPlatforms.some(p => p.id === 'facebook' && p.status === 'active'));
+  assert.ok((await upsertPlatform(d, { id: 'shopee', name: 'Shopee Afiliados', kind: 'marketplace', status: 'active', assigned_agent: 'partnerhunter' })).ok);
+  const product = initialSite.products.find(p => p.id === 'lattafa-asad');
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 18990, source: 'magalu', referenceUrl: 'https://www.magazinevoce.com.br/exemplo' }));
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 17990, source: 'facebook', referenceUrl: 'https://www.facebook.com/exemplo' }));
+  const cmp = await comparePricesBySource(d, product);
+  assert.equal(cmp.bestSource, 'facebook');
+  assert.equal(cmp.spreadCents, 1000);
+  const bs = await saveBestsellerEvaluation(d, {
+   product_name: 'Lattafa Asad 100ml',
+   category: 'Perfumes',
+   platform_id: 'magalu',
+   avg_price_cents: 18500,
+   demand_score: 92,
+   margin_score: 78,
+   stock_readiness: 'priority_stock',
+   evaluation_summary: 'Alta demanda na vitrine e bom giro para estoque próprio.',
+   status: 'stock_queue',
+  });
+  assert.ok(bs.ok);
+  const saved = await listBestsellers(d);
+  assert.equal(saved[0].stock_readiness, 'priority_stock');
+ } finally { d.close(); }
+});
+
+test('Mercado Livre Preview binds authorization to the approved account and rotates the refresh token', async t => {
+ const d = db();
+ const origin = 'https://feature-control-theme.meccartplace.pages.dev';
+ const expected = '987654321012';
+ const env = { TRAFFIC_DB:d, MELI_OAUTH_ORIGIN:origin, MELI_EXPECTED_USER_ID:expected,
+  MELI_CLIENT_ID:'123', MELI_CLIENT_SECRET:'fixture',
+  MELI_TOKEN_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url'),
+  MELI_ACCESS_TOKEN:'unused-legacy-fixture',
+ };
+ const { onRequestGet: callback } = await import('../functions/admin/oauth/callback.js');
+ const { accessToken, oauthStatus } = await import('../lib/meli-oauth.js');
+ let tokenResult = 'accepted';
+ let exchanges = 0;
+ let identities = 0;
+ let challenge;
+ t.mock.method(globalThis, 'fetch', async (url, options) => {
+  const path = new URL(url).pathname;
+  if (path === '/users/me') {
+   identities++;
+   assert.equal(options.headers.Authorization,'Bearer fixture-access');
+   return Response.json({id:expected, email:'not-for-storage@example.test'});
+  }
+  assert.equal(path,'/oauth/token');
+  exchanges++;
+  const grant = options.body.get('grant_type');
+  if (grant==='authorization_code') {
+   assert.equal(options.body.get('redirect_uri'),origin+'/admin/oauth/callback');
+   const proof = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(options.body.get('code_verifier')));
+   assert.equal(Buffer.from(proof).toString('base64url'), challenge);
+  } else {
+   assert.equal(grant,'refresh_token');
+   assert.equal(options.body.get('refresh_token'),tokenResult==='revoked'?'rotated-refresh':'initial-refresh');
+  }
+  if (tokenResult==='revoked') return Response.json({error:'invalid_grant'},{status:400});
+  return Response.json({
+   access_token:grant==='refresh_token'?'rotated-access':'fixture-access',
+   refresh_token:grant==='refresh_token'?'rotated-refresh':'initial-refresh',
+   expires_in:21600,user_id:tokenResult==='other-account'?'777':expected,
+   scope:tokenResult==='write-scope'?'read write offline_access':'offline_access read',
+  });
+ });
+
+ const start = async () => {
+  const response = await startOAuth({env,request:new Request(origin+'/admin/oauth/start',{headers:{Cookie:'mc_admin_session=fixture.session'}})});
+  assert.equal(response.status,302);
+  const redirect = new URL(response.headers.get('Location'));
+  challenge = redirect.searchParams.get('code_challenge');
+  return {state:redirect.searchParams.get('state'),cookie:response.headers.get('Set-Cookie').split(';')[0]};
+ };
+ const finish = (flow, session='fixture.session') => callback({
+  env, request:new Request(origin+'/admin/oauth/callback?code=fixture&state='+flow.state,
+   {headers:{Cookie:'mc_admin_session='+session+'; '+flow.cookie}}),
+ });
+
+ try {
+  assert.equal((await oauthStatus({...env,MELI_EXPECTED_USER_ID:undefined})).configured,false);
+  await assert.rejects(()=>accessToken(env),{message:'OAUTH_NOT_AUTHORIZED'});
+  let flow = await start();
+  assert.equal((await finish(flow,'different.session')).status,400);
+  assert.equal(exchanges,0);
+  tokenResult = 'other-account';
+  assert.equal((await finish(flow)).status,403);
+  assert.equal(identities,0);
+  assert.equal((await oauthStatus(env)).authorized,false);
+
+  flow = await start();
+  tokenResult = 'write-scope';
+  assert.equal((await finish(flow)).status,403);
+  assert.equal(identities,0);
+
+  flow = await start();
+  tokenResult = 'accepted';
+  assert.equal((await finish(flow)).status,303);
+  assert.equal((await finish(flow)).status,400);
+  assert.equal(identities,1);
+  assert.equal((await oauthStatus(env)).authorized,true);
+  const row = await d.prepare('SELECT encrypted FROM meli_oauth_credentials WHERE id=1').first();
+  assert.doesNotMatch(row.encrypted,/fixture-access|initial-refresh|not-for-storage/);
+  assert.equal(await accessToken(env),'fixture-access');
+
+  await d.prepare('UPDATE meli_oauth_credentials SET expires=1').run();
+  assert.equal(await accessToken(env),'rotated-access');
+  await d.prepare('UPDATE meli_oauth_credentials SET expires=1').run();
+  tokenResult = 'revoked';
+  await assert.rejects(()=>accessToken(env),{message:'OAUTH_INVALID_GRANT'});
+  const before = exchanges;
+  await assert.rejects(()=>accessToken(env),{message:'OAUTH_REAUTHORIZE'});
+  assert.equal(exchanges,before);
+  assert.equal((await oauthStatus(env)).state,'reconnect');
+  const audits = (await d.prepare('SELECT event,result FROM meli_oauth_audit').all()).results;
+  assert.ok(audits.some(row=>row.result==='OAUTH_ACCOUNT_MISMATCH'));
+  assert.ok(audits.some(row=>row.event==='refresh' && row.result==='ok'));
+  assert.doesNotMatch(JSON.stringify(audits),/fixture-access|initial-refresh|not-for-storage/);
+ } finally { d.close(); }
+});
+
+test('comparison quotes only feed creatives when they match the displayed listing', async () => {
+ const { verifiedOffers } = await import('../lib/agent-policy.js');
+ const { comparePricesBySource } = await import('../lib/offer-history.js');
+ const d = db();
+ const product = initialSite.products.find(p => p.id === 'lattafa-asad');
+ const site = { products: [product] };
+ try {
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 10000, source: 'magalu', referenceUrl: 'https://www.magazinevoce.com.br/exemplo' }));
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 9000, source: 'mercadolivre' }));
+  assert.equal((await comparePricesBySource(d, product)).sources.length, 2);
+  assert.deepEqual(await verifiedOffers(d, site, Date.now(), {}), []);
+  assert.ok(await recordPrice(d, product, { id: crypto.randomUUID(), amount: 13000, source: 'mercadolivre', referenceUrl: product.link }));
+  assert.equal((await verifiedOffers(d, site, Date.now(), {}))[0].amount, 13000);
+ } finally { d.close(); }
+});
+
+test('Studio EPC uses the campaign target and linked receipts within the period', async () => {
+ const { loadEpcMetrics } = await import('../lib/ai-team.js');
+ const d = db();
+ const ids = ['c-' + '1'.repeat(24), 'c-' + '2'.repeat(24)];
+ const now = new Date('2026-12-12T17:00:00Z');
+ const day = '2026-12-12';
+ try {
+  assert.equal((await loadEpcMetrics(d, now)).overallEpcCents, null);
+  for (const [index, channel] of ['instagram', 'whatsapp'].entries()) {
+   assert.ok(await saveCampaign(d, { id: ids[index], name: channel, channel, medium: 'social', status: 'active', date: day, caption: '', target: 'lattafa-asad' }, 0));
+  }
+  await recordCampaign(d, ids[0], 'lattafa-yara');
+  assert.equal(await d.prepare('SELECT COUNT(*) AS total FROM marketing_metrics').first().then(row => row.total), 0);
+  for (const [i, event, total] of [[0, 'lattafa-asad', 3], [0, 'lattafa-yara', 5], [0, 'view', 100], [1, 'lattafa-asad', 1]]) {
+   await d.prepare('INSERT OR REPLACE INTO marketing_metrics VALUES (?,?,?,?)').bind(day, ids[i], event, total).run();
+  }
+  await d.prepare('INSERT INTO marketing_metrics VALUES (?,?,?,?)').bind('2026-11-01', ids[0], 'lattafa-asad', 100).run();
+  for (const [status, amount, cashDate, campaign] of [
+   ['received', 240, day, ids[0]], ['received', 30, day, ids[1]],
+   ['received', 600, '2026-11-01', ids[0]], ['approved', 800, null, ids[0]], ['received', 900, day, null],
+  ]) {
+   const entry = crypto.randomUUID();
+   assert.ok(await createEntry(d, { kind: 'commission', category: 'Outros parceiros', description: 'Fixture', amount, status, event_date: '2026-11-01', cash_date: cashDate }, entry));
+   await d.prepare('INSERT INTO finance_commission_sources(entry_id,partner,reference,campaign_id) VALUES (?,?,?,?)').bind(entry, 'Outros parceiros', entry, campaign).run();
+  }
+  const metrics = await loadEpcMetrics(d, now);
+  assert.equal(metrics.totalClicks, 4);
+  assert.equal(metrics.totalIncomeCents, 270);
+  assert.equal(metrics.overallEpcCents, 68);
+  assert.deepEqual(metrics.channels.map(c => [c.channel, c.estEpcCents]), [['instagram', 80], ['whatsapp', 30]]);
+ } finally { d.close(); }
+});
+
+test('public guides link to real catalog anchors and missing guides return 404', async () => {
+ const { generateSeoGuide } = await import('../lib/ai-team.js');
+ const { onRequestGet } = await import('../functions/guia.js');
+ const d = db();
+ const env = { TRAFFIC_DB: d };
+ try {
+  const site = await readSite(d);
+  const product = { ...site.products.find(p => p.id === 'lattafa-asad'), name: 'Produto <teste>', price: 'preço antigo' };
+  const guide = await generateSeoGuide(env, product.id, { site: { ...site, products: [product] } });
+  const get = slug => onRequestGet({ env, request: new Request('https://example.test/guia?slug=' + slug) });
+  assert.equal((await get('ausente')).status, 404);
+  await d.prepare('UPDATE seo_guides SET faq_json=? WHERE slug=?').bind('[null, {}]', guide.slug).run();
+  const response = await get(guide.slug);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /href="\/#lattafa-asad"/);
+  assert.match(html, /Produto &lt;teste&gt;/);
+  assert.doesNotMatch(html, /preço antigo|FAQPage/);
+  assert.ok(!JSON.parse(readFileSync('_routes.json','utf8')).exclude.includes('/sitemap.xml'));
+ } finally { d.close(); }
+});
+
+test('price alert rejects new enrollment and preserves existing records', async () => {
+ const { onRequestPost } = await import('../functions/api/price-alert.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await d.prepare("INSERT INTO price_alerts(id,created_at,product_id,product_name,contact) VALUES('existing',1,'lattafa-asad','Produto','fixture@example.test')").run();
+  assert.equal(onRequestPost().status, 503);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM price_alerts').first()).total, 1);
+ } finally { d.close(); }
+});
+
+test('bio attributes only a published, approved creative for an active matching campaign', async () => {
+ const { onRequestGet } = await import('../functions/links.js');
+ const d = db();
+ const campaign = { id: 'c-' + '3'.repeat(24), name: 'Bio', channel: 'instagram', medium: 'social', status: 'active', date: today(), caption: '', target: 'lattafa-asad' };
+ const env = { TRAFFIC_DB: d };
+ const page = async () => (await onRequestGet({ env })).text();
+ try {
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  assert.ok(await saveCampaign(d, campaign, 0));
+  await d.prepare("INSERT INTO ai_creatives(id,created_at,updated_at,requester_id,product_id,campaign_id,format,title,status) VALUES('bio',1,1,'maya',?,?,'story','Bio','published')").bind(campaign.target, campaign.id).run();
+  assert.doesNotMatch(await page(), /mc_campaign=/);
+  await d.prepare("INSERT INTO ai_creative_approvals VALUES('bio',1,1)").run();
+  assert.ok((await page()).includes('/?mc_campaign=' + campaign.id + '#lattafa-asad'));
+  assert.ok(await saveCampaign(d, { ...campaign, status: 'paused' }, 1));
+  assert.doesNotMatch(await page(), /mc_campaign=|bio-links/);
+  assert.match(await page(), /href="\/#lattafa-asad"/);
+ } finally { d.close(); }
+});
+
+test('store rules are validated and emergency stop survives a concurrent settings save', async () => {
+ const { validateStoreRules, updateStoreAutopilot, readStoreAutopilot, autopilotGuard, rulesForAgent } = await import('../lib/store-autopilot.js');
+ const { onRequestPost } = await import('../functions/admin/autopilot-data.js');
+ const d = db();
+ try {
+  assert.equal(validateStoreRules({ minTicketCents: 40.1, preferredPlatform:'magalu', voice:'Direto' }), null);
+  assert.equal(validateStoreRules({ minTicketCents: null, preferredPlatform:'outra', voice:'Direto' }), null);
+  const original = await readStoreAutopilot(d);
+  assert.equal(original.auto_approve_low_risk, 0);
+  const rules = { minTicketCents:2000, preferredPlatform:'magalu', voice:'  Direto e claro ' };
+  const save = { action:'save', version:original.version, auto_approve_low_risk:true,
+   auto_schedule_creatives:true, auto_pause_broken_offers:true, max_daily_posts:1, rules };
+  assert.equal(await updateStoreAutopilot(d, save), 'ok');
+  assert.match(await rulesForAgent(d, 'Contexto'), /"voice":"Direto e claro"/);
+  const active = await readStoreAutopilot(d);
+  const guard = autopilotGuard(active.version, today(), Date.now() + 60000);
+  assert.ok(await d.prepare('SELECT 1 AS allowed WHERE 1=1 ' + guard.sql).bind(...guard.args).first());
+  assert.equal(await updateStoreAutopilot(d, { action:'stop' }), 'ok');
+  assert.equal(await d.prepare('SELECT 1 AS allowed WHERE 1=1 ' + guard.sql).bind(...guard.args).first(), null);
+  assert.equal(await updateStoreAutopilot(d, { ...save, version:active.version }), 'stale');
+  const stopped = await readStoreAutopilot(d);
+  assert.equal(stopped.emergency_stop, 1);
+  assert.equal(await updateStoreAutopilot(d, { action:'resume', version:stopped.version }), 'ok');
+  const crossOrigin = new Request('https://example.test/admin/autopilot-data', {
+   method:'POST', body:JSON.stringify({action:'stop'}), headers:{Origin:'https://elsewhere.test','Content-Type':'application/json'},
+  });
+  assert.equal((await onRequestPost({ request:crossOrigin, env:{ TRAFFIC_DB:d } })).status, 403);
+ } finally { d.close(); }
+});
+
+test('CEO autopilot requires exact listing, local media, fresh prices and photo unanimity', async t => {
+ const { updateStoreAutopilot, readStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  const env = { TRAFFIC_DB:d, GEMINI_API_KEY:'fixture' };
+  t.mock.method(globalThis,'fetch',async () => Response.json({candidates:[{content:{parts:[{text:'{"reviews":[]}' }]}}]}));
+  await (await import('../lib/media.js')).ensureMedia(d);
+  const current = await readStoreAutopilot(d);
+  assert.equal(await updateStoreAutopilot(d, {
+   action:'save', version:current.version, auto_approve_low_risk:true, auto_schedule_creatives:false,
+   auto_pause_broken_offers:false, max_daily_posts:1, rules:{ minTicketCents:null, preferredPlatform:'', voice:'' },
+  }), 'ok');
+  const site = await readSite(d);
+  const product = site.products.find(p => p.id === 'lattafa-asad');
+  const image = '/media/' + 'a'.repeat(64) + '.webp';
+  const votes = Object.fromEntries(['researcher','producthunter','priceintel','analyst','publisher'].map(id => [id,{approve:true,reason:'Mesmo anúncio'}]));
+  let counter = 0;
+  const proposal = async (id, kind, payload, ballot = votes, outcome = 'support') => {
+   await d.prepare(`INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,votes_json,status,detail)
+     VALUES(?,?,'producthunter',?,?,?,?,'awaiting_review','')`).bind(id, ++counter, kind, id, JSON.stringify(payload), JSON.stringify(ballot)).run();
+   await d.prepare("INSERT INTO ai_executive_decisions VALUES(?,?, 'Parecer','Lição','{}',1)").bind(id, outcome).run();
+  };
+  const status = async id => (await d.prepare('SELECT status FROM ai_proposals WHERE id=?').bind(id).first()).status;
+  const payload = { productId:product.id, sourceLink:product.link, imageUrl:image };
+  await proposal('wrong-link', 'update_image', { ...payload, sourceLink:'https://meli.la/outro' });
+  await proposal('missing-vote', 'update_image', payload, {});
+  await proposal('rejected-veto', 'update_image', payload, votes, 'veto');
+  await proposal('unexpected-price', 'update_product', { ...payload, changes:{ price:'1' } });
+  await proposal('create', 'create_product', payload);
+  await proposal('good', 'update_image', payload);
+  assert.ok(await recordPrice(d, product, { id:crypto.randomUUID(), amount:12500 }));
+  await d.prepare('UPDATE offer_price_history SET checked_at=?').bind(Date.now()-86400001).run();
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal(await status('good'), 'awaiting_review');
+  assert.ok(await recordPrice(d, product, { id:crypto.randomUUID(), amount:12500 }));
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal(await status('good'), 'awaiting_review');
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind('a'.repeat(64),'fixture',20,1,new Uint8Array(20)).run();
+  await updateStoreAutopilot(d, { action:'stop' });
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal(await status('good'), 'awaiting_review');
+  const stopped = await readStoreAutopilot(d);
+  await updateStoreAutopilot(d, { action:'resume', version:stopped.version });
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal(await status('good'), 'applied');
+  assert.equal((await readSite(d)).products.find(p => p.id === product.id).image, image);
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind('b'.repeat(64),'fixture2',20,1,new Uint8Array(20)).run();
+  await proposal('gallery', 'add_gallery_images', { ...payload, imageUrls:['/media/' + 'b'.repeat(64) + '.webp'] });
+  await runAgent(env, 'ceo', 'scheduled');
+  for (const id of ['gallery','wrong-link','missing-vote','rejected-veto','unexpected-price','create']) assert.equal(await status(id), 'awaiting_review');
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM store_autopilot_actions').first()).total, 1);
+  assert.equal((await d.prepare('PRAGMA table_info(ai_logs)').all()).results.length, 7);
+  assert.equal((await d.prepare('PRAGMA table_info(offer_price_history)').all()).results.length, 5);
+ } finally { d.close(); }
+});
+
+test('autopilot daily bulletin separates clicks, accrued commissions, and cash', async () => {
+ const { dailyBulletin, ensureStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const { requiresReview } = await import('../lib/operator-queue.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await ensureFinance(d);
+  await ensureStoreAutopilot(d);
+  const now = Date.parse('2026-12-13T01:30:00Z');
+  const day = '2026-12-12';
+  const minute = Math.floor(now/60000);
+  for (const [m, event, total] of [[minute,'lattafa-asad',4],[minute,'view',100],[minute-1440,'lattafa-asad',3]]) {
+   await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(m,event,total).run();
+  }
+  for (const [status, amount, eventDate, cashDate] of [['estimated',100,day,null],['approved',200,day,null],['received',300,'2026-12-11',day]]) {
+   await createEntry(d,{kind:'commission',category:'Outros parceiros',description:'Fixture',amount,status,event_date:eventDate,cash_date:cashDate},crypto.randomUUID());
+  }
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status,detail) VALUES('pending',1,'publisher','seo_guide','Guia','{}','awaiting_review','')").run();
+  const bulletin = await dailyBulletin(d,requiresReview,now);
+  assert.equal(bulletin.day, day);
+  assert.equal(bulletin.clicks, 4);
+  assert.deepEqual({ ...bulletin.finance }, {estimated:100,confirmed:200,received:300});
+  assert.deepEqual(bulletin.pending.map(row => row.id), ['pending']);
+ } finally { d.close(); }
+});
+
+test('eligible guide is published and eligible Maya draft creates only a held reminder', async t => {
+ const { generateSeoGuide } = await import('../lib/ai-team.js');
+ const { readStoreAutopilot, updateStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const { ensureMedia } = await import('../lib/media.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  await ensureMedia(d);
+  const external = t.mock.method(globalThis, 'fetch', async () => { throw Error('external call'); });
+  const env = { TRAFFIC_DB:d, GEMINI_API_KEY:'fixture' };
+  const config = await readStoreAutopilot(d);
+  await updateStoreAutopilot(d, { action:'save', version:config.version, auto_approve_low_risk:true,
+   auto_schedule_creatives:true, auto_pause_broken_offers:false, max_daily_posts:2,
+   rules:{ minTicketCents:10000, preferredPlatform:'mercadolivre', voice:'Direto' } });
+  const site = await readSite(d);
+  const original = site.products.find(p => p.id === 'lattafa-asad');
+  const asset = 'a'.repeat(64);
+  const product = { ...original, image:'/media/'+asset+'.webp' };
+  const current = { ...site, products:[product] };
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind(asset,'fixture',20,1,new Uint8Array(20)).run();
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(current)).run();
+  await recordPrice(d, product, { id:crypto.randomUUID(), amount:12500 });
+  const draftGuide = await generateSeoGuide(env, product.id, { site:current, stage:true });
+  assert.equal(draftGuide.pending, true);
+  assert.equal(await d.prepare('SELECT slug FROM seo_guides').first(), null);
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal((await d.prepare('SELECT slug FROM seo_guides').first()).slug, draftGuide.slug);
+  const campaign = { id:'c-'+'4'.repeat(24), name:'Maya', channel:'instagram', medium:'social', status:'planned', date:today(), caption:'', target:product.id };
+  assert.ok(await saveCampaign(d, campaign, 0));
+  const creative = { campaignId:campaign.id, productId:product.id, name:product.name, link:product.link, imagePath:product.image };
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status,detail) VALUES('maya',?,'copywriter','social_creative','Maya',?,'awaiting_review','')").bind(Date.now(), JSON.stringify(creative)).run();
+  await runAgent(env, 'ceo', 'scheduled');
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id='maya'").first()).status, 'reviewed');
+  assert.equal((await d.prepare('SELECT status FROM ai_publish_queue').first()).status, 'held');
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns').first()).status, 'planned');
+  assert.equal(external.mock.callCount(), 0);
+ } finally { d.close(); }
+});
+
+test('Maya editor preserves individual scene timings and validates media, hook, and formats', async () => {
+ const { normalizeVideoPlan, videoSceneAt, videoRecorderType } = await import('../assets/maya-video-model.js');
+ const image = '/media/' + '9'.repeat(64) + '.webp';
+ const scenes = [{ duration:2, screenText:'Gancho', image }, { duration:5, screenText:'Detalhes', image }, { duration:8, screenText:'Link na Bio', image }];
+ const raw = { style:'benefits', hook:'Confira agora', track:'soft', narration:false, scenes };
+ const plan = normalizeVideoPlan(raw, [image]);
+ assert.equal(plan.durationSeconds, 15);
+ assert.equal(videoSceneAt(plan, 1999).scene.screenText, 'Gancho');
+ assert.equal(videoSceneAt(plan, 2000).scene.screenText, 'Detalhes');
+ assert.equal(videoSceneAt(plan, 7000).scene.screenText, 'Link na Bio');
+ assert.equal(videoSceneAt(plan, 16000).progress, 1);
+ assert.equal(normalizeVideoPlan(raw, []), null);
+ assert.equal(normalizeVideoPlan({ ...raw, scenes:[{ ...scenes[0], duration:4 }, scenes[1]] }, [image]), null);
+ assert.equal(normalizeVideoPlan({ ...raw, narration:true }, [image]), null);
+ assert.equal(videoRecorderType({ isTypeSupported:type => type === 'video/webm' }, true), 'video/webm');
+});
+
+test('Maya video exports only the approved current version with current photos and verified price', async t => {
+ const { onRequestGet: videoGet, onRequestPost: videoPost } = await import('../functions/admin/maya-video.js');
+ const { ensureMedia } = await import('../lib/media.js');
+ const { updateCreativeStatus } = await import('../lib/ai-team.js');
+ const d = db();
+ const origin = 'https://preview.example.test';
+ const env = { TRAFFIC_DB:d };
+ const post = (body, from = origin) => videoPost({ env, request:new Request(origin + '/admin/maya-video', {
+  method:'POST', headers:{ 'Content-Type':'application/json', Origin:from }, body:JSON.stringify(body),
+ }) });
+ const get = params => videoGet({ env, request:new Request(origin + '/admin/maya-video?' + new URLSearchParams(params)) });
+ try {
+  const site = await readSite(d);
+  const asset = '7'.repeat(64);
+  const product = { ...site.products.find(p => p.id === 'lattafa-asad'), image:'/media/' + asset + '.webp' };
+  await ensureMedia(d);
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind(asset,'fixture',20,1,new Uint8Array(20)).run();
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify({ ...site, products:[product] })).run();
+  assert.ok(await recordPrice(d, product, { id:crypto.randomUUID(), amount:15590, source:'mercadolivre', referenceUrl:product.link }));
+  const plan = { hook:'Veja os detalhes', style:'flash', track:'soft', narration:true,
+   scenes:[{ duration:3, image:product.image, screenText:'Detalhes', voice:'Roteiro aprovado' },
+    { duration:6, image:product.image, screenText:'Link na Bio', voice:'' }] };
+  const draft = { action:'save', productId:product.id, format:'both', plan, priceLabel:'R$ 0,01' };
+  assert.equal((await post(draft, 'https://outro.example')).status, 403);
+  const resp = await post(draft);
+  assert.equal(resp.status, 200);
+  const { saved } = await resp.json();
+  const params = { id:saved.id, version:saved.version, export:1 };
+  assert.equal((await get(params)).status, 409);
+  assert.ok(await updateCreativeStatus(d, saved.id, 'approved', saved.version));
+  const verified = await get(params);
+  assert.equal(verified.status, 200);
+  const data = await verified.json();
+  assert.match(data.material.priceLabel, /155,90/);
+  assert.equal(data.material.plan.durationSeconds, 9);
+  assert.equal(data.products[0].offer.source, 'mercadolivre');
+  assert.equal(data.tts, false);
+  assert.equal((await post({ action:'tts', id:saved.id, version:saved.version })).status, 503);
+
+  env.MAYA_TTS_API_KEY = 'fixture';
+  const provider = t.mock.method(globalThis, 'fetch', async (url, init) => {
+   assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/interactions');
+   const parsed = JSON.parse(init.body);
+   assert.equal(parsed.input[0].content[0].text, 'Roteiro aprovado');
+   return Response.json({ steps:[{ type:'model_output', content:[{ type:'audio', data:'AAAAAA==' }] }] });
+  });
+  const spoken = await post({ action:'tts', id:saved.id, version:saved.version, input:'me envie outra coisa' });
+  assert.equal(spoken.status, 200);
+  assert.equal(spoken.headers.get('Content-Type'), 'audio/wav');
+  const bytes = new Uint8Array(await spoken.arrayBuffer());
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 4)), 'RIFF');
+  assert.equal((await post({ action:'tts', id:saved.id, version:saved.version })).status, 429);
+  assert.equal(provider.mock.callCount(), 1);
+
+  const resaved = await post({ ...draft, id:saved.id, version:saved.version, plan:{ ...plan, hook:'Novo gancho' } });
+  assert.equal(resaved.status, 200);
+  assert.equal((await get(params)).status, 409);
+  const next = (await resaved.json()).saved;
+  assert.ok(await updateCreativeStatus(d, next.id, 'approved', next.version));
+  await d.prepare('UPDATE offer_price_history SET checked_at=?').bind(Date.now()-86400001).run();
+  assert.equal((await get({ id:next.id, version:next.version, export:1 })).status, 409);
+ } finally { d.close(); }
+});
+
+test('scheduled reference audit collects public competitor prices into D1',async t=>{
+ const {auditOfferReferences}=await import('../lib/offer-reference-audit.js');
+ const d=db();
+ try{
+  const site=await readSite(d),product=site.products.find(p=>p.visible);
+  const reference='https://www.magazinevoce.com.br/produto-exemplo';
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15990,source:'magalu',referenceUrl:reference});
+  const listing={'@type':'Product',name:product.name,offers:{'@type':'Offer',priceCurrency:'BRL',price:'149.90',availability:'https://schema.org/InStock'}};
+  t.mock.method(globalThis,'fetch',async url=>{
+   assert.equal(new URL(url).href,reference);
+   return new Response('<script type="application/ld+json">'+JSON.stringify(listing)+'</script>',{headers:{'Content-Type':'text/html'}});
+  });
+  const result=await auditOfferReferences(d,site,Date.now()+1000);
+  assert.equal(result.checked,1);
+  assert.equal(result.collected,1);
+  const rows=await d.prepare('SELECT h.amount,h.checked_at,s.source,s.reference_url,s.note FROM offer_price_history h JOIN offer_price_sources s USING(observation_id) WHERE h.product_id=? ORDER BY h.checked_at DESC').bind(product.id).all();
+  assert.equal(rows.results[0].amount,14990);
+  assert.equal(rows.results[0].source,'magalu');
+  assert.equal(rows.results[0].reference_url,reference);
+  assert.match(rows.results[0].note,/Worker Cloudflare/);
+ }finally{d.close()}
+});
+
+test('Lucas requires two spaced failures for the exact listing and obeys the emergency brake', async t => {
+ const { auditOfferReferences, inspectReference } = await import('../lib/offer-reference-audit.js');
+ const { readStoreAutopilot, updateStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const { verifiedOffers } = await import('../lib/agent-policy.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  const site = await readSite(d);
+  const product = site.products[0];
+  const now = Date.now(), period = 6 * 3600000;
+  const campaign = {id:'c-'+'8'.repeat(24),name:'Produto',channel:'instagram',medium:'social',status:'active',date:today(),caption:'',target:product.id};
+  assert.ok(await saveCampaign(d,campaign,0));
+  await d.prepare("INSERT INTO ai_creatives(id,created_at,updated_at,requester_id,product_id,campaign_id,format,title,status) VALUES('audit-creative',1,1,'owner',?,?,'reel','Fixture','approved')").bind(product.id,campaign.id).run();
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15990,source:'mercadolivre',referenceUrl:product.link});
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15500,source:'magalu',referenceUrl:'https://www.magazinevoce.com.br/fixture'});
+  await d.prepare('UPDATE offer_price_history SET checked_at=checked_at-2 WHERE amount=15500').run();
+  const cfg = await readStoreAutopilot(d);
+  await updateStoreAutopilot(d,{action:'save',version:cfg.version,auto_approve_low_risk:false,auto_schedule_creatives:false,
+   auto_pause_broken_offers:true,max_daily_posts:1,rules:{minTicketCents:null,preferredPlatform:'',voice:''}});
+  let guarded = false;
+  let transient = true;
+  let listingReads = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+   const target = new URL(url);
+   if (target.hostname === 'www.facebook.com') return new Response(null,{status:302,headers:{Location:'https://example.test/' }});
+   if (target.hostname === 'www.magazinevoce.com.br') return new Response(null,{status:404});
+   assert.equal(target.href, product.link);
+   listingReads++;
+   if (guarded) await updateStoreAutopilot(d,{action:'stop'});
+   return new Response(null,{status:transient ? 403 : 410});
+  });
+  assert.equal((await inspectReference('https://www.facebook.com/fixture',product.name)).result, 'unsupported');
+  assert.equal((await auditOfferReferences(d,site,now)).uncertain, 1);
+  transient = false;
+  assert.equal((await auditOfferReferences(d,site,now)).checked, 0);
+  assert.equal((await auditOfferReferences(d,site,now+period)).paused, 0);
+  guarded = true;
+  assert.equal((await auditOfferReferences(d,site,now+2*period)).paused, 0);
+  const stopped = await readStoreAutopilot(d);
+  assert.equal(stopped.emergency_stop,1);
+  guarded = false;
+  await updateStoreAutopilot(d,{action:'resume',version:stopped.version});
+  assert.equal((await auditOfferReferences(d,site,now+3*period)).paused, 2);
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(campaign.id).first()).status, 'paused');
+  assert.equal((await d.prepare("SELECT status FROM ai_creatives WHERE id='audit-creative'").first()).status, 'paused_offer');
+  assert.equal((await verifiedOffers(d,site,now+3*period+1)).some(row=>row.product.id===product.id), false);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM offer_price_history').first()).total, 2);
+  assert.equal(listingReads, 4);
+ } finally { d.close(); }
+});
+
+test('Caio proposes plain description sourced from a matching listing without changing the catalog', async t => {
+ const { auditOfferReferences } = await import('../lib/offer-reference-audit.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  const base = await readSite(d);
+  const product = {...base.products[0],description:'Descrição curta'};
+  const site = {...base,revision:1,products:[product]};
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(site)).run();
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15990,source:'mercadolivre',referenceUrl:product.link});
+  const description = 'Frasco com borrifador e embalagem individual para guardar o produto.';
+  t.mock.method(globalThis,'fetch',async url=>{
+   assert.equal(new URL(url).href,product.link);
+   return new Response('<script type="application/ld+json">'+JSON.stringify({
+    '@type':'Product',name:product.name,description,offers:{'@type':'Offer',priceCurrency:'BRL',price:'159.90',availability:'https://schema.org/InStock'},
+   })+'</script>',{headers:{'Content-Type':'text/html'}});
+  });
+  await auditOfferReferences(d,site);
+  assert.equal((await runAgent({TRAFFIC_DB:d,GEMINI_API_KEY:'fixture'},'producthunter')).status,'ok');
+  const result = await d.prepare("SELECT payload_json,status FROM ai_proposals WHERE kind='update_product'").first();
+  assert.equal(JSON.parse(result.payload_json).changes.description,description);
+  assert.equal(result.status,'voting');
+  assert.equal((await readSite(d)).products[0].description,'Descrição curta');
+ } finally { d.close(); }
+});
+
+test('fatigue uses complete comparable windows and queues only one variation per creative revision', async () => {
+ const { requestFatigueVariations } = await import('../lib/ai-team.js');
+ const { ensureCreativePublications } = await import('../lib/creative-fatigue.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await ensureMarketing(d);
+  await ensureCreativePublications(d);
+  const site = await readSite(d);
+  const product = site.products[0];
+  const now = Date.parse('2026-12-12T23:30:00Z');
+  const campaign = {id:'c-'+'9'.repeat(24),name:'Série',channel:'instagram',medium:'social',status:'active',date:'2026-11-25',caption:'',target:product.id};
+  assert.ok(await saveCampaign(d,campaign,0));
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15990});
+  await d.prepare('UPDATE offer_price_history SET checked_at=?').bind(now-100).run();
+  await d.prepare("INSERT INTO ai_creatives(id,created_at,updated_at,requester_id,product_id,campaign_id,format,title,status) VALUES('original',1,1,'owner',?,?,'reel','Fixture','published')").bind(product.id,campaign.id).run();
+  await d.prepare("INSERT INTO creative_publications VALUES('original',1,?)").bind(Date.parse('2026-11-24')).run();
+  for (const [date,event,total] of [
+   ['2026-11-30','view',120],['2026-11-30',product.id,24],['2026-12-10','view',100],['2026-12-10',product.id,18],['2026-12-12',product.id,999],
+  ]) await d.prepare('INSERT INTO marketing_metrics VALUES (?,?,?,?)').bind(date,campaign.id,event,total).run();
+  assert.equal(await requestFatigueVariations(d,site,now),0);
+  await d.prepare('UPDATE marketing_metrics SET total=8 WHERE day=? AND event=?').bind('2026-12-10',product.id).run();
+  assert.equal(await requestFatigueVariations(d,site,now),1);
+  assert.equal(await requestFatigueVariations(d,site,now+500),0);
+  const req = await d.prepare("SELECT r.*,i.agent_id,i.evidence FROM ai_creative_requests r JOIN ai_creative_request_items i ON i.request_id=r.id").first();
+  assert.equal(req.agent_id,'analyst');
+  assert.equal(req.status,'open');
+  assert.match(req.evidence,/8\/100.*24\/120/);
+ } finally { d.close(); }
+});
+
+test('category guides are deduplicated, revised under the same slug, and indexed only after approval', async () => {
+ const { stageCategoryGuides } = await import('../lib/ai-team.js');
+ const { onRequestGet: sitemap } = await import('../functions/sitemap.xml.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  const env = {TRAFFIC_DB:d};
+  const base = await readSite(d);
+  const products = base.products.map((p,i)=>({...p,category:i<2?'Categoria de teste':'Outra '+i}));
+  const site = {...base,products,revision:1};
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(site)).run();
+  assert.equal(await stageCategoryGuides(env,site),1);
+  assert.equal(await stageCategoryGuides(env,site),0);
+  const first = await d.prepare("SELECT id,payload_json FROM ai_proposals WHERE kind='seo_guide'").first();
+  const firstGuide = JSON.parse(first.payload_json);
+  assert.equal(firstGuide.products.length,2);
+  const readSitemap = async () => (await sitemap({env,request:new Request('https://example.test/sitemap.xml')})).text();
+  assert.ok(!(await readSitemap()).includes(firstGuide.slug));
+  const revised = {...site,revision:2,products:products.map((p,i)=>i===0?{...p,description:'Atualização da descrição.'}:p)};
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(2,?)').bind(JSON.stringify(revised)).run();
+  await assert.rejects(reviewAgentUpdate(env,first.id,true),/A vitrine mudou/);
+  assert.equal(await stageCategoryGuides(env,revised),1);
+  const second = await d.prepare("SELECT id,payload_json FROM ai_proposals WHERE status='awaiting_review' AND kind='seo_guide'").first();
+  assert.equal(JSON.parse(second.payload_json).slug,firstGuide.slug);
+  assert.ok(await reviewAgentUpdate(env,second.id,true));
+  assert.match(await readSitemap(),new RegExp(firstGuide.slug+'.*<lastmod>'));
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM seo_guides').first()).total,1);
+ } finally { d.close(); }
+});
+
+test('Worker cron runs the scheduled reference audit through Lucas', async t => {
+ const { default: worker } = await import('../automation-worker/index.js');
+ const d = db();
+ try {
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id<>'priceintel'").run();
+  const site = await readSite(d);
+  const product = site.products[0];
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:17990,source:'mercadolivre',referenceUrl:product.link});
+  const external = t.mock.method(globalThis,'fetch',async url=>{
+   assert.equal(new URL(url).href,product.link);
+   return new Response(null,{status:403});
+  });
+  const waiting = [];
+  await worker.scheduled({}, {TRAFFIC_DB:d,AI_TEAM_SCHEDULED:'1'}, {waitUntil(promise){waiting.push(promise)}});
+  await Promise.all(waiting);
+  const audit = await d.prepare('SELECT result FROM offer_reference_checks').first();
+  assert.equal(audit.result,'unknown');
+  assert.equal(external.mock.callCount(),1);
+  const log = await d.prepare("SELECT detail FROM ai_logs WHERE agent_id='priceintel' ORDER BY created_at DESC LIMIT 1").first();
+  assert.match(log.detail,/1 verificadas, 1 inconclusivas, 0 pausas/);
+ } finally { d.close(); }
+});
+
+test('scheduled Instagram inbox classifies, redacts and drafts only unanswered questions for the selected account', async t => {
+ const { runInstagramAssist } = await import('../lib/instagram-inbox.js');
+ const { readStoreAutopilot, updateStoreAutopilot } = await import('../lib/store-autopilot.js');
+ const social = await import('../functions/admin/social-data.js');
+ const { onRequestPost: review } = await import('../functions/admin/review-data.js');
+ const d = db();
+ const origin = 'https://preview.example.test';
+ const env = { TRAFFIC_DB:d, MELI_TOKEN_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url') };
+ const post = (handler,path,body) => handler({env,request:new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ const configure = (body) => post(social.onRequestPost,'/admin/social-data',{action:'save_inbox',...body});
+ const now = Date.now();
+ const timestamp = new Date(now-60000).toISOString();
+ let stopDuringRead = false;
+ let newComment = false;
+ const calls = [];
+ try {
+  await ensureTeam(d);
+  await saveOAuthToken(d,'instagram','Fixture','user-token',env);
+  t.mock.method(globalThis,'fetch',async (href,options)=>{
+   const url = new URL(href);
+   const path = url.pathname;
+   calls.push(path);
+   assert.equal(url.hostname,'graph.facebook.com');
+   assert.equal(options.method,undefined);
+   if (path.endsWith('/me/accounts')) return Response.json({data:[
+    {access_token:'one-token',instagram_business_account:{id:'10',username:'store'}},
+    {access_token:'other-token',instagram_business_account:{id:'22',username:'other'}},
+   ]});
+   assert.equal(url.searchParams.get('access_token'),'one-token');
+   if (path.endsWith('/10/media')) return Response.json({data:[{id:'56',permalink:'https://www.instagram.com/reel/media/'}]});
+   assert.ok(path.endsWith('/56/comments'));
+   if (stopDuringRead) await updateStoreAutopilot(d,{action:'stop'});
+   return Response.json({data:[
+    {id:'1',username:'visitor',text:'Qual o preço? teste@dominio.example',timestamp},
+    {id:'2',username:'visitor',text:'Quanto tempo demora?',timestamp},
+    {id:'3',username:'visitor',text:'Manda o link?',timestamp},
+    {id:'4',username:'visitor',text:'Qual o valor?',timestamp,replies:{data:[{id:'400'}]}},
+    {id:'5',username:'store',text:'Quanto custa?',timestamp},
+    {id:'6',username:'visitor',text:'Ótimo conteúdo',timestamp},
+    {id:'7',username:'visitor',text:'Qual o preço?',timestamp:new Date(now-4*86400000).toISOString()},
+    {id:'8',username:'visitor',text:'Qual o preço?',timestamp,hidden:true},
+    ...(newComment ? [{id:'9',username:'visitor',text:'Tem link?',timestamp}] : []),
+   ]});
+  });
+  assert.equal((await runInstagramAssist(env,now)).status,'disabled');
+  assert.equal(calls.length,0);
+  assert.equal((await configure({enabled:true,account:'99',version:1,destination:'bio'})).status,404);
+  assert.equal((await configure({enabled:true,account:'10',version:1,destination:'whatsapp'})).status,409);
+  assert.equal((await configure({enabled:true,account:'10',version:1,destination:'bio'})).status,200);
+  assert.equal((await runInstagramAssist(env,now)).drafted,3);
+  assert.equal((await runInstagramAssist(env,now+1000)).status,'waiting');
+  assert.equal((await runInstagramAssist(env,now+1800000)).drafted,0);
+  const {results} = await d.prepare("SELECT id,payload_json,status FROM ai_proposals WHERE kind='social_reply' ORDER BY id").all();
+  assert.deepEqual(results.map(r=>JSON.parse(r.payload_json).topic),['price','delivery','link']);
+  assert.ok(results.every(r=>r.status==='awaiting_review' && JSON.parse(r.payload_json).url.includes('/reel/media/')));
+  assert.doesNotMatch(results[0].payload_json,/teste@dominio/);
+  assert.equal((await post(review,'/admin/review-data',{id:'ig-reply-1',action:'record_reply_sent'})).status,409);
+  assert.ok(await reviewAgentUpdate(env,'ig-reply-1',true));
+  assert.equal((await post(review,'/admin/review-data',{id:'ig-reply-1',action:'record_reply_sent'})).status,200);
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id='ig-reply-1'").first()).status,'sent');
+  stopDuringRead = true;
+  newComment = true;
+  assert.equal((await runInstagramAssist(env,now+3600000)).drafted,0);
+  assert.equal(await d.prepare("SELECT id FROM ai_proposals WHERE id='ig-reply-9'").first(),null);
+  const stopped = await readStoreAutopilot(d);
+  assert.equal(stopped.emergency_stop,1);
+  assert.equal((await configure({enabled:false})).status,200);
+  assert.equal((await runInstagramAssist(env,now+5400000)).status,'disabled');
+ } finally { d.close(); }
+});
+
+test('assisted publication requires approval, listing media and fresh price and records only the manual confirmation', async () => {
+ const { onRequestPost } = await import('../functions/admin/publication-handoff.js');
+ const { ensureMedia } = await import('../lib/media.js');
+ const { saveManualCreative, updateCreativeStatus } = await import('../lib/ai-team.js');
+ const d = db();
+ const origin = 'https://preview.example.test';
+ const env = {TRAFFIC_DB:d};
+ const url = origin+'/admin/publication-handoff';
+ const call = (action,id,version,from=origin) => onRequestPost({env,request:new Request(url,{method:'POST',
+  headers:{Origin:from,'Content-Type':'application/json'},body:JSON.stringify({action,id,version}),
+ })});
+ try {
+  await ensureTeam(d);
+  await ensureMedia(d);
+  await ensureMarketing(d);
+  const original = await readSite(d);
+  const asset = '7'.repeat(64);
+  const product = {...original.products[0],image:'/media/'+asset+'.webp'};
+  const site = {...original,revision:1,products:[product]};
+  await d.prepare('INSERT INTO site_versions(revision,content) VALUES(1,?)').bind(JSON.stringify(site)).run();
+  await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind(asset,'fixture',20,1,new Uint8Array(20)).run();
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:14990});
+  const campaign = {id:'c-'+'5'.repeat(24),name:'Campanha',channel:'facebook',medium:'social',status:'planned',date:today(),caption:'',target:product.id};
+  assert.ok(await saveCampaign(d,campaign,0));
+  const draft = await saveManualCreative(d,{productId:product.id,imageUrl:product.image,campaignId:campaign.id,
+   priceLabel:(149.9).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),caption:'Publicidade · link de afiliado.'},{site});
+  assert.equal((await call('prepare',draft.id,draft.version,'https://outro.example')).status,403);
+  assert.equal((await call('prepare',draft.id,draft.version)).status,409);
+  assert.ok(await updateCreativeStatus(d,draft.id,'approved',draft.version));
+  const base = (await (await call('prepare',draft.id,draft.version)).json()).packet;
+  assert.equal(base.destination,'https://business.facebook.com/');
+  assert.equal(base.tracked,false);
+  assert.equal(base.shareUrl,origin+'/#'+product.id);
+  assert.ok(await saveCampaign(d,{...campaign,status:'active'},1));
+  const active = (await (await call('prepare',draft.id,draft.version)).json()).packet;
+  assert.equal(new URL(active.shareUrl).searchParams.get('mc_campaign'),campaign.id);
+  assert.equal((await call('record_published',draft.id,draft.version)).status,200);
+  assert.equal((await call('record_published',draft.id,draft.version)).status,200);
+  assert.equal((await d.prepare('SELECT version FROM creative_publications WHERE creative_id=?').bind(draft.id).first()).version,draft.version);
+  await d.prepare('UPDATE offer_price_history SET checked_at=?').bind(Date.now()-86400001).run();
+  assert.equal((await call('prepare',draft.id,draft.version)).status,409);
+ } finally { d.close(); }
+});
+
+test('product price evaluation uses collector history without paid search',async()=>{
+ const d=db();let calls=0;
+ const now=Date.now();
+ const product={id:'approved-product',name:'Approved product',category:'Eletrônicos',visible:true,link:'https://meli.la/abc123'};
+ try{
+  await ensureOfferHistory(d);
+  for(const [offset,amount,url] of [
+   [6,12900,'https://loja-a.example/produto'],
+   [5,12500,'https://loja-b.example/produto'],
+   [4,12300,'https://loja-a.example/produto'],
+   [3,12200,'https://loja-b.example/produto'],
+   [0,10900,'https://loja-a.example/produto'],
+  ]){
+   const id=crypto.randomUUID(),checked=now-offset*86400000;
+   await d.prepare('INSERT INTO offer_price_history(product_id,affiliate_link,observation_id,amount,checked_at) VALUES(?,?,?,?,?)').bind(product.id,product.link,id,amount,checked).run();
+   await d.prepare('INSERT INTO offer_price_sources(observation_id,source,reference_url,note,updated_at) VALUES(?,?,?,?,?)').bind(id,'manual',url,'collector',checked).run();
+  }
+  const result=await researchApprovedProduct({GEMINI_API_KEY:'not-used'},d,[product],{now,fetchImpl:async()=>{calls++;throw Error('network API must not be called')}});
+  assert.equal(calls,0);
+  assert.equal(result.status,'ok');
+  assert.equal(result.product,product.name);
+  assert.equal(result.verdict,'favoravel');
+  assert.equal(result.sources.length,2);
+  assert.match(result.summary,/coletor/);
+  const stored=await d.prepare('SELECT product_id,score,verdict,sources_json FROM ai_product_research').first();
+  assert.equal(stored.product_id,product.id);
+  assert.equal(stored.verdict,'favoravel');
+  assert.equal(JSON.parse(stored.sources_json).length,2);
+ }finally{d.close()}
+});
+test('approved product without collector history reports insufficient data',async()=>{
+ const d=db();let calls=0;
+ try{
+  const result=await researchApprovedProduct({},d,[{id:'approved',name:'Approved product',link:'https://meli.la/abc123',visible:true}],{
+   fetchImpl:async()=>{calls++;throw Error('must not call an API')}
+  });
+  assert.equal(result.status,'warning');
+  assert.equal(result.verdict,'dados_insuficientes');
+  assert.equal(calls,0);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM ai_product_research').first()).total,1);
+ }finally{d.close()}
+});
+test('web citations reject unsafe or non-HTTPS URLs',()=>{
+ const sources=extractWebCitations({steps:[{content:[{annotations:[
+  {type:'url_citation',url:'https://reviews.example/item'},
+  {type:'url_citation',url:'http://reviews.example/item'},
+  {type:'url_citation',url:'https://127.0.0.1/private'},
+  {type:'other',url:'https://ignored.example/'},
+ ]}]}]});
+ assert.deepEqual(sources.map(source=>source.url),['https://reviews.example/item']);
 });
