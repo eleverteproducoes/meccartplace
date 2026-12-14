@@ -1803,6 +1803,29 @@ test('Maya video exports only the approved current version with current photos a
  } finally { d.close(); }
 });
 
+test('scheduled reference audit collects public competitor prices into D1',async t=>{
+ const {auditOfferReferences}=await import('../lib/offer-reference-audit.js');
+ const d=db();
+ try{
+  const site=await readSite(d),product=site.products.find(p=>p.visible);
+  const reference='https://www.magazinevoce.com.br/produto-exemplo';
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:15990,source:'magalu',referenceUrl:reference});
+  const listing={'@type':'Product',name:product.name,offers:{'@type':'Offer',priceCurrency:'BRL',price:'149.90',availability:'https://schema.org/InStock'}};
+  t.mock.method(globalThis,'fetch',async url=>{
+   assert.equal(new URL(url).href,reference);
+   return new Response('<script type="application/ld+json">'+JSON.stringify(listing)+'</script>',{headers:{'Content-Type':'text/html'}});
+  });
+  const result=await auditOfferReferences(d,site,Date.now());
+  assert.equal(result.checked,1);
+  assert.equal(result.collected,1);
+  const rows=await d.prepare('SELECT h.amount,h.checked_at,s.source,s.reference_url,s.note FROM offer_price_history h JOIN offer_price_sources s USING(observation_id) WHERE h.product_id=? ORDER BY h.checked_at DESC').bind(product.id).all();
+  assert.equal(rows.results[0].amount,14990);
+  assert.equal(rows.results[0].source,'magalu');
+  assert.equal(rows.results[0].reference_url,reference);
+  assert.match(rows.results[0].note,/Worker Cloudflare/);
+ }finally{d.close()}
+});
+
 test('Lucas requires two spaced failures for the exact listing and obeys the emergency brake', async t => {
  const { auditOfferReferences, inspectReference } = await import('../lib/offer-reference-audit.js');
  const { readStoreAutopilot, updateStoreAutopilot } = await import('../lib/store-autopilot.js');
