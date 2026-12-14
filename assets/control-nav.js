@@ -74,6 +74,8 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel} f
     }
   }
   if(editorialPreview){
+    const app=['/admin/aplicativo','Aplicativo do painel','Início',false];
+    if(!rows.some(row=>row[0]===app[0]))rows.push(app);
     const social=['/admin/previews-redes','Prévia das Redes','Marketing',false];
     if(!rows.some(row=>row[0]===social[0]))rows.push(social);
     const feed=['/admin/instagram-feed-preview','Prévia do Feed do Instagram','Marketing',false];

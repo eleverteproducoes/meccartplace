@@ -26,3 +26,7 @@ assets/*.png
 .dev.vars
 .dev.vars.*
 node_modules/
+
+# Ícones instaláveis do painel
+!assets/admin-app-192.png
+!assets/admin-app-512.png

@@ -4,6 +4,7 @@ export const adminModules={
  '/admin':add('Visão geral','Comece pelo que precisa de atenção, antes de abrir relatórios ou ferramentas.',[
   ['Ver prioridades','/admin/inteligencia#prioridades'],['Abrir revisões','/admin/revisoes#propostas']],
   [['acoes','O que fazer agora',true],['comando','Comando'],['auditoria','Auditoria'],['visao-operacional','Operação'],['trafego','Tráfego'],['produtos','Produtos']],3,'Tráfego e operação'),
+ '/admin/aplicativo':add('Aplicativo do painel','Instale o painel no computador ou celular e entre com seu login habitual.',[]),
  '/admin/inteligencia':add('Prioridades','Separe alertas observados, simulações e previsões. Simular não muda a operação.',[
   ['Ver prioridades','#prioridades'],['Consultar Radar de Mercado','/admin/mercado-radar',true]],
   [['prioridades','Prioridades'],['previsoes','Previsões'],['simulador','Simulador'],['resumo-executivo','Resumo executivo'],['relatorios-executivos','Relatórios']],3,'Resumo e relatórios'),
@@ -63,7 +64,7 @@ export const adminModules={
   ['Diagnosticar ofertas','#diagnostico-ofertas'],['Consultar serviços','#servicos']],
   [['diagnostico-ofertas','Automação de ofertas'],['consumo-gemini','Consumo Gemini',true],['servicos','Serviços do painel']]),
 };
-export const previewOnlyRoutes=new Set(['/admin/mercado-radar','/admin/radares-agentes','/admin/bases-agentes','/admin/previews-redes','/admin/instagram-feed-preview']);
+export const previewOnlyRoutes=new Set(['/admin/aplicativo','/admin/mercado-radar','/admin/radares-agentes','/admin/bases-agentes','/admin/previews-redes','/admin/instagram-feed-preview']);
 export const oldTabAliases={importar:'catalogo',aparencia:'conteudo',seo:'conteudo',versoes:'conteudo'};
 
 export function panelLabel(raw){return String(raw||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/^[^a-z0-9]+/,'').replace(/\s+/g,' ');}

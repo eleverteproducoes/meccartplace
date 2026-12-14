@@ -19,7 +19,7 @@ ${preview ? '<script type="module" src="/assets/admin-workdesk.js"></script>' : 
 <script src="/assets/operator-queue.js" type="module"></script>
 <script src="/assets/admin-funnel.js" defer></script><script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
-${sidebar('/admin')}
+${sidebar('/admin',{appPreview:preview})}
 <main id="visao-geral">
   <header class="page-header dashboard-header">
     <div class="dashboard-title">
