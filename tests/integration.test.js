@@ -22,7 +22,7 @@ import { decisionMemory, measureDecisionMemory } from '../lib/decision-memory.js
 import { publicProductPhotos, searchPublicGallery } from '../lib/public-gallery.js';
 import { ensureTeam, runAgent, runAgentTask, runTeamRound, teamStatus, reviewAgentUpdate } from '../lib/ai-team.js';
 import { instagramOffer } from '../assets/marketing-model.js';
-import { priceHistory, recordPrice } from '../lib/offer-history.js';
+import { ensureOfferHistory, priceHistory, recordPrice } from '../lib/offer-history.js';
 import { oauthRedirect } from '../lib/meli-oauth.js';
 import { onRequestGet as startOAuth } from '../functions/admin/oauth/start.js';
 import { ensureSocial, listSocial, saveOAuthToken, socialAccessToken } from '../lib/social-oauth.js';
@@ -2081,48 +2081,46 @@ test('assisted publication requires approval, listing media and fresh price and 
  } finally { d.close(); }
 });
 
-test('public web product research stays off until explicitly enabled',async()=>{
+test('product price evaluation uses collector history without paid search',async()=>{
  const d=db();let calls=0;
+ const now=Date.now();
+ const product={id:'approved-product',name:'Approved product',category:'Eletrônicos',visible:true,link:'https://meli.la/abc123'};
  try{
-  const result=await researchApprovedProduct({GEMINI_API_KEY:'test-key'},d,[{id:'approved',name:'Approved product',visible:true}],{fetchImpl:async()=>{calls++;throw Error('must not search')}});
-  assert.equal(result.status,'disabled');
+  await ensureOfferHistory(d);
+  for(const [offset,amount,url] of [
+   [6,12900,'https://loja-a.example/produto'],
+   [5,12500,'https://loja-b.example/produto'],
+   [4,12300,'https://loja-a.example/produto'],
+   [3,12200,'https://loja-b.example/produto'],
+   [0,10900,'https://loja-a.example/produto'],
+  ]){
+   const id=crypto.randomUUID(),checked=now-offset*86400000;
+   await d.prepare('INSERT INTO offer_price_history(product_id,affiliate_link,observation_id,amount,checked_at) VALUES(?,?,?,?,?)').bind(product.id,product.link,id,amount,checked).run();
+   await d.prepare('INSERT INTO offer_price_sources(observation_id,source,reference_url,note,updated_at) VALUES(?,?,?,?,?)').bind(id,'manual',url,'collector',checked).run();
+  }
+  const result=await researchApprovedProduct({GEMINI_API_KEY:'not-used'},d,[product],{now,fetchImpl:async()=>{calls++;throw Error('network API must not be called')}});
   assert.equal(calls,0);
-  assert.equal((await d.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ai_product_research'").first()),null);
- }finally{d.close()}
-});
-test('grounded research evaluates only visible catalog items and stores cited results',async()=>{
- const d=db();let requestBody;
- const product={id:'approved-product',name:'Approved product',category:'Eletrônicos',visible:true};
- const hidden={id:'hidden-product',name:'Hidden product',category:'Eletrônicos',visible:false};
- const payload={steps:[{type:'model_output',content:[{type:'text',text:JSON.stringify({
-  score:84,verdict:'cautela',summary:'Especificações confirmadas; há um risco recorrente relatado.',
-  strengths:['Especificações coincidem com o fabricante.'],risks:['Há relatos recorrentes de falha.'],
- }),annotations:[
-  {type:'url_citation',url:'https://fabricante.example/produto',title:'Fabricante'},
-  {type:'url_citation',url:'http://127.0.0.1/private',title:'Localhost'},
- ]}]}]};
- try{
-  const result=await researchApprovedProduct({PUBLIC_WEB_RESEARCH_ENABLED:'1',GEMINI_API_KEY:'test-key'},d,[hidden,product],{
-   now:Date.UTC(2026,11,14),
-   fetchImpl:async(url,options)=>{
-    assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/interactions');
-    assert.equal(options.headers['x-goog-api-key'],'test-key');
-    requestBody=JSON.parse(options.body);
-    return new Response(JSON.stringify(payload),{status:200,headers:{'Content-Type':'application/json'}});
-   },
-  });
-  assert.equal(requestBody.tools[0].type,'google_search');
-  assert.match(requestBody.input,/Approved product/);
   assert.equal(result.status,'ok');
   assert.equal(result.product,product.name);
-  assert.equal(result.score,84);
-  assert.equal(result.sources.length,1);
-  assert.equal(result.sources[0].url,'https://fabricante.example/produto');
+  assert.equal(result.verdict,'favoravel');
+  assert.equal(result.sources.length,2);
+  assert.match(result.summary,/coletor/);
   const stored=await d.prepare('SELECT product_id,score,verdict,sources_json FROM ai_product_research').first();
   assert.equal(stored.product_id,product.id);
-  assert.equal(stored.score,84);
-  assert.equal(stored.verdict,'cautela');
-  assert.equal(JSON.parse(stored.sources_json).length,1);
+  assert.equal(stored.verdict,'favoravel');
+  assert.equal(JSON.parse(stored.sources_json).length,2);
+ }finally{d.close()}
+});
+test('approved product without collector history reports insufficient data',async()=>{
+ const d=db();let calls=0;
+ try{
+  const result=await researchApprovedProduct({},d,[{id:'approved',name:'Approved product',link:'https://meli.la/abc123',visible:true}],{
+   fetchImpl:async()=>{calls++;throw Error('must not call an API')}
+  });
+  assert.equal(result.status,'warning');
+  assert.equal(result.verdict,'dados_insuficientes');
+  assert.equal(calls,0);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM ai_product_research').first()).total,1);
  }finally{d.close()}
 });
 test('web citations reject unsafe or non-HTTPS URLs',()=>{
