@@ -92,7 +92,7 @@
     analyst: { task: 'supervise_team', btn: 'Supervisionar prazos (SLA)', extra: { task: 'daily_digest', btn: 'Gerar resumo diário' }, links: [['Financeiro', '/admin/financeiro'], ['Sala do Conselho', '/admin/sala']] },
     partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },
   };
-  const names = { ceo:'CEO · Revisão executiva', researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site', partnerhunter: 'Gabriel · Caçador de Parcerias' };
+  const names = { ceo:'CEO · Revisão executiva', researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Marca e Redes', publisher: 'Helena · Revisora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site', partnerhunter: 'Gabriel · Caçador de Parcerias' };
   let busy = false;
   let workingId = null;
   let activeFilter = 'all';

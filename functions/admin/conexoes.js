@@ -22,7 +22,7 @@ export function onRequestGet() {
 ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'],['canais','Canais e conexões']])}
 <section id="agentes-sociais" class="card panel" aria-labelledby="social-team-title">
   <div class="panel-header">
-    <div><h2 id="social-team-title">Equipe de redes</h2><p class="hint">Briefing, produção da Maya, revisão e envio manual.</p></div>
+    <div><h2 id="social-team-title">Equipe de redes</h2><p class="hint">Maya lidera a marca e o calendário editorial. Helena faz a revisão final. A equipe prepara rascunhos; o envio continua manual.</p></div>
     <div class="actions">
       <button id="social-team-refresh" type="button" class="btn btn-outline-secondary">Atualizar equipe</button>
       
