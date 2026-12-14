@@ -252,3 +252,31 @@ test('bio Preview shows the single exact affiliate offer; the production bio doe
  sql.exec("UPDATE marketing_campaigns SET status='paused'");
  assert.doesNotMatch(await (await bio({request,env})).text(),/Ver anúncio conferido/);
 });
+
+test('Feed Preview renders a live, reviewed campaign without contacting Meta or enabling publishing',async()=>{
+ const {onRequestGet:feed}=await import('../functions/admin/instagram-feed-preview.js');
+ const {buildFeedPreview}=await import('../lib/instagram-feed-preview.js');
+ const {approveExistingVitrine}=await import('../lib/automatic-publication.js');
+ const {publicationFingerprint}=await import('../lib/review-publication.js');
+ const {ensureBrandSelection}=await import('../lib/brand-selection.js');
+ const {db,sql,add}=await fixture();
+ await add(old,true);await ensureBrandSelection(db);
+ sql.exec("UPDATE catalog_brand_selection SET status='approved' WHERE id='lattafa'");
+ sql.prepare("UPDATE catalog_product_selection SET status='approved',brand_version=1,partner='mercadolivre',seller='Vendedor confirmado',affiliate=?,listing=? WHERE id='lattafa-asad'")
+  .run(product.link,'https://produto.mercadolivre.com.br/MLB-123456789');
+ assert.equal(await confirm(db),true);
+ const env={TRAFFIC_DB:db};
+ const request=new Request(LINK_GUARD_PREVIEW+'/admin/instagram-feed-preview');
+ assert.match(await (await feed({request,env})).text(),/Nenhuma campanha orgânica/);
+ assert.equal((await feed({request:new Request('https://meccartplace.pages.dev/admin/instagram-feed-preview'),env})).status,404);
+ assert.deepEqual(await approveExistingVitrine(db,{id:old.id,version:await publicationFingerprint(old),url:product.link,now}),{published:true});
+ const preview=await (await feed({request,env})).text();
+ assert.match(preview,/@meccartplace/);assert.ok(preview.includes('/assets/instagram-card-v1.jpg'));
+ assert.match(preview,/toque no link da bio/);assert.match(preview,/https:\/\/meli\.la\/TestAsad123/);
+ assert.doesNotMatch(preview,/Nenhuma campanha orgânica/);
+ const mock={name:product.name,url:product.link,listing:'https://produto.mercadolivre.com.br/MLB-123456789'};
+ assert.equal(buildFeedPreview({...mock,caption:'Vá para o link do Story'}),null);
+ assert.equal(buildFeedPreview({...mock,caption:'Acesse https://outro.link/a'}),null);
+ sql.exec("UPDATE marketing_campaigns SET status='paused'");
+ assert.match(await (await feed({request,env})).text(),/Nenhuma campanha orgânica/);
+});

@@ -15,3 +15,9 @@ O destaque usa apenas o texto aprovado com aviso de afiliação, sem puxar fotos
 **Instagram:** consulta de permissão, nunca publicação. A conexão padrão usa Facebook Login e não solicita `instagram_content_publish`. Ter o escopo concedido não prova que se trata do perfil correto ou que a peça está pronta. Não enviar para o Instagram enquanto não houver autorização técnica para a conta da marca e um formato final aprovado com destino clicável. Comentários continuam manuais.
 
 **Autorizar publicação na Meta** abre o consentimento apenas quando escolhido pelo administrador no Preview. Solicita o escopo de publicação pelo aplicativo existente. A conexão só é substituída se o novo token retornar a permissão e o perfil profissional exato `@meccartplace`. Isso não posta e não ativa o envio automático.
+
+## Simulação do Feed
+
+A Sala oferece **Simular post no Feed**, uma prévia autenticada que só aparece no Preview. Quando uma campanha orgânica está visível, apresenta o cartão JPEG da marca (sem foto de fornecedor), a legenda proposta e o anúncio exato no link da bio de teste. O cartão e a chamada são material para aprovação final, não reaproveitamento tácito de uma decisão para Stories. Um texto de Story ou com outro URL não ganha simulação. Pausar, encerrar, revogar a revisão ou perder a prova oculta a campanha da prévia da publicação e a retira do destaque na bio.
+
+Esta entrega não envia mídia, nem faz um post público. Antes de uma ativação real, o perfil precisa apontar para a bio de produção com os mesmos controles, o criativo final e o canal precisam ser aprovados, e o ambiente de produção precisa de autorização separada. O piloto não ativa anúncios ou respostas automáticas.

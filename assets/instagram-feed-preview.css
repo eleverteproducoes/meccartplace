@@ -1,0 +1,12 @@
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#151217;color:#fcf6ee}
+body{margin:0;padding:clamp(1rem,5vw,3rem)}
+main{max-width:42rem;margin:auto}
+a{color:#f1ce8a;text-underline-offset:.2em}
+a:focus-visible,summary:focus-visible{outline:2px solid #f1ce8a;outline-offset:.25rem}
+.flag{color:#f1ce8a;border:1px solid #7d6343;border-radius:100px;display:inline-block;padding:.3rem .9rem}
+article{padding:1rem;border:1px solid #674d46;border-radius:1rem;margin:1.25rem 0;background:#1e191e}
+h1,h2,h3{line-height:1.2}
+img{display:block;width:min(100%,31rem);height:auto;border-radius:.65rem;margin:auto}
+.caption{white-space:pre-wrap}
+summary{margin-top:1rem;cursor:pointer}
+code{overflow-wrap:anywhere}

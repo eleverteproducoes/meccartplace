@@ -60,7 +60,7 @@ export async function onRequestGet({ env,request }) {
     } catch {}
   }
 
-  const editorial=request&&vitrinePreviewOrigin(request.url)?await automaticVitrine(db).catch(()=>[]):[];
+  const editorial=request&&vitrinePreviewOrigin(request.url)?await automaticVitrine(db,{details:true}).catch(()=>[]):[];
   const visible = (site.products || []).filter((p) => p.visible);
   const cards = [];
   const seen = new Set();
@@ -151,7 +151,7 @@ body{margin:0;min-height:100vh;background:#0e1015;color:#f8fafc;font:15px/1.45 s
   <p>Ofertas conferidas e destaques dos Stories &amp; Reels</p>
 </header>
 ${editorial.length?`<section aria-label="Campanhas aprovadas"><h2>Da nossa vitrine</h2>${editorial.map(item=>
-  `<a class="card" href="${esc(item.url)}" target="_blank" rel="noopener sponsored"><div class="info"><span class="tag">Link de afiliado</span><strong>${esc(item.title)}</strong><small>Ver anúncio conferido</small></div><span aria-hidden="true">↗</span></a>`
+  `<a class="card" href="${esc(item.url)}" target="_blank" rel="noopener sponsored"><div class="info"><span class="tag">Link de afiliado</span><strong>${esc(item.name||item.title)}</strong><small>Ver anúncio conferido</small></div><span aria-hidden="true">↗</span></a>`
  ).join('')}</section>`:''}
 ${cards.map((c) => `<a class="card" href="${c.href}">${c.img ? `<img src="${esc(c.img)}" alt="${esc(c.title)}">` : ''}<div class="info"><span class="tag">${esc(c.badge)}</span><strong>${esc(c.title)}</strong><small>${esc(c.subtitle)}</small></div><span>↗</span></a>`).join('')}
 ${waHref ? `<a class="cta-vip" href="${waHref}" target="_blank" rel="noopener noreferrer">Pedir ofertas pelo WhatsApp</a>` : ''}

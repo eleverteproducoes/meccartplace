@@ -37,6 +37,7 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
   <p class="hint">Vitrine: só novas aprovações finais de editoriais e ofertas entram no teste. Instagram: nenhum envio automático foi habilitado.</p>
   <div class="actions"><a class="btn btn-outline-secondary" href="/#editorial-aprovado">Abrir vitrine Preview</a>
   <a class="btn btn-outline-secondary" href="/links">Ver página da bio (Preview)</a>
+  <a class="btn btn-outline-secondary" href="/admin/instagram-feed-preview">Simular post no Feed</a>
   <button class="btn btn-outline-secondary" type="button" id="pub-meta-check">Checar permissão do Instagram</button>
   <a class="btn btn-outline-secondary" href="/admin/social-data?action=start&amp;publishing=1">Autorizar publicação na Meta ↗</a></div>
   <p id="pub-meta-status" class="hint" role="status"></p>
