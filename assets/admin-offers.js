@@ -230,8 +230,12 @@ async function load() {
       if (!p.visible) continue;
       const official = o.offers?.[p.id];
       const health = healthMap.get(p.id);
-      const verifiedAmount = health?.price ? health.price / 100 : (official && Number.isFinite(official.price) ? official.price : 0);
-      const sourceLabel = health?.source ? (SOURCE_LABELS[health.source] || health.source) : (official ? 'Monitor oficial' : 'Pendente');
+      const latestSource = health?.comparison?.sources?.[0];
+      const rawCents = health?.amount || health?.price || latestSource?.amount || 0;
+      const verifiedAmount = rawCents ? rawCents / 100 : (official && Number.isFinite(official.price) ? official.price : 0);
+      const sourceLabel = health?.source
+        ? (SOURCE_LABELS[health.source] || health.source)
+        : (latestSource ? `${SOURCE_LABELS[latestSource.source] || latestSource.source} (ERP)` : (official ? 'Monitor oficial' : 'Pendente'));
 
       if (rows) {
         const latestCheck = Array.isArray(health?.referenceChecks) && health.referenceChecks.length
@@ -392,5 +396,6 @@ document.addEventListener('admin-workspace-change',e=>{
   if(e.detail==='historico-precos')fetchSeries();
 });
 load();
+
 
 
