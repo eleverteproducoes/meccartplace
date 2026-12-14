@@ -3,7 +3,7 @@ import { LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { socialAccessToken } from '../../lib/social-oauth.js';
 
 export const instagramAccessMessages=Object.freeze({
- 'approved':'A Meta confirmou a permissão e a conta @meccartplace. O envio real continua desligado no Preview.',
+ 'approved':'A Meta confirmou a permissão e a conta @meccartplace. O Feed exige seu clique explícito na prévia final e um destino conferido.',
  'missing-scope':'A Meta não incluiu a permissão de publicar (instagram_content_publish) na conexão atual. Confira o acesso do aplicativo MECCARTPLACE Social no painel da Meta.',
  'declined':'A Meta registrou a permissão de publicar como recusada. O acesso de leitura continua separado.',
  'expired-scope':'A permissão de publicar expirou. Reconecte @meccartplace no Preview.',

@@ -20,7 +20,7 @@ if(publication){
   'declined':'A Meta registrou a permissão como recusada. A conexão anterior foi preservada.',
   'expired-scope':'A permissão retornou expirada. A conexão anterior foi preservada.',
   'unavailable':'A Meta não confirmou as permissões do novo login. A conexão anterior foi preservada.',
-  granted:'Permissão verificada para @meccartplace. O envio automático continua desligado.'};
+  granted:'Permissão verificada para @meccartplace. A publicação só acontece com seu clique no cartão final.'};
  if(metaStatus&&Object.hasOwn(metaResultText,metaResult))metaStatus.textContent=metaResultText[metaResult];
  if(meta)meta.onclick=async()=>{
   meta.disabled=true;metaStatus.textContent='Consultando permissão na Meta…';
@@ -139,7 +139,7 @@ if(publication){
    controls.hidden=false;loaded=true;render();
    if(!keepStatus)status.textContent=focus&&!rows.some(r=>r.id===focus)?
     'A proposta solicitada não está entre as versões atuais.':
-    'A fila segue a última decisão. O Instagram continua manual.';
+    'A fila segue a última decisão. O registro manual não envia nada à rede.';
   }catch(e){status.textContent=e.message;list.replaceChildren();controls.hidden=true;loaded=false;}
   finally{busy=false;refresh.disabled=false;}
  }

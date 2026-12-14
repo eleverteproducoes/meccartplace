@@ -34,9 +34,10 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
   <button type="button" id="pub-decisions-refresh" class="btn btn-outline-secondary">Atualizar decisões</button></div>
  <details class="pub-decision-row route-options">
   <summary>Configuração dos canais e simulação</summary>
-  <p class="hint">Vitrine Preview: só a versão aprovada e com as conferências em dia. Instagram: o envio continua manual.</p>
+  <p class="hint">Vitrine Preview: só a versão aprovada e com as conferências em dia. O registro manual não publica na rede. Para o Feed, confira a peça no envio em um clique.</p>
   <div class="actions"><a class="btn btn-outline-secondary" href="/#editorial-aprovado">Abrir vitrine Preview</a>
   <a class="btn btn-outline-secondary" href="/links">Ver página da bio (Preview)</a>
+  <a class="btn btn-outline-secondary" href="/admin/instagram-feed-preview">Publicar Feed em um clique</a>
   <a class="btn btn-outline-secondary" id="pub-feed-preview" href="/admin/previews-redes">Abrir Prévia das Redes</a>
   <button class="btn btn-outline-secondary" type="button" id="pub-meta-check">Checar permissão do Instagram</button>
   <a class="btn btn-outline-secondary" href="/admin/social-data?action=start&amp;publishing=1">Autorizar publicação na Meta ↗</a></div>

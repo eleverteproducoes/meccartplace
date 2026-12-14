@@ -142,6 +142,7 @@ ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'
 <summary>Configurar canais e conexões</summary>
 <section>
   <h2>Integração OAuth (Instagram / Meta)</h2>
+  ${preview?'<p><strong>Publicação pelo app:</strong> Instagram Feed usa a autorização Meta. Facebook, TikTok, YouTube e WhatsApp ainda não têm envio direto por aqui. Um perfil salvo é um atalho de leitura, não uma autorização de publicação.</p><p><a href="/admin/instagram-feed-preview">Conferir publicações em um clique</a></p>':''}
   <p id="social-oauth-status" role="status">Verificando credenciais…</p>
   <p class="hint">URL de redirecionamento (Callback): <code id="social-callback">…</code></p>
   <div class="actions">
