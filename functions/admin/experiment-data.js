@@ -1,3 +1,4 @@
+import { ensureCampaignPace, paceError, PACE_PREVIEW } from '../../lib/campaign-pace.js';
 import { requestCreative } from '../../lib/social-creative.js';
 import { createLattafaAsadPilot, experiments, saveExperiment } from '../../lib/experiments.js';
 import { productId } from '../../assets/marketing-model.js';
@@ -25,6 +26,7 @@ export async function onRequestPost(context) {
   if (!body) return json({ error: 'Dados ausentes.' }, 400);
   try {
     if (body.action === 'create_ab_pilot') {
+      if(new URL(request.url).origin===PACE_PREVIEW)await ensureCampaignPace(env.TRAFFIC_DB);
       await createLattafaAsadPilot(env.TRAFFIC_DB);
       return onRequestGet(context);
     }
@@ -35,7 +37,8 @@ export async function onRequestPost(context) {
       if (row) await requestCreative(env.TRAFFIC_DB, { campaignId: row.campaign_id, requester: 'experiment', reference: body.id }).catch(() => {});
     }
     return onRequestGet(context);
-  } catch {
-    return json({ error: 'Não foi possível registrar o teste.' }, 503);
+  } catch(error) {
+    const paced=paceError(error);
+    return json({ error: paced||'Não foi possível registrar o teste.' }, paced?409:503);
   }
 }

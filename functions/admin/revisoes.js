@@ -1,3 +1,4 @@
+import { decisionAreas } from '../../assets/decision-model.js';
 import { operationRail } from '../../lib/operation-nav.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
@@ -21,6 +22,10 @@ ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências'
  <button class="btn btn-outline-secondary" type="button" data-review-view="history" aria-pressed="false">Histórico</button>
  <button class="btn btn-outline-secondary" type="button" data-review-view="changes" aria-pressed="false">Mudou desde a última revisão</button>
  </div>`:''}
+ ${modern?`<div class="actions review-view-switch" id="review-area-filters" role="group" aria-label="Áreas de decisão">
+  <button class="btn btn-outline-secondary" data-area="" type="button" aria-pressed="true">Todas as áreas</button>
+  ${Object.entries(decisionAreas).map(([key,title])=>`<button class="btn btn-outline-secondary" data-area="${key}" type="button" aria-pressed="false">${title}</button>`).join('')}
+ </div><p class="hint">A área indica o que está sendo decidido. Use Pendentes ou Histórico para mudar a situação.</p>`:''}
  <div class="decision-filters">
  <label>Buscar proposta<input id="review-search" type="search" class="form-control" placeholder="Produto ou proposta"></label>
  ${modern?'<details class="review-comparison review-filters-extra"><summary>Mais filtros</summary>':''}

@@ -1,3 +1,4 @@
+import { ensureCampaignPace, paceError } from '../../lib/campaign-pace.js';
 import { ensureBrandSelection } from '../../lib/brand-selection.js';
 import { releaseFacts } from '../../lib/release-facts.js';
 import { campaignReviewPermits } from '../../lib/review-publication-choice.js';
@@ -15,6 +16,7 @@ export async function onRequestPost({env,request}){
  const body=await request.json().catch(()=>null);if(!body)return fail('Dados inválidos.',400);
  try{
   const db=env.TRAFFIC_DB;
+  if(new URL(request.url).origin===LINK_GUARD_PREVIEW)await ensureCampaignPace(db);
   if(body.action==='finish_drafts'){
    if(new URL(request.url).origin!=='https://feature-control-theme.meccartplace.pages.dev')return fail('Disponível apenas no Preview.',404);
    await ensureMarketing(db);
@@ -35,5 +37,5 @@ export async function onRequestPost({env,request}){
   }
   if(!await saveCampaign(db,body.campaign,body.version))return fail('Confira os campos, o produto e a versão da campanha.',409);
   return onRequestGet({env,request});
- }catch{return fail('Não foi possível salvar.',503)}
+ }catch(error){const blocked=paceError(error);return fail(blocked||'Não foi possível salvar.',blocked?409:503)}
 }

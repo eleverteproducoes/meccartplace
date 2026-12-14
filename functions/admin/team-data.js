@@ -1,4 +1,5 @@
 ﻿import { guardedCreative, LINK_GATE_ERROR, LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
+import { ensureCampaignPace } from '../../lib/campaign-pace.js';
 import { reviewViews } from '../../lib/review-versions.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import {
@@ -111,6 +112,10 @@ export async function onRequestPost({ request, env }) {
     const ok = await setAgent(env.TRAFFIC_DB, body.id, Boolean(body.enabled), Number(body.interval));
     if (!ok) return Response.json({ error: 'Configuração inválida.' }, { status: 400 });
     return await respond();
+  }
+  if(origin===REVIEW_PREVIEW&&['run','agent_task','creative_demand'].includes(body.action)){
+    try{await ensureCampaignPace(env.TRAFFIC_DB);}
+    catch{return Response.json({error:'Limites de campanha indisponíveis. Nenhuma ação foi executada.'},{status:503});}
   }
   if (body.action === 'run') {
     const ids = body.id === 'all' ? AGENT_DEFS.map((a) => a.id) : [body.id];

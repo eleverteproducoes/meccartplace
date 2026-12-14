@@ -1,5 +1,5 @@
 ﻿import { creativeReview } from './social-creative.js';
-import { agentNames, impactNames, decisionNames, matchesDecision, catalogChangeKinds } from './decision-model.js';
+import { agentNames, impactNames, decisionNames, matchesDecision, catalogChangeKinds, decisionAreas, decisionArea } from './decision-model.js';
 
 const $ = id => document.getElementById(id);
 const requested = new URLSearchParams(location.search).get('id');
@@ -15,6 +15,9 @@ const viewSwitch=$('review-view-switch');
 const modern=Boolean(viewSwitch);
 const viewButtons=modern?[...viewSwitch.querySelectorAll('[data-review-view]')]:[];
 const query=new URLSearchParams(location.search);
+const areaFilters=$('review-area-filters');
+const areas=areaFilters?[...areaFilters.querySelectorAll('[data-area]')]:[];
+let selectedArea=!requested&&modern&&Object.hasOwn(decisionAreas,query.get('area'))?query.get('area'):'';
 let view=modern&&['pending','history','changes'].includes(query.get('view'))?query.get('view'):'pending';
 let subject=modern&&view==='history'&&/^[a-f0-9]{64}$/.test(query.get('assunto')||'')?query.get('assunto'):'';
 
@@ -233,6 +236,11 @@ function render(item) {
   section.tabIndex = -1;
   section.dataset.focused = String(item.id === requested || Boolean(requested && item.selected_match));
   const meta = element('div', undefined, 'decision-meta');
+  if(modern){
+   const area=decisionArea(item),badge=element('span',decisionAreas[area],'decision-pill ops-state');
+   badge.dataset.intent=area==='marketing'?'decision':area==='product'?'ready':'audit';
+   meta.append(badge);
+  }
   meta.append(element('span', agentNames[item.author_id] || item.author_id, 'decision-pill'),
     element('span', impactNames[preview.impact], 'decision-pill'),
     element('span', preview.result.label, 'decision-pill decision-status'));
@@ -420,8 +428,20 @@ function render(item) {
 function renderFiltered() {
   const [agent, impact, status] = filters.map(id => $(id).value);
   const term = normalize($('review-search').value.trim());
-  const visible = queue.filter(item => (!subject || item.versionGroup===subject) && (matchesDecision(item, { agent, impact, status }) || (agent && item.occurrences?.some(x=>x.author_id===agent) && matchesDecision(item, { agent:'', impact, status }))) &&
+  const matches = queue.filter(item => (!subject || item.versionGroup===subject) && (matchesDecision(item, { agent, impact, status }) || (agent && item.occurrences?.some(x=>x.author_id===agent) && matchesDecision(item, { agent:'', impact, status }))) &&
     normalize([item.title, item.preview.product?.title, item.preview.product?.category].join(' ')).includes(term));
+  const visible=selectedArea?matches.filter(item=>decisionArea(item)===selectedArea):matches;
+  const topics=new Map();
+  for(const item of matches){
+   const area=decisionArea(item);
+   if(!topics.has(area))topics.set(area,new Set());
+   topics.get(area).add(item.versionGroup||item.id);
+  }
+  for(const b of areas){
+   const key=b.dataset.area,count=key?(topics.get(key)?.size||0):new Set(matches.map(i=>i.versionGroup||i.id)).size;
+   b.textContent=(decisionAreas[key]||'Todas as áreas')+' · '+count;
+   b.setAttribute('aria-pressed',String(key===selectedArea));
+  }
   const groups=new Map();
   for(const item of visible){
     const key=modern&&item.versionGroup?item.versionGroup:item.id;
@@ -454,7 +474,7 @@ function renderFiltered() {
     const button=element('button',undefined,'team-entry');
     button.type='button';button.setAttribute('aria-controls','review-detail');
     button.append(element('strong',label || item.preview.product?.title || item.title),
-      element('span',[decisionNames[item.kind],item.preview.result.label,item.duplicateCount?'+'+item.duplicateCount+' idêntica(s)':'',
+      element('span',[modern?decisionAreas[decisionArea(item)]:'',decisionNames[item.kind],item.preview.result.label,item.duplicateCount?'+'+item.duplicateCount+' idêntica(s)':'',
         item.versionChanges?.length?'Nova versão':'',modern?clock.format(item.created_at):''].filter(Boolean).join(' · ')));
     button.onclick=()=>select(item,true);buttons.set(item.id,button);
     return button;
@@ -519,6 +539,10 @@ async function load(message, tone) {
   }
 }
 
+for(const b of areas)b.addEventListener('click',()=>{
+ if(loading||reviewing)return;
+ selectedArea=b.dataset.area;selectedId=null;renderFiltered();
+});
 for (const id of filters) $(id).addEventListener('change', renderFiltered);
 $('review-search').addEventListener('input', renderFiltered);
 $('review-refresh').onclick = () => load();

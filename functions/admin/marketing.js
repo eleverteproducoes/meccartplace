@@ -2,7 +2,7 @@ import { operationRail } from '../../lib/operation-nav.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet({request}={}){
 const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
-return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script>${preview ? '<script type="module" src="/assets/affiliate-reconciliation-ui.js"></script><script type="module" src="/assets/marketing-flow-ui.js"></script><script type="module" src="/assets/shopee-links-ui.js"></script><script type="module" src="/assets/affiliate-link-guard-ui.js"></script><link rel="stylesheet" href="/assets/organic-editorial.css"><script type="module" src="/assets/organic-editorial-ui.js"></script>' : ''}</head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
+return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script>${preview ? '<script type="module" src="/assets/affiliate-reconciliation-ui.js"></script><script type="module" src="/assets/marketing-flow-ui.js"></script><script type="module" src="/assets/campaign-pace-ui.js"></script><script type="module" src="/assets/shopee-links-ui.js"></script><script type="module" src="/assets/affiliate-link-guard-ui.js"></script><link rel="stylesheet" href="/assets/organic-editorial.css"><script type="module" src="/assets/organic-editorial-ui.js"></script>' : ''}</head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
 <header class="page-header"><div><h1>Marketing</h1><p>Crie campanhas, divulgue seus links e acompanhe resultados.</p></div><div class="actions">${preview?'<a class="btn btn-outline-primary" href="#editorial">Editorial orgânico</a>':''}<button type="button" id="marketing-new" class="btn btn-primary" disabled>+ Nova campanha</button></div></header>
 ${preview?operationRail('ready'):''}
 ${workspaceLinks([...(preview ? [['fluxo','Próximo passo'],['editorial','Editorial orgânico'],['links-shopee','Links Shopee'],['links-afiliado','Links de afiliado'],['conciliacao','Conciliação']] : []),['campanhas','Campanhas'],['experimentos','Experimentos'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']])}
@@ -10,6 +10,20 @@ ${workspaceLinks([...(preview ? [['fluxo','Próximo passo'],['editorial','Editor
 <p id="marketing-message" class="admin-loading" role="status">Buscando campanhas…</p><div id="marketing-metrics" class="metrics"></div>
 ${preview ? `<section id="fluxo" class="card panel">
  <div class="panel-header"><div><h2>Próximo passo do marketing</h2><p class="hint">Veja primeiro o que está esperando sua decisão ou impedindo uma campanha de avançar.</p></div><button type="button" id="flow-refresh" class="btn btn-outline-secondary">Atualizar fluxo</button></div>
+ <section id="ritmo-campanhas" class="flow-priority" aria-labelledby="pace-title">
+  <div class="panel-header"><h3 id="pace-title">Ritmo das campanhas <span class="ops-state" data-intent="decision" data-pace="level">…</span></h3><button type="button" class="btn btn-outline-secondary" data-intent="audit" data-pace="refresh">Atualizar ritmo</button></div>
+  <p class="hint" data-pace="counts"></p><p data-pace="limits"></p><p class="hint" data-pace="next"></p>
+  <p class="hint">Campanhas já ativas não são encerradas pela trava. Mídia paga não é liberada por este controle.</p>
+  <details class="flow-more"><summary>Sinais de demanda e mudança de nível</summary>
+   <p data-pace="signals"></p><p class="hint" data-pace="advance"></p>
+   <form data-pace="form" class="actions" hidden>
+    <label>Mudança de nível<select data-pace="direction" class="form-select" required></select></label>
+    <label>Motivo da decisão<input data-pace="reason" class="form-control" minlength="8" maxlength="240" required></label>
+    <button type="submit" class="btn btn-outline-secondary" data-intent="decision" data-pace="submit">Registrar novo limite</button>
+   </form>
+   <details data-pace="log" hidden><summary>Histórico de mudanças</summary><ul data-pace="history"></ul></details>
+  </details><p role="status" data-pace="note">Consultando o ritmo…</p>
+ </section>
  <p id="flow-status" class="hint" role="status">Carregando as etapas…</p>
  <div id="flow-filters" class="actions" aria-label="Etapas do marketing" role="group" hidden>
   <button type="button" class="btn btn-outline-secondary" data-flow="review" aria-pressed="true">Revisar</button>

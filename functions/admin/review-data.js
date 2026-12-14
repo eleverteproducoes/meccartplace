@@ -1,3 +1,4 @@
+import { ensureCampaignPace, paceError } from '../../lib/campaign-pace.js';
 import { ensurePublicationTimeline } from '../../lib/publication-timeline.js';
 ﻿import { archiveOlderReview, reviewViews } from '../../lib/review-versions.js';
 import { claimReview, ensureReviewDedupe, releaseReview, reviewHandle, REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
@@ -54,7 +55,7 @@ export async function onRequestPost({request,env}){
  try{
   if(new URL(request.url).origin===REVIEW_PREVIEW){
    await ensureTeam(db);
-   await ensureTeam(db);
+   if(body.approve)await ensureCampaignPace(db);
    await ensurePublicationTimeline(db);
    const entry=await reviewRepresentative(db,body.id);
    if(!entry || entry.id!==body.id)return json({error:'Esta ocorrência não pode ser revisada separadamente. Atualize e abra o cartão principal.'},409);
@@ -72,6 +73,7 @@ export async function onRequestPost({request,env}){
   const item=await env.TRAFFIC_DB.prepare('SELECT status, detail FROM ai_proposals WHERE id=?').bind(body.id).first();
   return json({ok:true,status:item?.status,detail:item?.detail});
  }catch(error){
+  const paced=paceError(error);if(paced)return json({error:paced},409);
   if(error?.message?.startsWith('A oferta mudou ou expirou.')||error?.message?.startsWith('A proposta ainda precisa')||error?.message?.startsWith('A vitrine mudou')||error?.message?.startsWith('A proposta contém'))return json({error:error.message},409);
   return json({error:'Não foi possível concluir a revisão.'},503);
  }finally{

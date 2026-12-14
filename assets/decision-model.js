@@ -9,6 +9,20 @@ export const impactNames = {
   seo: 'SEO & Textos', marketing: 'Marketing & Criativos', audit: 'Auditoria Geral',
 };
 
+export const decisionAreas={
+ product:'Produto e imagens',marketing:'Marketing',social:'Respostas em redes',price:'Preços e estoque',
+ site:'Site e SEO',operation:'Operação e Conselho',
+};
+export function decisionArea(item){
+ if(['update_image','add_gallery_images','create_product'].includes(item.kind))return 'product';
+ if(item.kind==='update_product')return decisionImpact(item)==='price'?'price':'product';
+ if(['organic_editorial','campaign_draft','social_creative'].includes(item.kind))return 'marketing';
+ if(item.kind==='social_reply')return 'social';
+ if(['seo_guide','update_seo'].includes(item.kind))return 'site';
+ if(item.kind==='council_decision')return 'operation';
+ return 'operation';
+}
+
 export const decisionNames = {
   update_image: 'Foto principal', add_gallery_images: 'Galeria', create_product: 'Novo produto',
   seo_guide: 'Guia SEO', update_seo: 'SEO global', update_product: 'Edição de produto',
