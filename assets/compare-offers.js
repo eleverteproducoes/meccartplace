@@ -1,3 +1,5 @@
+import { evidencePanel, matchedErp, registeredEvidence, routinePreview, sourceText } from './routine-evidence.js';
+const routine=routinePreview();
 import {rankOffers} from './offer-ranking.js';
 const el=id=>document.getElementById('cmp-'+id);
 const product=el('product'),place=el('place'),status=el('status'),list=el('list');
@@ -9,7 +11,7 @@ const node=(tag,text,cls='')=>{
   n.textContent=text;
   return n;
 };
-let data,requestId=0,timer,received,requested;
+let data,requestId=0,timer,received,requested,erp=[];
 function render(){
   if(!data)return;
   clearTimeout(timer);
@@ -38,6 +40,13 @@ function render(){
       node('p','Coleta em '+new Date(o.checked).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),'hint'));
     if(fresh && o.verdict)card.append(node('strong',o.verdict.title),node('p',o.verdict.reason,'hint'));
     if(o.reasons.length)card.append(node('p',o.reasons.join(' '),'hint'));
+    if(routine){
+      const evidence=matchedErp(erp,{id:product.value,link:o.link,amount:o.amount,source:o.source,observation:o.observation});
+      const checkedSeller=o.criteria?.[1]?.points;
+      const trust=evidence?.trustLabel||(o.fresh&&Number.isSafeInteger(checkedSeller)&&checkedSeller>=0&&checkedSeller<=100
+        ?'Reputação avaliada: '+checkedSeller+'%':'');
+      card.append(evidencePanel({trust,origin:sourceText(evidence?.collector||o.source)},{mobileOnly:true}));
+    }
     const actions=node('div','','quick-actions');
     const link=node('a','Abrir anúncio ↗','btn btn-outline-secondary');
     link.href=o.link;link.target='_blank';link.rel='noopener noreferrer';
@@ -77,8 +86,11 @@ async function load(){
     }
     if(requested){product.value=requested;requested=null;}
     if(!product.value){status.textContent='Nenhum produto visível.';return;}
-    const result=await get('/admin/offer-history?compare=1&product='+encodeURIComponent(product.value));
+    const [result,decisions]=await Promise.all([
+      get('/admin/offer-history?compare=1&product='+encodeURIComponent(product.value)),routine?registeredEvidence():[],
+    ]);
     if(id!==requestId)return;
+    erp=decisions;
     data=result;
     received=Date.now();
     const locations=[...new Set(data.offers.map(o=>o.destination).filter(Boolean))];

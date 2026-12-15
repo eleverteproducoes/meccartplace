@@ -1,3 +1,4 @@
+import { canonicalAdminHref,workspaceView } from './admin-route-model.js';
 import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel,dailyGroup,previewModule,previewTaskEntries} from './panel-navigation-model.js';
 (() => {
   const tabs=Object.fromEntries(Object.entries(adminModules).map(([path,m])=>[path,m.tabs]));
@@ -24,6 +25,8 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel,da
     group.querySelector('summary').addEventListener('click',e=>e.preventDefault());
   const links = [...menu.querySelectorAll('a')];
   const path = location.pathname.replace(/\/$/, '');
+  const view=phase1?workspaceView(new URL(location.href)):null;
+  const bodyRoute=view?.[2]||path;
   const mobile = matchMedia('(max-width: 760px)');
   const footer = document.querySelector('.sidebar-bottom');
   const preview = location.hostname.endsWith('.meccartplace.pages.dev');
@@ -33,7 +36,7 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel,da
   function highlight() {
     const alias=path==='/admin/editor'?oldTabAliases[location.hash.slice(1)]:null;
     const hash=alias?'#'+alias:location.hash;
-    const current=phase1?owner(path,location.hash):links.find(a=>a.pathname===path&&a.hash===hash)
+    const current=phase1?(path==='/admin/aprovacoes'||path==='/admin/sistema'?owner(path,location.hash):owner(bodyRoute,location.hash)):links.find(a=>a.pathname===path&&a.hash===hash)
       ||links.find(a=>a.pathname===path&&!a.hash)||links.find(a=>a.pathname===path);
     if (!current) return;
     for (const a of links) {
@@ -62,17 +65,25 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel,da
     }
   }
   const rows = links.map(a=>[a.getAttribute('href'),a.textContent.trim(),section(a),false]);
+  const findAliases=new Map();
+  function addRow(href,title,area,sub,keys=''){
+    const link=phase1?canonicalAdminHref(href):href;
+    const original=findAliases.get(link)||[];
+    original.push(href,title,keys);
+    findAliases.set(link,original);
+    if(!rows.some(r=>r[0]===link))rows.push([link,title,area,sub,keys]);
+  }
   if(phase1){
     for(const [route,config] of Object.entries(adminModules)){
       const parent=owner(route);
-      if(!links.some(a=>a.pathname===route))rows.push([route,config.title,parent?section(parent):'Ferramentas',true]);
+      if(!links.some(a=>a.pathname===route))addRow(route,config.title,parent?section(parent):'Ferramentas',true);
       for(const [id,title] of config.tabs){
         const href=route+'#'+id,related=owner(route,'#'+id)||parent;
-        if(!rows.some(r=>r[0]===href))rows.push([href,title,related?section(related):'Ferramentas',true]);
+        addRow(href,title,related?section(related):'Ferramentas',true);
       }
     }
     for(const [href,title,area,keys] of previewTaskEntries)
-      if(!rows.some(r=>r[0]===href))rows.push([href,title,area,true,keys]);
+      addRow(href,title,area,true,keys);
   }else{
     for(const [route,entries] of Object.entries(tabs)){
       const parent=links.find(a=>a.pathname===route);
@@ -88,7 +99,7 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel,da
     const registry=get('mc-operation-links');
     for(const a of registry?.content.querySelectorAll('[data-op-url]')||[]){
       const href=a.dataset.opUrl;
-      if(!rows.some(row=>row[0]===href))rows.push([href,a.textContent.trim(),a.dataset.taskArea,true]);
+      addRow(href,a.textContent.trim(),a.dataset.taskArea,true);
     }
   }
   const aliases = {
@@ -127,7 +138,8 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel,da
     });
     for (const [href,title,area,sub,keys] of ranked) {
       if (!query && sub) continue;
-      const words = normalize([title,area,href.slice(6),aliases[href]||'',keys||''].join(' '));
+      const backlinks=findAliases.get(href)||[];
+      const words = normalize([title,area,href.slice(6),aliases[href]||'',keys||'',...backlinks,...backlinks.map(a=>aliases[a]||'')].join(' '));
       if (!query.split(/\s+/).every(part=>words.includes(part))) continue;
       if (!bucket.has(area)) bucket.set(area,[]);
       bucket.get(area).push([href,title]);

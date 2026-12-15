@@ -1,3 +1,4 @@
+import { onRequestGet as connections } from '../functions/admin/conexoes.js';
 import { createRequire } from 'node:module';
 import {readFileSync,existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -18,9 +19,9 @@ try{
    const url=new URL(r.request().url()), p=url.pathname;
    if(url.origin!==origin)return r.abort();
    if(r.request().method()!=='GET')writes.push(r.request().method());
-   if(p==='/admin/previews-redes'){
+   if(p==='/admin/previews-redes'||p==='/admin/conexoes'){
     const request=new Request(url,{headers:{Authorization:auth}});
-    const resp=await middleware({request,env:{ADMIN_PASSWORD:password},next:()=>onRequestGet({request})});
+    const resp=await middleware({request,env:{ADMIN_PASSWORD:password},next:()=>(p==='/admin/conexoes'?connections:onRequestGet)({request})});
     return r.fulfill({status:resp.status,headers:Object.fromEntries(resp.headers),body:await resp.text()});
    }
    if(p==='/admin/social-review-preview'){

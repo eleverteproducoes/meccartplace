@@ -1,7 +1,10 @@
+import { renderAdminWorkspace } from '../../lib/admin-views.js';
+import { onRequestGet as renderConselho } from './sala.js';
+import { onRequestGet as renderRecomendacoes } from './recomendacoes.js';
 import { MARKET_PREVIEW } from '../../lib/market-radar.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet({request}={}) {
+function renderOwn({request}={}) {
   const marketPreview=Boolean(request&&new URL(request.url).origin===MARKET_PREVIEW);
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -121,3 +124,7 @@ ${workspaceLinks([['especialistas','Especialistas'],['desempenho','Metas e apren
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
+
+export function onRequestGet(context={}){
+ return renderAdminWorkspace(context,'/admin/equipe',{equipe:renderOwn,conselho:(context)=>renderConselho({...context,hideApprovalQueue:true}),recomendacoes:renderRecomendacoes},renderOwn);
+}

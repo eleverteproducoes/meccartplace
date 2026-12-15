@@ -2,7 +2,7 @@
 
 export function onRequestGet({request}={}) {
   const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
-  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ofertas | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-offers.js" defer></script><script src="/assets/offer-score.js" defer></script><script type="module" src="/assets/compare-offers.js"></script><script src="/assets/admin-theme.js"></script>${preview ? '<script type="module" src="/assets/offer-fallback-ui.js"></script>' : ''}</head><body>${sidebar('/admin/ofertas')}<main><h1>Monitor e comparativo de ofertas</h1>
+  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ofertas | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script type="module" src="/assets/admin-offers.js"></script><script src="/assets/offer-score.js" defer></script><script type="module" src="/assets/compare-offers.js"></script><script src="/assets/admin-theme.js"></script>${preview ? '<script type="module" src="/assets/offer-fallback-ui.js"></script><link rel="stylesheet" href="/assets/admin-routine.css">' : ''}</head><body>${sidebar('/admin/ofertas')}<main><h1>Monitor e comparativo de ofertas</h1>
 ${workspaceLinks(preview?[['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['fontes-alternativas','Fontes alternativas'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']]:
  [['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']])}
 <section class="card panel" id="comparar">
@@ -111,7 +111,7 @@ ${preview ? `<section class="card panel" id="fontes-alternativas">
   </div>
   <p id="offer-status" role="status">Carregando…</p>
   <p class="hint">Exibe os links de afiliado cadastrados e os preços conferidos recentemente. Preço sem frete.</p>
-  <div class="table-responsive"><table class="table"><thead><tr><th>Produto</th><th>Preço verificado</th><th>Fonte</th><th>Status da coleta</th><th>Oferta</th></tr></thead><tbody id="offer-rows"></tbody></table></div>
+  <div class="table-responsive"><table class="table${preview?' routine-offer-table':''}" role="table"><thead role="rowgroup"><tr role="row"><th scope="col">Produto</th><th scope="col">Preço verificado</th><th scope="col">Origem do preço</th>${preview?'<th scope="col">Confiança da loja</th>':''}<th scope="col">Status da coleta</th><th scope="col">Oferta</th></tr></thead><tbody id="offer-rows" role="rowgroup"></tbody></table></div>
 </section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

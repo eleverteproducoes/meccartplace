@@ -1,6 +1,8 @@
+import { renderAdminWorkspace } from '../../lib/admin-views.js';
+import { onRequestGet as renderInteligencia } from './inteligencia.js';
 import { PANEL_PREVIEW } from '../../assets/panel-navigation-model.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
-export function onRequestGet({request}={}){const preview=Boolean(request&&new URL(request.url).origin===PANEL_PREVIEW);return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financeiro | MECCARTPLACE</title><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/finance.css"><script src="/assets/admin-theme.js"></script><script src="/assets/finance.js" type="module"></script></head><body>${sidebar('/admin/financeiro')}<main id="admin-content" tabindex="-1">
+function renderOwn({request}={}){const preview=Boolean(request&&new URL(request.url).origin===PANEL_PREVIEW);return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financeiro | MECCARTPLACE</title><link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/finance.css"><script src="/assets/admin-theme.js"></script><script src="/assets/finance.js" type="module"></script></head><body>${sidebar('/admin/financeiro')}<main id="admin-content" tabindex="-1">
 <header class="page-header"><div><h1>Financeiro</h1><p>Comissões, despesas e dinheiro efetivamente movimentado.</p></div><label>Mês de caixa <input type="month" id="finance-month" class="form-control"></label></header>
 ${workspaceLinks(preview?[['pendencias','Pendências'],['lancamentos','Lançamentos'],['caixa','Fluxo de caixa'],['rentabilidade','Rentabilidade'],['meta','Meta mensal'],['ceo','Decisões do CEO'],['historico','Histórico']]:
  [['pendencias','Pendências'],['ceo','Decisões do CEO'],['rentabilidade','Rentabilidade'],['caixa','Fluxo de caixa'],['meta','Meta mensal'],['lancamentos','Lançamentos'],['historico','Histórico']])}
@@ -39,3 +41,7 @@ ${workspaceLinks(preview?[['pendencias','Pendências'],['lancamentos','Lançamen
 <p class="hint">Saldo registrado = recebimentos menos pagamentos cadastrados desde o início. Não representa saldo bancário conciliado nem lucro contábil. Comissões são cadastradas manualmente; a API de afiliados ainda não está conectada.</p>
 <dialog id="finance-dialog"><form id="finance-form"><h2 id="finance-dialog-title"></h2><div id="finance-fields"></div><p id="finance-error" role="alert"></p><div class="actions"><button type="button" id="finance-cancel" class="btn btn-outline-secondary">Cancelar</button><button type="submit" id="finance-save" class="btn btn-primary">Salvar</button></div></form></dialog>
 </main></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}})}
+
+export function onRequestGet(context={}){
+ return renderAdminWorkspace(context,'/admin/financeiro',{financeiro:renderOwn,inteligencia:renderInteligencia},renderOwn);
+}

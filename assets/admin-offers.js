@@ -1,4 +1,6 @@
-﻿const button = document.getElementById('check-offers');
+import { evidencePanel, offerEvidence, registeredEvidence, routinePreview } from './routine-evidence.js';
+const routine=routinePreview();
+const button = document.getElementById('check-offers');
 const refreshCompare = document.getElementById('refresh-compare');
 const status = document.getElementById('offer-status');
 const compareStatus = document.getElementById('offer-compare-status');
@@ -32,7 +34,7 @@ function safeHttps(url) {
   return typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url) ? url : '';
 }
 
-function renderCompare(offers) {
+function renderCompare(offers,erp=[]) {
   if (!compareList) return;
   compareList.replaceChildren();
   if (focusProduct) {
@@ -62,6 +64,7 @@ function renderCompare(offers) {
     badge.textContent = verified ? `${money.format(verified / 100)} (${SOURCE_LABELS[item.source] || item.source || 'Conferido'})` : 'Sem preço recente';
     head.append(badge);
     card.append(head);
+    if(routine)card.append(evidencePanel(offerEvidence(item,{amount:verified,link:item.link,source:item.source},erp),{mobileOnly:true}));
 
     const review = item.cloudReview;
     if (review) {
@@ -258,10 +261,11 @@ async function load() {
   if (refreshCompare) refreshCompare.disabled = true;
   if (status) status.textContent = 'Consultando…';
   try {
-    const [s, o, h] = await Promise.all([
+    const [s, o, h, erp] = await Promise.all([
       fetch('/admin/site', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw Error(); return r.json(); }),
       fetch('/api/offers', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw Error(); return r.json(); }),
       fetch('/admin/offer-health', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : { offers: [] }).catch(() => ({ offers: [] })),
+      routine?registeredEvidence({refresh:true}):[],
     ]);
 
     const selected=ph('product').value;
@@ -278,8 +282,10 @@ async function load() {
       const official = o.offers?.[p.id];
       const health = healthMap.get(p.id);
       const latestSource = health?.comparison?.sources?.[0];
-      const rawCents = health?.amount || health?.price || latestSource?.amount || 0;
-      const verifiedAmount = rawCents ? rawCents / 100 : (official && Number.isFinite(official.price) ? official.price : 0);
+      const rawCents = routine?(health?.link===p.link&&Number.isSafeInteger(health.amount)&&health.amount>0?health.amount:0)
+        :health?.amount || health?.price || latestSource?.amount || 0;
+      const verifiedAmount = rawCents ? rawCents / 100 : (!routine&&official&&Number.isFinite(official.price)?official.price:0);
+      const evidence=routine?offerEvidence(health,{amount:rawCents,link:p.link,source:health?.source},erp):null;
       const sourceLabel = health?.source
         ? (SOURCE_LABELS[health.source] || health.source)
         : (latestSource ? `${SOURCE_LABELS[latestSource.source] || latestSource.source} (ERP)` : (official ? 'Monitor oficial' : 'Pendente'));
@@ -292,16 +298,33 @@ async function load() {
           ? `${CHECK_LABELS[latestCheck.result] || latestCheck.result}${latestCheck.streak > 1 ? ` (${latestCheck.streak}x)` : ''} · ${localTime.format(latestCheck.checkedAt)}`
           : (verifiedAmount ? 'Sem alerta recente' : 'Aguardando primeira coleta');
         const row = rows.insertRow();
-        row.insertCell().textContent = p.name;
-        row.insertCell().textContent = verifiedAmount ? money.format(verifiedAmount) : 'Não verificada';
-        row.insertCell().textContent = verifiedAmount ? sourceLabel : 'Sem conferência recente';
-        row.insertCell().textContent = checkLabel;
-        const cell = row.insertCell();
+        row.setAttribute('role','row');
+        function column(label,value){
+          const td=row.insertCell();td.setAttribute('role','cell');
+          if(routine){
+            const heading=document.createElement('span');
+            heading.className='routine-card-label';heading.textContent=label;heading.setAttribute('aria-hidden','true');
+            td.append(heading);
+          }
+          if(typeof value==='string')td.append(document.createTextNode(value));
+          else if(value)td.append(value);
+          return td;
+        }
+        column('Produto',p.name);
+        column('Preço verificado',verifiedAmount?money.format(verifiedAmount):'Não verificado');
+        column('Origem do preço',routine?(evidence.origin||'Não informada'):(verifiedAmount?sourceLabel:'Sem conferência recente'));
+        if(routine){
+          const badge=document.createElement('span');
+          badge.className='routine-trust-badge';badge.dataset.state=evidence.trust?'known':'unknown';
+          badge.textContent=evidence.trust||'Não confirmada';column('Confiança da loja',badge);
+        }
+        column('Status da coleta',checkLabel);
+        const cell = column('Oferta');
         cell.style.display = 'flex';
         cell.style.gap = '8px';
         cell.style.alignItems = 'center';
         cell.style.flexWrap = 'wrap';
-        const link = safeHttps(official?.link) || safeHttps(p.link);
+        const link = routine?safeHttps(p.link):(safeHttps(official?.link)||safeHttps(p.link));
         if (link) {
           const a = document.createElement('a');
           a.href = link;
@@ -345,7 +368,7 @@ async function load() {
     }
 
     if (status) status.textContent = `${count} ofertas conferidas · ${new Date().toLocaleTimeString('pt-BR')}`;
-    if (Array.isArray(h.offers)) renderCompare(h.offers);
+    if (Array.isArray(h.offers)) renderCompare(h.offers,erp);
   } catch {
     if (!ph('product').value) ph('status').textContent='Não foi possível carregar os produtos. Tente atualizar.';
     if (rows) rows.replaceChildren();

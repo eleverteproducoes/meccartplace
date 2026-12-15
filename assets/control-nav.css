@@ -123,3 +123,11 @@ html:has(#mc-finder[open]) {overflow:hidden}
 #admin-navigation [data-mc-pinned]>summary,#mc-results [data-mc-pinned]>summary {cursor:default}
 #admin-navigation [data-mc-pinned]>summary::marker,#mc-results [data-mc-pinned]>summary::marker {content:""}
 #admin-navigation [data-mc-pinned]>summary::after,#mc-results [data-mc-pinned]>summary::after {display:none}
+
+.mc-module-views {display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.mc-module-views .btn {min-height:42px}
+.mc-module-views .btn[aria-current="page"] {background:var(--accent-soft);color:var(--accent);border-color:var(--accent);font-weight:700}
+@media(max-width:760px){
+ .mc-module-views {flex-wrap:nowrap;overflow-x:auto;padding:3px;scroll-padding-inline:3px}
+ .mc-module-views .btn {white-space:nowrap;flex:none;min-height:44px}
+}

@@ -1,3 +1,4 @@
+import { canonicalAdminHref } from './admin-route-model.js';
 const add=(title,summary,steps,tabs=[],primary=3,advanced='Mais ferramentas')=>({title,summary,steps,tabs,primary,advanced});
 export const PANEL_PREVIEW='https://feature-control-theme.meccartplace.pages.dev';
 export const adminModules={
@@ -10,7 +11,7 @@ export const adminModules={
   [['prioridades','Prioridades'],['previsoes','Previsões'],['simulador','Simulador'],['resumo-executivo','Resumo executivo'],['relatorios-executivos','Relatórios']],3,'Resumo e relatórios'),
  '/admin/erp':add('Operação ERP','Confira o estado da sincronização antes de executar uma ordem ou alterar uma regra.',[
   ['Consultar preços e sincronização','#erp-sync-tab'],['Abrir comparador','/admin/ofertas#comparar']],
-  [['erp-sync-tab','Preços e sincronização'],['erp-policies-tab','Regras'],['erp-tasks-tab','Ordens de serviço'],['erp-decisions-tab','Decisões']],3),
+  [['erp-sync-tab','Preços e sincronização'],['erp-policies-tab','Regras'],['erp-tasks-tab','Ordens de serviço']],3),
  '/admin/mercado-radar':add('Radar de Mercado','Consulte o sinal, registre a hipótese e só depois apure. Uma previsão não é evidência.',[
   ['Ver radares por função','/admin/radares-agentes',true],['Abrir as bases','/admin/bases-agentes',true]]),
  '/admin/radares-agentes':add('Radares dos Agentes','Escolha primeiro o responsável. Hipóteses, registros e prazos ficam separados por função.',[
@@ -87,7 +88,7 @@ export const dailyGroup='Operação Diária';
 export const previewNavigation=[
  [dailyGroup,[
   ['/admin','Comando','layout'],
-  ['/admin/revisoes#propostas','Central de Aprovações','message'],
+  ['/admin/aprovacoes#propostas','Central de Aprovações','message'],
   ['/admin/publicacao#decisoes-publicacao','Publicação e Campanhas','megaphone'],
  ]],
  ['Catálogo e Ofertas',[
@@ -105,13 +106,14 @@ export const previewNavigation=[
  ]],
  ['Sistema',[
   ['/admin/erp','Operação ERP','activity'],
-  ['/admin/automacoes','Sistema e Segurança','shield'],
+  ['/admin/sistema','Sistema e Segurança','shield'],
   ['/admin/editor#conteudo','Editor do Site','edit'],
  ]],
 ];
 const moduleOwners={
- '/admin/aplicativo':'/admin/automacoes',
- '/admin/revisoes':'/admin/revisoes#propostas',
+ '/admin/aplicativo':'/admin/sistema',
+ '/admin/revisoes':'/admin/aprovacoes#propostas',
+ '/admin/aprovacoes':'/admin/aprovacoes#propostas',
  '/admin/publicacao':'/admin/publicacao#decisoes-publicacao',
  '/admin/marketing':'/admin/publicacao#decisoes-publicacao',
  '/admin/instagram-feed-preview':'/admin/publicacao#decisoes-publicacao',
@@ -122,13 +124,14 @@ const moduleOwners={
  '/admin/mercado-radar':'/admin/equipe',
  '/admin/radares-agentes':'/admin/equipe',
  '/admin/bases-agentes':'/admin/equipe',
+ '/admin/automacoes':'/admin/sistema',
  '/admin/inteligencia':'/admin/financeiro',
- '/admin/seguranca':'/admin/automacoes',
- '/admin/infraestrutura':'/admin/automacoes',
+ '/admin/seguranca':'/admin/sistema',
+ '/admin/infraestrutura':'/admin/sistema',
 };
 const editorOwners={
  catalogo:'/admin/editor#catalogo',importar:'/admin/editor#catalogo',
- midias:'/admin/criativos',painel:'/admin/automacoes',
+ midias:'/admin/criativos',painel:'/admin/sistema',
 };
 export function previewModule(path,hash=''){
  if(path==='/admin/editor'){
@@ -136,17 +139,18 @@ export function previewModule(path,hash=''){
   return Object.hasOwn(editorOwners,tab)?editorOwners[tab]:'/admin/editor#conteudo';
  }
  if((path==='/admin/sala'&&hash==='#fila-de-decisoes')||(path==='/admin/erp'&&hash==='#erp-decisions-tab'))
-  return '/admin/revisoes#propostas';
+  return '/admin/aprovacoes#propostas';
  return Object.hasOwn(moduleOwners,path)?moduleOwners[path]:path;
 }
 export const previewTaskEntries=[
+ ['/admin/erp#erp-decisions-tab','Decisões do ERP',dailyGroup,'erp aprovar em lote preços pendentes cotação decisões'],
  ['/admin/revisoes?view=precheck#propostas','Pré-conferência',dailyGroup,'cotação validação conferir agora aguardando preço'],
  ['/admin/revisoes?view=history#propostas','Histórico de aprovações',dailyGroup,'decisões antigas recusadas aprovadas'],
  ['/admin/revisoes?view=changes#propostas','Mudou desde a última revisão',dailyGroup,'versões diferenças'],
  ['/admin/sala#presidencia','Presidência do Conselho','Estratégia e IA','ceo parecer cadeira'],
 ];
 export const previewQuickActions=[
- {key:'prices', title:'Preços pendentes', href:'/admin/erp#erp-decisions-tab', detail:'Ver cotações e acessar a aprovação em lote.'},
- {key:'council', title:'Alertas do Conselho', href:'/admin/sala#fila-de-decisoes', detail:'Ver os bloqueios que ainda exigem conferência.'},
+ {key:'prices', title:'Preços pendentes', href:canonicalAdminHref('/admin/erp#erp-decisions-tab'), detail:'Ver cotações e acessar a aprovação em lote.'},
+ {key:'council', title:'Alertas do Conselho', href:canonicalAdminHref('/admin/sala#fila-de-decisoes'), detail:'Ver os bloqueios que ainda exigem conferência.'},
  {key:'publication', title:'Prontos para publicar', href:'/admin/publicacao#decisoes-publicacao', detail:'Escolher a peça e o canal, incluindo WhatsApp.'},
 ];

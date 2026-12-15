@@ -1,3 +1,4 @@
+import {onRequestGet as approvals} from '../functions/admin/aprovacoes.js';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -17,6 +18,7 @@ try{
  await page.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url()),p=u.pathname;
   if(u.origin!==REVIEW_PREVIEW)return route.abort();
+  if(p==='/admin/aprovacoes')return route.fulfill({contentType:'text/html',body:await approvals({request:new Request(u)}).text()});
   if(p===path)return route.fulfill({contentType:'text/html',body:await onRequestGet({request:new Request(u)}).text()});
   if(p==='/admin/team-data')return route.fulfill({json:{alerts:[],...(verified?{items:[{...card,actionable:true,
    liveEvidence:{ready:true,handle:'proof',checks:[{checkedAt:Date.now(),title:card.title,price:'R$ 159,90',listing:'https://produto.mercadolivre.com.br/MLB-123456789'}]}}],held:[]}

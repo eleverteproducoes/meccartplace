@@ -1,6 +1,8 @@
+import { renderAdminWorkspace } from '../../lib/admin-views.js';
+import { onRequestGet as renderPrevias } from './previews-redes.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet({request}={}) {
+function renderOwn({request}={}) {
   const preview=request&&new URL(request.url).origin==='https://feature-control-theme.meccartplace.pages.dev';
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -159,3 +161,7 @@ ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
+
+export function onRequestGet(context={}){
+ return renderAdminWorkspace(context,'/admin/conexoes',{conexoes:renderOwn,previas:renderPrevias},renderOwn);
+}

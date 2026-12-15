@@ -1,7 +1,25 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
+import { PANEL_PREVIEW } from '../../assets/panel-navigation-model.js';
 
-export function onRequestGet({request}={}) {
-  const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
+const queueScript='<script type="module" src="/assets/council-actions-ui.js"></script>';
+const councilQueue=(standalone=true)=>`<section class="card panel"${standalone?' id="fila-de-decisoes"':''}>
+<div class="panel-header"><div><h2>Fila de decisões</h2><p class="hint">Próxima ação por produto, com motivo. A aprovação e a publicação continuam manuais.</p></div>
+<button type="button" class="btn btn-outline-secondary" id="council-actions-refresh">Atualizar fila</button></div>
+<p id="council-actions-status" role="status">Consultando as evidências…</p>
+<div id="council-actions-list" class="grid"></div>
+</section>`;
+const executiveQueue=`<section class="card panel" id="ceo-pendencias">
+ <div class="panel-header"><div><h2>Pendências do CEO</h2><p class="hint">Propostas recentes que aguardam deliberação executiva. Consulta, sem aprovar ou aplicar mudanças.</p></div>
+ <button type="button" class="btn btn-outline-secondary" id="ceo-pendencias-refresh">Atualizar pendências</button></div>
+ <p id="ceo-pendencias-status" role="status">Consultando a fila do CEO…</p>
+ <ul id="ceo-pendencias-list" class="list-unstyled"></ul>
+</section>`;
+export const councilApprovalsAssets='<link rel="stylesheet" href="/assets/team.css">'+queueScript+'<script type="module" src="/assets/ceo-pendencias.js"></script>';
+export const councilApprovalsView=()=>'<div id="fila-de-decisoes">'+executiveQueue+councilQueue(false)+'</div>';
+
+export function onRequestGet({request,hideApprovalQueue=false}={}) {
+  const preview = request?.url && new URL(request.url).origin === PANEL_PREVIEW;
+  const queue=preview&&!hideApprovalQueue;
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sala do Conselho | MECCARTPLACE</title>
@@ -11,23 +29,19 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/chatroom.js" type="module"></script>
-${preview ? '<script type="module" src="/assets/council-actions-ui.js"></script>' : ''}</head><body>${sidebar('/admin/sala')}<main>
+${queue ? queueScript : ''}</head><body>${sidebar('/admin/sala')}<main>
 <header class="page-header">
   <div><h1>Sala do Conselho</h1><p>Convoque especialistas e acompanhe o resultado de cada deliberação.</p></div>
   <div class="actions">
+    ${(preview&&hideApprovalQueue)?'<a href="/admin/aprovacoes?aba=conselho#fila-de-decisoes" class="btn btn-outline-secondary">Abrir fila de decisões</a>':''}
     <button id="chat-audit" type="button" class="btn btn-primary">Analisar toda a operação</button>
     <a href="/admin/recomendacoes" class="btn btn-outline-secondary">Recomendações</a>
     <a href="/admin/equipe" class="btn btn-outline-secondary">Ecossistema de IA</a>
   </div>
 </header>
-${workspaceLinks([...(preview ? [['fila-de-decisoes','Fila de decisões']] : []),['conversa-conselho', 'Conversar'], ['mudancas-vitrine', 'Mudanças aplicadas'], ['deliberacoes', 'Deliberações']])}
+${workspaceLinks([...(queue ? [['fila-de-decisoes','Fila de decisões']] : []),['conversa-conselho', 'Conversar'], ['mudancas-vitrine', 'Mudanças aplicadas'], ['deliberacoes', 'Deliberações']])}
 
-${preview ? `<section class="card panel" id="fila-de-decisoes">
-<div class="panel-header"><div><h2>Fila de decisões</h2><p class="hint">Próxima ação por produto, com motivo. A aprovação e a publicação continuam manuais.</p></div>
-<button type="button" class="btn btn-outline-secondary" id="council-actions-refresh">Atualizar fila</button></div>
-<p id="council-actions-status" role="status">Consultando as evidências…</p>
-<div id="council-actions-list" class="grid"></div>
-</section>` : ''}
+${queue ? councilQueue() : ''}
 <p id="chat-status" role="status"></p>
 <section class="card panel" aria-labelledby="council-filters-title">
  <div class="panel-header"><div><h2 id="council-filters-title">Filtrar deliberações</h2><p id="chat-count"></p></div></div>

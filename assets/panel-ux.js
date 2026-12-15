@@ -1,5 +1,5 @@
 import {PANEL_PREVIEW,adminModules,panelIntent} from './panel-navigation-model.js';
-const path=location.pathname.replace(/\/$/,'');
+const path=document.querySelector('main[data-admin-view]')?.dataset.adminView||location.pathname.replace(/\/$/,'');
 const node=(tag,value='',c='')=>{const el=document.createElement(tag);el.textContent=value;if(c)el.className=c;return el;};
 
 function mainPage(){

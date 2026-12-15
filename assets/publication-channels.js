@@ -1,3 +1,4 @@
+import { evidencePanel, publicationEvidence } from './routine-evidence.js';
 import { profileLink } from './social-browser-model.js';
 const $=id=>document.getElementById(id), desk=$('canais-publicacao');
 if(desk){
@@ -11,9 +12,16 @@ if(desk){
   whatsapp:{platform:'canal do WhatsApp',detail:'A postagem no canal é manual. Abra o canal da marca e use apenas a peça revisada.'},
  };
  const selector=$('channel-choice'),direct=$('channel-direct'),native=$('channel-native'),id=desk.dataset.review;
+ const mobile=matchMedia('(max-width: 760px)');
+ const copy=$('channel-copy'),record=$('channel-record'),status=$('channel-manual-status'),fallback=$('channel-text');
+ const manual=$('channel-manual');
+ let evidence=evidencePanel({}, {mobileOnly:true});
+ desk.querySelector('label')?.before(evidence);
  let channelProfile='', lookupDone=false, row, busy=false, ticket=0;
  function display(){
   const r=routes[selector.value],epoch=++ticket;
+  if(copy)copy.textContent=mobile.matches&&selector.value==='whatsapp'?'Copiar disparo WhatsApp':'Copiar legenda e link aprovados';
+  if(mobile.matches&&selector.value==='whatsapp'&&manual)manual.open=true;
   $('channel-mode').textContent=r.name?'Envio direto, se liberado':'Envio assistido · não posta pelo painel';
   $('channel-detail').textContent=r.detail;
   direct.hidden=!r.name;native.hidden=true;
@@ -37,12 +45,12 @@ if(desk){
    lookupDone=true;channelProfile=profileLink('whatsapp',data.connections?.find(c=>c.id==='whatsapp')?.url)||'';showNative();
   }).catch(showNative);
  }
- selector.onchange=display;display();
- const copy=$('channel-copy'),record=$('channel-record'),status=$('channel-manual-status'),fallback=$('channel-text');
+ selector.onchange=display;mobile.addEventListener('change',display);display();
  if(id&&copy){
   const enable=()=>{copy.disabled=record.disabled=busy||!row;};
   fetch('/admin/review-publication',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(data=>{
    row=data.items?.find(x=>x.id===id&&x.state==='ready');
+   if(row){const next=evidencePanel(publicationEvidence(row),{mobileOnly:true});evidence.replaceWith(next);evidence=next;}
    if(!row)status.textContent='Não há uma versão liberada para envio manual, ou o envio já foi registrado.';
    enable();
   }).catch(()=>{status.textContent='Não foi possível conferir esta versão.';});

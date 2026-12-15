@@ -1,8 +1,10 @@
+import { renderAdminWorkspace } from '../../lib/admin-views.js';
+import { onRequestGet as renderPrevias } from './vitrine-criativos.js';
 import { editorialRoute,editorialStyles } from '../../lib/editorial-route.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet({request}={}) {
+function renderOwn({request}={}) {
   const modern=request&&new URL(request.url).origin===REVIEW_PREVIEW;
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -164,4 +166,8 @@ ${modern?`<section class="card panel" id="direcao-maya">
 
 <section id="criativos-salvos" aria-label="Criativos salvos"><div id="cr-list" class="team-grid"></div></section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
+
+export function onRequestGet(context={}){
+ return renderAdminWorkspace(context,'/admin/criativos',{estudio:renderOwn,previas:renderPrevias},renderOwn);
 }

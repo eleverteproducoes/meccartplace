@@ -1,3 +1,4 @@
+import { evidencePanel, publicationEvidence } from './routine-evidence.js';
 import { channelHref,publicationHref,reviewHref,reviewKey,fixLabel } from './editorial-paths.js';
 const publication=document.getElementById('decisoes-publicacao');
 if(publication){
@@ -12,9 +13,9 @@ if(publication){
  const autoStatus=$('pub-auto-status');
  let rows=[],loaded=false,busy=false,selection='';
  const href=(text,url,css='btn btn-outline-secondary')=>Object.assign(elements('a',text,css),{href:url});
- async function request(action,row){
+ async function request(action,row,channel){
   const response=await fetch('/admin/review-publication',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},
-   body:JSON.stringify({action,id:row.id,version:row.version,...(action==='record'?{confirmed:true}:{})})});
+   body:JSON.stringify({action,id:row.id,version:row.version,...(channel?{channel}:{}),...(action==='record'?{confirmed:true}:{})})});
   const data=await response.json();
   if(!response.ok)throw Error(data.error||'Confira a versão aprovada.');
   return data;
@@ -38,8 +39,34 @@ if(publication){
    const item=elements('article','','pub-decision-row');
    const actions=elements('div','','actions');
    const extras=elements('div','','actions');
-   item.append(elements('h3',row.title),elements('p',kind[row.kind]+' · '+row.reason,'hint'));
+   item.append(elements('h3',row.title),elements('p',kind[row.kind]+' · '+row.reason,'hint'),evidencePanel(publicationEvidence(row),{mobileOnly:true}));
    if(row.state==='ready'){
+    const copy=elements('button','Copiar disparo WhatsApp','btn btn-outline-primary routine-mobile-only');
+    const help=elements('p','','hint routine-copy-status routine-mobile-only');
+    const manual=elements('textarea','','form-control routine-copy-text routine-mobile-only');
+    copy.type='button'; help.setAttribute('role','status');manual.setAttribute('aria-label','Mensagem de WhatsApp para copiar');
+    manual.readOnly=true;manual.hidden=true;
+    copy.onclick=async()=>{
+      if(busy)return;
+      busy=true;copy.disabled=true;manual.hidden=true;help.textContent='Conferindo a versão aprovada…';
+      try{
+        const data=await request('prepare',row,'whatsapp');
+        const link=URL.parse(data.url||'');
+        if(!data.caption||link?.protocol!=='https:')throw Error('A versão não retornou legenda e link válidos para WhatsApp.');
+        const text=data.caption+'\n\n'+link.href;
+        try{
+          await navigator.clipboard.writeText(text);
+          help.textContent='Legenda e link copiados. Nenhuma mensagem foi enviada.';
+        }catch{
+          manual.value=text;manual.hidden=false;manual.focus();manual.select();
+          help.textContent='Selecione e copie a mensagem. Nenhuma mensagem foi enviada.';
+        }
+      }catch(error){help.textContent=error.message||'Não foi possível conferir esta versão.';}
+      finally{busy=false;copy.disabled=false;}
+    };
+    actions.append(copy);
+    item.dataset.routinePublication='';
+    actions.append(help,manual);
     actions.append(href('Escolher canal de publicação',channelHref(row.id),'btn btn-primary'));
     if(row.kind!=='social_creative'&&!row.autoVisible){
      const approve=elements('button','Aprovar para vitrine Preview','btn btn-outline-primary');approve.type='button';

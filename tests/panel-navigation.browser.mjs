@@ -1,16 +1,19 @@
+import { adminWorkspaces,canonicalAdminHref } from '../assets/admin-route-model.js';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {adminModules,PANEL_PREVIEW} from '../assets/panel-navigation-model.js';
 const require=createRequire(import.meta.url),{chromium}=require('playwright');
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],executablePath:process.env.TEST_CHROMIUM_PATH});
-const HTML=new Map();
-for(const path of Object.keys(adminModules)){
+const HTML=new Map(),renderers=new Map();
+let phase2Active=false;
+for(const path of [...new Set([...Object.keys(adminModules),...Object.keys(adminWorkspaces)])]){
  const file=path.slice(7)||'index',m=await import('../functions/admin/'+file+'.js');
+ renderers.set(path,m.onRequestGet);
  const r=await m.onRequestGet({request:new Request(PANEL_PREVIEW+path),env:{}});
  HTML.set(path,await r.text());
 }
-const js=new Set(['admin-theme.js','control-nav.js','panel-ux.js','panel-navigation-model.js','publication-channels.js','social-browser-model.js','publishing-permissions.js']);
+const js=new Set(['admin-theme.js','control-nav.js','panel-ux.js','panel-navigation-model.js','admin-route-model.js','admin-route-compat.js','publication-channels.js','routine-evidence.js','social-browser-model.js','publishing-permissions.js']);
 try{
  const page=await browser.newPage({viewport:{width:375,height:790},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  const errors=[];page.on('pageerror',err=>errors.push([page.url(),err.message]));
@@ -18,14 +21,14 @@ try{
   const request=route.request(),url=new URL(request.url()),p=url.pathname;
   if(url.origin!==PANEL_PREVIEW)return route.abort();
   if(request.method()!=='GET')throw Error('O teste de navegação não deve gravar dados.');
-  if(p==='/admin/publicacao'&&url.search){
-   const {onRequestGet}=await import('../functions/admin/publicacao.js');
-   return route.fulfill({contentType:'text/html',body:await onRequestGet({request:new Request(url)}).text()});
+  if(renderers.has(p)&&(phase2Active||url.search)){
+   const html=await renderers.get(p)({request:new Request(url),env:{}});
+   return route.fulfill({status:html.status,contentType:'text/html',body:await html.text()});
   }
   if(HTML.has(p))return route.fulfill({contentType:'text/html',body:HTML.get(p)});
   if(/^\/assets\/[a-z0-9.-]+$/i.test(p)&&existsSync('.'+p)){
    const file=p.slice(8),type=p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'image/svg+xml';
-   return route.fulfill({contentType:type,body:p.endsWith('.js')&&!js.has(file)?'':readFileSync('.'+p)});
+   return route.fulfill({contentType:type,body:p.endsWith('.js')&&(!js.has(file)||file==='admin-route-compat.js'&&!phase2Active)?'':readFileSync('.'+p)});
   }
   return route.fulfill({json:{items:[],alerts:[]}});
  });
@@ -54,6 +57,7 @@ try{
  assert.ok(buttons>=100);
  assert.deepEqual(errors,[]);
  assert.deepEqual(overflow,[]);
+ phase2Active=true;
  await page.goto(PANEL_PREVIEW+'/admin/financeiro');
  await page.locator('.panel-workspace-nav').waitFor();
  assert.deepEqual(await page.locator('.panel-workspace-nav>a').allTextContents(),['Pendências','Lançamentos','Fluxo de caixa']);
@@ -68,13 +72,20 @@ try{
   ['erp ordens de serviço','erp-tasks-tab'],['aprovar em lote','erp-decisions-tab'],
  ]){
   await search.fill(term);
-  const exact=menu.locator('a[href="/admin/erp#'+anchor+'"]');
+  const exact=menu.locator('a[href="'+canonicalAdminHref('/admin/erp#'+anchor)+'"]');
   await exact.waitFor();
   assert.equal(await exact.count(),1,term);
  }
- await menu.locator('a[href="/admin/erp#erp-decisions-tab"]').click();
- await page.waitForURL('**/admin/erp#erp-decisions-tab');
- await page.waitForFunction(()=>document.querySelector('#admin-navigation a[href="/admin/revisoes#propostas"]')?.getAttribute('aria-current')==='page');
+ await menu.locator('a[href="/admin/aprovacoes?aba=erp#erp-decisions-tab"]').click();
+ await page.waitForURL(PANEL_PREVIEW+'/admin/aprovacoes?aba=erp#erp-decisions-tab');
+ await page.locator('#erp-decisions-tab').waitFor();
+ assert.equal(await page.locator('#erp-cycle').count(),0);
+ assert.equal(await page.locator('#erp-sync').count(),0);
+ await page.waitForFunction(()=>document.querySelector('#admin-navigation a[href="/admin/aprovacoes#propostas"]')?.getAttribute('aria-current')==='page');
+ await page.goto(PANEL_PREVIEW+'/admin/erp#erp-decisions-tab');
+ await page.waitForURL(PANEL_PREVIEW+'/admin/aprovacoes?aba=erp#erp-decisions-tab');
+ await page.locator('#erp-decisions-tab').waitFor();
+
  await page.getByRole('button',{name:'Menu de módulos'}).click();
  await search.fill('registrar shopee');
  await menu.getByRole('link',{name:'Registrar Shopee',exact:true}).click();
@@ -93,6 +104,19 @@ try{
  await page.goto(PANEL_PREVIEW+'/admin/conexoes#canais');
  await page.getByRole('link',{name:'Autorizar publicação no Facebook'}).waitFor();
  assert.equal(await page.getByRole('link',{name:'Autorizar publicação no Facebook'}).count(),1);
+ await page.goto(PANEL_PREVIEW+'/admin/revisoes?id=teste&view=precheck#propostas');
+ await page.waitForURL(PANEL_PREVIEW+'/admin/aprovacoes?id=teste&view=precheck#propostas');
+ await page.locator('#review-list').waitFor({state:'attached'});
+ assert.equal(await page.locator('#erp-decisions-tab').count(),0);
+ await page.getByRole('navigation',{name:'Seções do módulo'}).getByRole('link',{name:'Conselho e CEO'}).click();
+ await page.locator('#ceo-pendencias').waitFor({state:'attached'});
+ assert.equal(await page.locator('#review-list').count(),0);
+ await page.goto(PANEL_PREVIEW+'/admin/seguranca#backup-conteudo');
+ await page.waitForURL(PANEL_PREVIEW+'/admin/sistema?aba=seguranca#backup-conteudo');
+ await page.locator('#backup-conteudo').waitFor();
+ await page.getByRole('navigation',{name:'Seções do módulo'}).getByRole('link',{name:'Automações',exact:true}).click();
+ await page.locator('#rotinas').waitFor();
+ assert.equal(await page.locator('#backup-conteudo').count(),0);
  const editor=await browser.newPage({viewport:{width:1280,height:900}});
  await editor.route('**/*',async route=>{
   const u=new URL(route.request().url());

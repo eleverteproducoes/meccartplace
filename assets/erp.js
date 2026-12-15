@@ -1,4 +1,8 @@
-﻿const $ = id => document.getElementById(id);
+(() => {
+const $ = id => document.getElementById(id);
+const ops = $('erp-sync-tab'), approvals = $('erp-decisions-tab');
+if (!ops && !approvals) return;
+const responsive=Boolean(approvals?.classList.contains('erp-approval-table'));
 function showMsg(text, ok = true) {
   const el = $('erp-msg');
   if (!el) return;
@@ -24,7 +28,7 @@ function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;'
 function decisionLabel(d){
  let source;
  try{source=JSON.parse(d.decision_json)?.collector}catch{}
- if(d.outcome_status==='approved'&&source==='windows')return 'Importada · Windows';
+ if(d.outcome_status==='approved'&&(source==='windows'||responsive&&source==='win-collector'))return 'Importada · Windows';
  return ({pending:'Em revisão',approved:'Aprovada',rejected:'Recusada',error:'Falha'})[d.outcome_status]||d.outcome_status;
 }
 function decisionText(d){
@@ -33,6 +37,25 @@ function decisionText(d){
  if(Number.isSafeInteger(info.amount))return [(info.amount/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),info.source,info.storeName,info.trustLabel,info.collector].filter(Boolean).join(' · ');
  return info.topic||info.code||d.feedback_notes||'Consultar histórico';
  }catch{return 'Detalhes indisponíveis'}
+}
+function decisionEvidence(d) {
+  let info = {};
+  try { info = JSON.parse(d.decision_json) || {}; } catch {}
+  if (d.department!=='pricing') return '<span>'+esc(decisionText(d))+'</span>';
+  const clean = v => typeof v==='string' ? v.trim() : '';
+  const collector = clean(info.collector), source = clean(info.source);
+  const collectLabels = {'win-collector':'Coletor Windows (win-collector)','erp-orchestrator':'Coleta do Worker (erp-orchestrator)','erp-manual':'Confirmação manual (erp-manual)',vitrine:'Vitrine'};
+  const sourceLabels = {mercadolivre:'Mercado Livre',magalu:'Magalu',facebook:'Meta',manual:'Conferência manual',vitrine:'Vitrine'};
+  const sourceName=(labels,key)=>Object.hasOwn(labels,key)?labels[key]:key;
+  const origin = [sourceName(collectLabels,collector),sourceName(sourceLabels,source)].filter(Boolean).join(' · ');
+  const trust = clean(info.trustLabel) || 'Não confirmada';
+  const store = clean(info.storeName);
+  const price = Number.isSafeInteger(info.amount)&&info.amount>0 ? (info.amount/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) : 'Não confirmado';
+  return `<div class="erp-evidence">
+    <span><strong>Preço:</strong> ${esc(price)}</span>
+    <span class="erp-store-trust"><strong>Confiança da loja:</strong> ${esc(trust)}${store?' · '+esc(store):''}</span>
+    <span><strong>Origem do preço:</strong> ${esc(origin||'Não informada')}</span>
+  </div>`;
 }
 async function loadErp() {
   const res = await fetch('/admin/erp-data');
@@ -56,29 +79,37 @@ async function loadErp() {
     return box;
   }));
   productsById=new Map(products.map(p=>[p.id,p.link]));
-  $('erp-price').value='';
-  $('erp-prod').onchange=()=>{$('erp-price').value=''};
-  $('erp-prod').innerHTML = products.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-  $('erp-policies').innerHTML = policies.map(p => `<tr>
+  const price=$('erp-price'), product=$('erp-prod');
+  if(price&&product){
+    price.value='';
+    product.onchange=()=>{price.value='';};
+    product.innerHTML=products.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  }
+  if($('erp-policies')) $('erp-policies').innerHTML = policies.map(p => `<tr>
     <td><code>${esc(p.policy_key)}</code></td>
     <td><input class="form-control form-control-sm" data-key="${esc(p.policy_key)}" value="${esc(p.policy_value)}"></td>
     <td class="text-secondary">${esc(p.policy_key==='auto_reply_meta_enabled'?'Permitir rascunhos da Meta para revisão humana':p.description)}</td>
     <td><button type="button" class="btn btn-sm btn-primary" data-save="${esc(p.policy_key)}">Salvar</button></td>
   </tr>`).join('');
-  $('erp-tasks').innerHTML = tasks.map(t => `<tr>
+  if($('erp-tasks')) $('erp-tasks').innerHTML = tasks.map(t => `<tr>
     <td>${esc(({pricing:'Preços',sales_meta:'Meta'})[t.department]||t.department)}</td><td>${esc(({confirm_offer_price:'Conferir preço',instagram_reply_draft:'Rascunho do Instagram'})[t.task_type]||t.task_type)}</td><td><code>${esc(products.find(p=>p.id===t.reference_id)?.name||t.reference_id)}</code></td>
     <td><span class="badge bg-secondary-lt">${esc(({pending:'Na fila',running:'Em andamento',done:'Concluída',failed:'Falha'})[t.status]||t.status)}</span></td><td class="text-danger">${esc(t.last_error || '')}</td>
     <td><button type="button" class="btn btn-sm btn-outline-primary" ${t.status==='failed'&&t.task_type==='confirm_offer_price'?'':'disabled'} data-retry="${esc(t.id)}">Reprocessar</button></td>
   </tr>`).join('');
-  if(!tasks.length)$('erp-tasks').innerHTML='<tr><td colspan="6">Nenhuma tarefa registrada.</td></tr>';
-  $('erp-decisions').innerHTML = decisions.map(d => `<tr>
-    <td>${esc(d.agent_name)}</td><td><code>${esc(products.find(p=>p.id===d.reference_id)?.name||d.reference_id)}</code></td><td><small>${esc(decisionText(d))}</small></td>
-    <td><span class="badge bg-secondary-lt">${esc(decisionLabel(d))}</span></td>
-    <td class="text-nowrap">
+  if($('erp-tasks')&&!tasks.length)$('erp-tasks').innerHTML='<tr><td colspan="6">Nenhuma tarefa registrada.</td></tr>';
+  const decisionsBody=$('erp-decisions');
+  if(!decisionsBody)return;
+  decisionsBody.innerHTML = decisions.map(d => `<tr>
+    <td data-label="Agente">${esc(d.agent_name)}</td>
+    <td data-label="Produto"><code>${esc(products.find(p=>p.id===d.reference_id)?.name||d.reference_id)}</code></td>
+    <td class="erp-decision-evidence">${responsive ? decisionEvidence(d) : '<small>'+esc(decisionText(d))+'</small>'}</td>
+    <td data-label="Situação"><span class="badge bg-secondary-lt">${esc(decisionLabel(d))}</span></td>
+    <td class="text-nowrap erp-decision-actions">
       <button type="button" class="btn btn-sm btn-success" ${d.outcome_status==='pending'?'':'disabled'} data-eval="approved"  data-id="${esc(d.id)}">Aprovar</button>
       <button type="button" class="btn btn-sm btn-danger" ${d.outcome_status==='pending'?'':'disabled'} data-eval="rejected"  data-id="${esc(d.id)}">Rejeitar</button>
     </td>
   </tr>`).join('');
+  if(responsive&&!decisions.length) decisionsBody.innerHTML='<tr><td colspan="5">Nenhuma decisão registrada.</td></tr>';
   const pendingPricing = decisions.filter(d => d.outcome_status === 'pending' && d.department === 'pricing').length;
   let batchBtn = $('erp-approve-all');
   if (!batchBtn && $('erp-decisions')) {
@@ -93,20 +124,33 @@ async function loadErp() {
   }
   if (batchBtn) {
     batchBtn.hidden = pendingPricing === 0;
-    batchBtn.textContent = `Aprovar pendentes de preço (${pendingPricing})`;
+    batchBtn.textContent = responsive ? `Aprovar todos os preços pendentes` : `Aprovar pendentes de preço (${pendingPricing})`;
   }
 }
 document.addEventListener('click', e => {
-  if(e.target.id==='erp-cycle')return postErp({action:'cycle'});
-  if (e.target.id === 'erp-confirm-price' && confirm('Confirmar este preço em reais para o produto selecionado?')) return postErp({ action: 'confirm_price', product_id: $('erp-prod').value, link:productsById.get($('erp-prod').value),price_brl: $('erp-price').value });
-  const save = e.target.closest('[data-save]')?.dataset.save;
-  if (save) return postErp({ action: 'update_policy', policy_key: save, policy_value: document.querySelector(`[data-key="${save}"]`).value });
-  const retry = e.target.closest('[data-retry]')?.dataset.retry;
-  if (retry) return postErp({ action: 'retry_task', id: retry });
-  const ev = e.target.closest('[data-eval]');
-  if (e.target.id === 'erp-approve-all' && confirm('Aprovar todas as cotações de preço pendentes?')) return postErp({ action: 'approve_all_pricing' });
-  if (ev && confirm('Confirmar a decisão deste registro?')) return postErp({ action: 'evaluate_decision', id: ev.dataset.id, outcome_status: ev.dataset.eval });
+  const button=e.target.closest?.('button');
+  if(!button||button.disabled)return;
+  if(ops&&button.id==='erp-cycle')return postErp({action:'cycle'});
+  if (ops?.contains(button)&&button.id === 'erp-confirm-price') {
+    const product=$('erp-prod'), price=$('erp-price');
+    if(product&&price&&confirm('Confirmar este preço em reais para o produto selecionado?'))
+      return postErp({action:'confirm_price',product_id:product.value,link:productsById.get(product.value),price_brl:price.value});
+    return;
+  }
+  const save = button.closest('#erp-policies-tab') && button.dataset.save;
+  if(save){
+    const editor=button.closest('tr')?.querySelector('[data-key]');
+    if(editor?.dataset.key===save)return postErp({action:'update_policy',policy_key:save,policy_value:editor.value});
+  }
+  const retry = button.closest('#erp-tasks-tab') && button.dataset.retry;
+  if(retry)return postErp({action:'retry_task',id:retry});
+  if(!approvals?.contains(button))return;
+  if(button.id==='erp-approve-all'&&confirm(responsive?'Aprovar todas as cotações de preço pendentes no ERP, inclusive as que não aparecem nesta lista?':'Aprovar todas as cotações de preço pendentes?'))
+    return postErp({action:'approve_all_pricing'});
+  if(button.dataset.eval&&confirm('Confirmar a decisão deste registro?'))
+    return postErp({action:'evaluate_decision',id:button.dataset.id,outcome_status:button.dataset.eval});
 });
-$('erp-refresh')?.addEventListener('click', loadErp);
-loadErp();
-
+const refresh=()=>loadErp().catch(()=>showMsg('Não foi possível carregar os dados do ERP.',false));
+$('erp-refresh')?.addEventListener('click',refresh);
+refresh();
+})();

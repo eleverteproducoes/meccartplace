@@ -1,3 +1,5 @@
+import { canonicalAdminHref } from '../assets/admin-route-model.js';
+import { onRequestGet as approvals } from '../functions/admin/aprovacoes.js';
 import { linkHref } from '../assets/editorial-paths.js';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -56,8 +58,8 @@ try{
      const type=p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'application/octet-stream';
      return route.fulfill({status:200,contentType:type,body:readFileSync('.'+p)});
    }
-   if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'||p==='/admin/marketing'||p==='/admin/publicacao'||p==='/admin/parceiros'){
-     const response=(p==='/admin'?admin:p==='/admin/ofertas'?offers:p==='/admin/marketing'?marketing:p==='/admin/publicacao'?publica:p==='/admin/parceiros'?partners:reviews)({request:new Request(url)});
+   if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'||p==='/admin/marketing'||p==='/admin/publicacao'||p==='/admin/aprovacoes'||p==='/admin/parceiros'){
+     const response=await (p==='/admin'?admin:p==='/admin/aprovacoes'?approvals:p==='/admin/ofertas'?offers:p==='/admin/marketing'?marketing:p==='/admin/publicacao'?publica:p==='/admin/parceiros'?partners:reviews)({request:new Request(url)});
      return route.fulfill({status:response.status,contentType:'text/html',body:await response.text()});
    }
    if(p==='/admin/review-data'&&route.request().method()==='POST'){
@@ -171,7 +173,7 @@ try{
    ['publication','/admin/publicacao#decisoes-publicacao','1'],
  ]){
   const link=shortcuts.locator('[data-quick-action="'+key+'"]');
-  assert.equal(await link.getAttribute('href'),href);
+  assert.equal(await link.getAttribute('href'),canonicalAdminHref(href));
   await link.locator('[data-quick-count]').filter({hasText:new RegExp('^'+total+'$')}).waitFor();
  }
  assert.equal(await shortcuts.locator('a').count(),3);

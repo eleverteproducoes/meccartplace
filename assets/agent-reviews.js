@@ -1,3 +1,4 @@
+import { evidencePanel, reviewEvidence } from './routine-evidence.js';
 import { editorialKinds,publicationHref,reviewHref } from './editorial-paths.js';
 import { creativeReview } from './social-creative.js';
 import { agentNames, impactNames, decisionNames, matchesDecision, catalogChangeKinds, decisionAreas, decisionArea } from './decision-model.js';
@@ -257,6 +258,7 @@ function render(item) {
     element('span', item.liveEvidence?.ready===false?'Aguarda conferência':preview.result.label, 'decision-pill decision-status'));
   if (item.created_at > 0) meta.append(element('time', clock.format(item.created_at)));
   section.append(meta, element('h3', item.title));
+  if(modern&&(preview.product||item.liveEvidence))section.append(evidencePanel(reviewEvidence(item),{mobileOnly:true}));
   const compact=modern&&view==='pending'&&!historyStatuses.has(item.status);
   const extra=compact?element('details',undefined,'review-comparison review-extra'):section;
   if(compact){
@@ -333,7 +335,8 @@ function render(item) {
       const refuse=element('button','Recusar rascunho','btn btn-outline-secondary');
       refuse.type='button';
       refuse.onclick=()=>submit(item,false,block);
-      block.append(verify,refuse);
+      const actions=element('div',undefined,'actions routine-precheck-actions');
+      actions.append(verify,refuse);block.append(actions);
       section.append(block);
       return section;
     }
