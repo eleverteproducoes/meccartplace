@@ -105,7 +105,7 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
     <p class="hint mt-3">O período do topo controla apenas os dados de tráfego e produtos. As comissões e despesas seguem o mês de caixa em São Paulo.</p>
   </section>
   <section id="auditoria">
-    <div class="exec-top"><div><h2>Auditoria interna</h2><p class="hint" role="status" id="audit-status">Consultando verificações…</p></div><button type="button" id="audit-refresh" class="btn btn-outline-secondary">Verificar agora</button></div>
+    <div class="exec-top"><div><h2>Auditoria interna</h2><p class="hint" role="status" id="audit-status">Consultando verificações…</p><p class="hint" id="audit-summary"></p></div><button type="button" id="audit-refresh" class="btn btn-outline-secondary">Verificar agora</button></div>
     <div class="exec-columns">
      <section class="card panel"><h2>Diagnóstico</h2><div id="audit-results"></div></section>
      <section class="card panel">
