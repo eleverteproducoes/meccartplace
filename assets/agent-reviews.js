@@ -403,6 +403,8 @@ function render(item) {
       if(cleanReview)verify.className='btn btn-primary';
       const actions=element('div',undefined,'actions routine-precheck-actions'+(cleanReview?' clean-card-actions':''));
       actions.append(verify,refuse);block.append(actions);
+      if(modern&&proof.state==='unmapped'&&item.payload?.productId==='redmi-buds-6-play')
+        block.append(link('Abrir piloto manual na Shopee','/admin/publicacao?piloto=redmi#decisoes-publicacao'));
       section.append(block);
       if(cleanReview)section.append(extra);
       return section;

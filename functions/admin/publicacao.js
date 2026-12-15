@@ -5,6 +5,33 @@ import { editorialRoute,editorialStyles } from '../../lib/editorial-route.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
+const redmiPilot = `<details id="redmi-manual-pilot" class="route-options clean-card-details">
+ <summary>Piloto Redmi na Shopee · conferência manual</summary>
+ <p role="status" id="redmi-manual-status" class="hint">Abra para verificar se a campanha está pronta.</p>
+ <div id="redmi-manual-links" class="actions" hidden>
+  <a class="btn btn-outline-secondary" id="redmi-manual-listing" target="_blank" rel="noopener noreferrer">Abrir anúncio na Shopee</a>
+  <a id="redmi-manual-affiliate" target="_blank" rel="noopener noreferrer">Conferir destino do link de afiliado</a>
+ </div>
+ <form id="redmi-manual-check" hidden class="pub-field">
+  <label for="redmi-manual-variant">Variante selecionada no anúncio</label>
+  <select id="redmi-manual-variant" class="form-select" required><option value="">Selecione após conferir</option></select>
+  <label for="redmi-manual-price">Preço sem cupom (registro interno)</label>
+  <input id="redmi-manual-price" class="form-control" inputmode="decimal" maxlength="7" placeholder="Ex.: 129,90" required>
+  <label><input type="checkbox" id="redmi-manual-checked" required> Conferi que o link abre o anúncio acima, do mesmo vendedor, e que a variante está disponível pelo preço informado.</label>
+  <div><button class="btn btn-primary">Registrar conferência manual</button></div>
+ </form>
+ <form id="redmi-manual-prepare" hidden class="pub-field">
+  <label><input type="checkbox" id="redmi-manual-media" required> Revisei a peça. Ela não mostra preço, desconto nem promessa de estoque.</label>
+  <div><button class="btn btn-primary">Aprovar texto para copiar</button></div>
+ </form>
+ <div id="redmi-manual-copy" hidden class="pub-field">
+  <label for="redmi-manual-ig">Instagram · legenda</label><textarea id="redmi-manual-ig" class="form-control" readonly rows="4"></textarea>
+  <label for="redmi-manual-story">Instagram Stories · link do adesivo</label><input id="redmi-manual-story" class="form-control" readonly>
+  <label for="redmi-manual-wa">WhatsApp · mensagem com link</label><textarea id="redmi-manual-wa" class="form-control" readonly rows="4"></textarea>
+ </div>
+ <p class="hint">A conferência expira em 10 minutos. Este piloto não libera a fila normal nem envia para as redes.</p>
+</details>`;
+
 function renderOwn({request}={}) {
   const modern=request&&new URL(request.url).origin===REVIEW_PREVIEW;
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
@@ -16,7 +43,7 @@ function renderOwn({request}={}) {
 <link rel="stylesheet" href="/assets/team.css">
 <link rel="stylesheet" href="/assets/publish-room.css">${modern?'<link rel="stylesheet" href="/assets/publication-channels.css"><script type="module" src="/assets/publication-channels.js"></script>':''}
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script><link rel="stylesheet" href="/assets/campaign-packages.css"><script type="module" src="/assets/campaign-package-publication.js"></script>':''}
+<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><script type="module" src="/assets/redmi-manual-pilot.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script><link rel="stylesheet" href="/assets/campaign-packages.css"><script type="module" src="/assets/campaign-package-publication.js"></script>':''}
 ${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPreview:modern})}<main>
 <header class="page-header">
   <div>
@@ -40,6 +67,7 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
   <p class="hint">A fila e a vitrine seguem a versão aprovada mais recente, com o link conferido. O registro manual não envia nada à rede.</p>
   <ul id="pub-auto-status" class="hint"></ul>
  </details>
+ ${redmiPilot}
  <p role="status" class="hint" id="pub-decisions-status">Carregando decisões…</p>
  <div class="actions" id="pub-decisions-filters" role="group" aria-label="Situação da publicação" hidden>
   <button class="btn btn-outline-secondary" type="button" data-decision="hold">Com pendência</button>
