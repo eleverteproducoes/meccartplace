@@ -108,9 +108,12 @@ export async function onRequestGet({ env, request }) {
      /cannot read properties/i.test(hint)?'data-shape':
      cause?.name==='ReferenceError'?'reference':cause?.name==='SyntaxError'?'syntax':'other';
     const stage=['selection','versions','version-data','offer-proof','card'].includes(error?.reviewStage)?error.reviewStage:'queue';
+    const mismatch=/no such (table|column):\s*(?:main\.)?([a-z_]+(?:\.[a-z_]+)?)/i.exec(hint);
+    const known=/^(?:(?:ai_proposals|prior|r|p|e|ref|k|i|d|archive|selected|older|original)\.)?(?:ai_proposals|ai_executive_decisions|review_exact_index|review_exact_decisions|review_version_archive|id|kind|title|payload_json|votes_json|detail|author_id|status|created_at|rationale|proposal_id|outcome|exact_key|family_key|state|reason|archived_at|replacement_id|selected_match|representative|ceo_supported|archive_reason)$/;
+    const schema=mismatch?{kind:mismatch[1].toLowerCase(),field:known.test(mismatch[2])?mismatch[2]:'unrecognized'}:null;
     // A protected Preview diagnostic reports only allow-listed labels, never
     // error messages, SQL, proposal content, session or binding values.
-    return Response.json({error:'Fila de revisão indisponível.',diagnostic:{stage,code}},{status:503,headers});
+    return Response.json({error:'Fila de revisão indisponível.',diagnostic:{stage,code,...(schema?{schema}:{})}},{status:503,headers});
   }
 }
 
