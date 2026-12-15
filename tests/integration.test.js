@@ -3107,8 +3107,12 @@ test('Preview automatically rechecks the exact Asad offer and keeps mismatches o
  const listing='MLB5702886239',catalog='MLB51189130',actualSeller=3834297197;
  let seller=actualSeller,amount=135;
  const api=[];
- t.mock.method(globalThis,'fetch',async url=>{
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
   const u=new URL(url);assert.equal(u.origin,'https://api.mercadolibre.com');api.push(u.pathname);
+  if(u.pathname==='/oauth/token'){
+   assert.equal(options.body.get('grant_type'),'refresh_token');
+   return Response.json({access_token:'renewed',refresh_token:'rotated',expires_in:3600,user_id:expected,scope:'read offline_access'});
+  }
   if(u.pathname==='/items/'+listing)return Response.json({id:listing,catalog_product_id:catalog,condition:'new',
    status:'active',available_quantity:7,seller_id:seller,title:'Perfume Lattafa Asad Eau de Parfum 100ml Masculino versão Importada'});
   if(u.pathname==='/items/'+listing+'/sale_price')return Response.json({amount,currency_id:'BRL'});
@@ -3117,7 +3121,7 @@ test('Preview automatically rechecks the exact Asad offer and keeps mismatches o
  });
  try{
   await ensureTeam(d);await ensureMarketing(d);await initOAuth(d);
-  await saveOAuth(env,{access_token:'fixture',refresh_token:'fixture',expires:Date.now()+3600000,user_id:expected,scope:'read offline_access'});
+  await saveOAuth(env,{access_token:'fixture',refresh_token:'fixture',expires:Date.now()+10000,user_id:expected,scope:'read offline_access'});
   const p=(await readSite(d)).products.find(p=>p.id==='lattafa-asad');
   assert.equal(p.link,'https://meli.la/1Q7336B');
   assert.equal((await checkReviewListing({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},p)).state,'unmapped');
@@ -3131,8 +3135,12 @@ test('Preview automatically rechecks the exact Asad offer and keeps mismatches o
    JSON.stringify({state:'unmapped'})).run();
   const view=async()=>(await get({env,request:new Request(REVIEW_PREVIEW+'/admin/team-data?scope=reviews&view=pending')})).json();
   assert.equal((await view()).held[0].liveEvidence.state,'missing');
+  const {state:monitorState}=await import('../lib/automation.js');
+  const monitorBefore=await monitorState(d);
+  await d.prepare('UPDATE automation_state SET enabled=0 WHERE id=1').run();
   await tickLiveReviews(env);
-  assert.deepEqual(api,['/items/'+listing,'/items/'+listing+'/sale_price','/users/'+actualSeller]);
+  assert.deepEqual({...await monitorState(d)},{...monitorBefore,enabled:0});
+  assert.deepEqual(api,['/oauth/token','/items/'+listing,'/items/'+listing+'/sale_price','/users/'+actualSeller]);
   let q=await view();
   assert.equal(q.items[0].liveEvidence.checks[0].itemId,listing);
   assert.equal(q.items[0].liveEvidence.checks[0].catalogId,catalog);
