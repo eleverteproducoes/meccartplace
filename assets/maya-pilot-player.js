@@ -1,7 +1,7 @@
 import { drawDirectionFrame } from './maya-direction-render.js';
 import { pilotReel } from './maya-pilot-kit.js';
 
-export function pilotPlayer(){
+export function pilotPlayer(layers={},beforeExport=null){
  const make=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
  const btn=label=>Object.assign(make('button',label),{type:'button',className:'btn btn-outline-secondary'});
  const box=make('div'),canvas=make('canvas'),control=make('div'),status=make('p');
@@ -19,12 +19,13 @@ export function pilotPlayer(){
  box.append(canvas,control,status);
  if(exporter.disabled)status.textContent='Exportação de vídeo indisponível neste navegador.';
  let raf=0,step=0;
- const idle=()=>{cancelAnimationFrame(raf);raf=0;play.textContent=reduced.matches?'Avançar cena':'Reproduzir prévia';};
- const frame=(n,still=false)=>drawDirectionFrame(ctx,pilotReel,n,still);
+ const idle=()=>{layers.background?.pause();cancelAnimationFrame(raf);raf=0;play.textContent=reduced.matches?'Avançar cena':'Reproduzir prévia';};
+ const frame=(n,still=false)=>drawDirectionFrame(ctx,pilotReel,n,still,layers);
  function animate(done){
+  layers.background?.play().catch(()=>{});
   const start=performance.now();
   const loop=now=>{
-   if(!box.isConnected){idle();done?.(false);return;}
+   if(!box.isConnected||!box.getClientRects().length){idle();done?.(false);return;}
    const at=Math.min(pilotReel.duration,(now-start)/1000);frame(at);
    if(at<pilotReel.duration)raf=requestAnimationFrame(loop);
    else{idle();done?.(true);}
@@ -42,11 +43,16 @@ export function pilotPlayer(){
   if(reduced.matches){step=(step+1)%3;frame([0,3,9][step],true);return;}
   play.textContent='Pausar prévia';animate();
  };
- cover.onclick=()=>{
-  idle();frame(0,true);canvas.toBlob(blob=>download(blob,'-capa.png'),'image/png');
+ cover.onclick=async()=>{
+  try{
+   if(beforeExport)await beforeExport();
+   idle();frame(layers.photo?4:0,true);canvas.toBlob(blob=>download(blob,'-capa.png'),'image/png');
+  }catch(err){status.textContent=err.message;}
  };
- exporter.onclick=()=>{
+ exporter.onclick=async()=>{
   idle();frame(0,true);play.disabled=cover.disabled=exporter.disabled=true;
+  try{if(beforeExport)await beforeExport();}
+  catch(err){status.textContent=err.message;play.disabled=cover.disabled=exporter.disabled=false;return;}
   let stream,recorder,aborted=false;
   const chunks=[];
   function interrupt(){if(document.hidden){aborted=true;if(recorder.state==='recording')recorder.stop();}}

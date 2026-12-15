@@ -12,3 +12,9 @@
 .maya-art strong{overflow-wrap:anywhere}
 .maya-caption{width:100%;white-space:pre-wrap}
 @media(max-width:760px){.maya-ficha-grid,.maya-drafts{grid-template-columns:minmax(0,1fr)}}
+#ficha-criativa .maya-motion {
+ border:1px solid var(--tblr-border-color,#7775);border-radius:.75rem;padding:1rem;margin-top:1rem;min-width:0;
+}
+#ficha-criativa .maya-motion > summary {font-weight:650;cursor:pointer}
+#ficha-criativa .maya-motion label {display:block;margin:.6rem 0;overflow-wrap:anywhere}
+#ficha-criativa .maya-motion input {display:block;max-width:100%;margin-top:.35rem}

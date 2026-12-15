@@ -20,6 +20,7 @@ try{
   if(url.origin!==base)return route.abort();
   const headers=await r.allHeaders();
   const request=new Request(url,{method:r.method(),headers,body:r.postData()||undefined});
+  if(url.pathname==='/admin/maya-motion')return route.fulfill({json:{state:'disabled'}});
   if(url.pathname==='/admin/maya-organic'){
    const product={id:pilotProductId,name:'Redmi Buds 6 Play'};
    if(r.method()==='POST'){
@@ -74,7 +75,7 @@ try{
  }
  await page.goto(base+'/admin/criativos?produto='+pilotProductId+'#ficha-criativa');
  const pack=page.locator('#maya-organic-body section').filter({has:page.getByRole('heading',{name:'Reel piloto · chamadas ou música?'} )});
- const sample=pack.locator('canvas');await sample.waitFor();
+ const sample=pack.locator('canvas').first();await sample.waitFor();
  const before=await sample.evaluate(e=>e.toDataURL());
  await pack.getByRole('button',{name:'Avançar cena'}).click();
  assert.notEqual(await sample.evaluate(e=>e.toDataURL()),before);
@@ -91,6 +92,18 @@ try{
  const proposal=page.getByRole('link',{name:'Abrir pacote',exact:true});
  await proposal.waitFor();
  assert.match(await proposal.getAttribute('href'),/og-a{32}/);
+ const composer=pack.locator('.maya-motion');
+ await composer.locator('summary').click();
+ await composer.getByText('API não ativada. A importação local funciona sem créditos.').waitFor();
+ assert.equal(await composer.getByRole('button',{name:'Gerar um fundo com a IA'}).isEnabled(),false);
+ if(process.env.MAYA_BACKGROUND_FILE){
+  await composer.locator('input[type=file]').setInputFiles(process.env.MAYA_BACKGROUND_FILE);
+  await composer.getByText('Composição pronta para conferir.').waitFor();
+  assert.notEqual(await composer.locator('canvas').evaluate(e=>e.toDataURL()),before);
+  const exported=page.waitForEvent('download');
+  await composer.getByRole('button',{name:'Baixar capa PNG'}).click();
+  assert.match((await exported).suggestedFilename(),/\.png$/);
+ }
  assert.deepEqual(errors,[]);
  console.log('Maya: duas direções, escolha persistente, pedido de ajuste e prévia móvel.');
 }finally{await browser.close();}

@@ -78,7 +78,7 @@ function purchase(c,index,t){
  type(c,'ANC para música?',105,572,20,index===2?coral:muted,720);
  icon(c,'search',418,y+25,index===1?gold:coral);
 }
-export function drawDirectionFrame(c,d,seconds,reduce=false){
+export function drawDirectionFrame(c,d,seconds,reduce=false,layers={}){
  const t=clamp(seconds/15)*15;
  const index=t<3?0:t<9?1:2;
  const phase=reduce?0:t;
@@ -88,6 +88,12 @@ export function drawDirectionFrame(c,d,seconds,reduce=false){
  const bg=c.createLinearGradient(0,0,W,H);
  bg.addColorStop(0,dark);bg.addColorStop(.65,'#241b29');bg.addColorStop(1,'#130f19');
  c.fillStyle=bg;c.fillRect(0,0,W,H);
+ const v=layers.background;
+ if(v?.readyState>=2&&v.videoWidth&&v.videoHeight){
+  const z=Math.max(W/v.videoWidth,H/v.videoHeight),w=v.videoWidth*z,h=v.videoHeight*z;
+  c.save();c.globalAlpha=.60;c.drawImage(v,(W-w)/2,(H-h)/2,w,h);c.restore();
+  c.fillStyle='#130f1977';c.fillRect(0,0,W,H);
+ }
  const glow=c.createRadialGradient(d.id==='visual'?420:140,500,0,275,480,365);
  glow.addColorStop(0,'#66425166');glow.addColorStop(1,'#22151b00');c.fillStyle=glow;c.fillRect(0,0,W,H);
  c.strokeStyle='#efc68b33';c.lineWidth=1;
@@ -99,7 +105,14 @@ export function drawDirectionFrame(c,d,seconds,reduce=false){
  type(c,'REDMI BUDS 6 PLAY',46,214,19,muted,740);
  c.save();if(!reduce)c.translate(0,10*(1-ease(local*4)));
  wrap(c,d.scenes[index].text,46,271,43,446,index===2?gold:paper);c.restore();
- if(d.id==='visual')visual(c,index,phase);else purchase(c,index,phase);
+ const photo=layers.photo;
+ if(photo?.complete&&photo.naturalWidth&&index!==0){
+  rounded(c,65,375,410,246,25,'#190f1de8','#876968');
+  const scale=Math.min(330/photo.naturalWidth,178/photo.naturalHeight);
+  const w=photo.naturalWidth*scale,h=photo.naturalHeight*scale;
+  c.drawImage(photo,270-w/2,478-h/2,w,h);
+  type(c,'Foto autorizada da variante',270,595,16,muted,650,'center');
+ }else if(d.id==='visual')visual(c,index,phase);else purchase(c,index,phase);
  const expl=d.id==='visual'
   ?['O que muda quando você fala ou escuta?','A ficha descreve redução de ruído para ligações.','Chamadas e música são usos diferentes.']
   :['Qual problema você quer resolver?','Não é uma promessa para ouvir música.','Procure essa função na ficha da versão exata.'];

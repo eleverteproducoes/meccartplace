@@ -1,3 +1,4 @@
+import { motionStudio } from './maya-motion-ui.js';
 import { pilotReel } from './maya-pilot-kit.js';
 import { pilotPlayer } from './maya-pilot-player.js';
 import { reviewHref } from './editorial-paths.js';
@@ -114,7 +115,7 @@ if(section){
      result.kit?'Esse pacote já existe.':'Já existe outra versão pendente. Revise ou encerre a versão anterior.';
     if(result.id)status.append(' ',a(result.kit?'Abrir pacote':'Abrir proposta anterior',reviewHref(result.id)));
    });
-   pack.append(caption,send);body.append(pack);
+   pack.append(caption,send,motionStudio(data.art));body.append(pack);
   }
   const drafts=block('3. Dois ângulos de legenda'), pair=e('div','','maya-drafts');
   for(const draft of data.drafts||[]){
