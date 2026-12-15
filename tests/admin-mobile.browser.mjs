@@ -299,7 +299,7 @@ try{
  await insta.locator('summary').click();
  assert.equal(await insta.locator('article').first().getByText('Asad editorial recente',{exact:true}).isVisible(),true);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
- await page.locator('.page-header').getByRole('link',{name:'Editorial orgânico',exact:true}).click();
+ await page.getByRole('navigation',{name:'Áreas desta página'}).getByRole('link',{name:'Editorial orgânico',exact:true}).click();
  await page.getByRole('heading',{name:'Editorial orgânico',exact:true}).waitFor();
  await opener.click();
  const modules=page.getByRole('dialog',{name:'Menu de módulos'});

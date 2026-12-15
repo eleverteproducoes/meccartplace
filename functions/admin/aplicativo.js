@@ -2,10 +2,9 @@ import { sidebar } from '../../lib/admin-shell.js';
 import { LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 
 const links = [
- ['/admin','01','Painel principal','Prioridades, tráfego e atalhos da operação'],
- ['/admin/revisoes?area=marketing#propostas','02','Fila de revisão','Abra as peças que precisam da sua decisão'],
- ['/admin/publicacao#decisoes-publicacao','03','Sala de Publicação','Confira versões, aprovações e links'],
- ['/admin/previews-redes?visao=no-ar','04','Redes no ar','Veja o conteúdo dos canais conectados'],
+ ['/admin/revisoes?area=marketing#propostas','01','Fila de revisão','Abra as peças que precisam da sua decisão'],
+ ['/admin/publicacao#decisoes-publicacao','02','Sala de Publicação','Confira versões, aprovações e links'],
+ ['/admin/previews-redes?visao=no-ar','03','Redes no ar','Veja o conteúdo dos canais conectados'],
 ];
 export function onRequestGet({request}){
  if(new URL(request.url).origin!==LINK_GUARD_PREVIEW)return new Response(null,{status:404});
@@ -25,6 +24,7 @@ export function onRequestGet({request}){
  <h1 id="app-title">Seu painel, no seu dispositivo.</h1>
  <p class="app-intro">Entre com seu login de sempre. Acesse a operação, revise as peças da Maya e acompanhe as redes no mesmo app.</p>
  <div class="app-actions">
+  <a href="/admin" class="app-primary">Abrir painel</a>
   <button type="button" id="app-install" class="app-install" hidden>Instalar aplicativo</button>
   <a href="#app-instrucoes" id="app-help" class="app-install">Como instalar</a>
  </div>
