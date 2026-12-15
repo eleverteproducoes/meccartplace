@@ -25,7 +25,7 @@ function render(value){
  if(receipt){
   say('Conferido manualmente: '+money.format(receipt.price/100)+' · válido até '+clock.format(receipt.expiresAt)+' (Brasília). Nada publicado.');
   timer=setTimeout(()=>{prepare.reset();check.reset();render({...value,receipt:null});say('A conferência expirou. Abra o anúncio e confira novamente.');},Math.max(receipt.expiresAt-Date.now(),0));
- }else say('Confira a variante preta no anúncio e registre o preço sem cupom. O valor não aparece no texto da publicação.');
+ }else say('Escolha Branco no anúncio e registre o preço sem cupom. O valor não aparece no texto da publicação.');
 }
 async function run(form,job){
  if(busy)return;

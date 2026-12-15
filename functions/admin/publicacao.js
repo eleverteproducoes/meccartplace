@@ -6,7 +6,7 @@ import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 const redmiPilot = `<details id="redmi-manual-pilot" class="route-options clean-card-details">
- <summary>Piloto Redmi na Shopee · conferência manual</summary>
+ <summary>Piloto Redmi Branco na Shopee · conferência manual</summary>
  <p role="status" id="redmi-manual-status" class="hint">Abra para verificar se a campanha está pronta.</p>
  <div id="redmi-manual-links" class="actions" hidden>
   <a class="btn btn-outline-secondary" id="redmi-manual-listing" target="_blank" rel="noopener noreferrer">Abrir anúncio na Shopee</a>
@@ -21,7 +21,7 @@ const redmiPilot = `<details id="redmi-manual-pilot" class="route-options clean-
   <div><button class="btn btn-primary">Registrar conferência manual</button></div>
  </form>
  <form id="redmi-manual-prepare" hidden class="pub-field">
-  <label><input type="checkbox" id="redmi-manual-media" required> Revisei a peça. Ela não mostra preço, desconto nem promessa de estoque.</label>
+  <label><input type="checkbox" id="redmi-manual-media" required> Revisei a peça da variante branca. Ela não mostra preço, desconto nem promessa de estoque.</label>
   <div><button class="btn btn-primary">Aprovar texto para copiar</button></div>
  </form>
  <div id="redmi-manual-copy" hidden class="pub-field">

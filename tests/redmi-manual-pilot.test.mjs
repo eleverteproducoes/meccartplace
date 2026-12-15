@@ -56,8 +56,9 @@ test('Redmi: exact link, latest applied review and fresh manual observation gate
   assert.equal((await redmiPilotStatus(d,now)).state,'blocked');
   assert.equal(await saveReleaseLinkProof(d,{scope:'shopee',campaignId:id,productId:PILOT_PRODUCT,link,listing:PILOT_LISTING,confirmed:true},{now}),'saved');
   const {pilot}=await redmiPilotStatus(d,now);
+  assert.equal(pilot.variant,'Redmi Buds 6 Play · Branco');
   const input={token:pilot.token,variant:PILOT_VARIANT,price:'129,90',confirmed:true};
-  assert.equal((await checkRedmiPilot(d,{...input,variant:'Redmi Buds 6 Play · Branco'},now)).status,400);
+  assert.equal((await checkRedmiPilot(d,{...input,variant:'Redmi Buds 6 Play · Preto'},now)).status,400);
   assert.equal((await checkRedmiPilot(d,{...input,confirmed:false},now)).status,400);
   const {data}=await checkRedmiPilot(d,input,now);
   assert.equal(data.state,'checked');assert.equal(data.receipt.price,12990);
@@ -67,6 +68,8 @@ test('Redmi: exact link, latest applied review and fresh manual observation gate
   const result=await prepareRedmiPilot(d,prepare,now+PILOT_TTL-1);
   assert.equal(result.status,200);
   assert.doesNotMatch(JSON.stringify(result.data),/129|R\$|preço|desconto|estoque/i);
+  assert.match(result.data.instagram,/variante branca|versão branca/);
+  assert.match(result.data.whatsapp,/selecione Branco/);
   assert.match(result.data.instagram,/afiliado/);
   assert.ok(result.data.whatsapp.endsWith('\n'+link));
   assert.equal(result.data.storyLink,link);
