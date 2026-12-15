@@ -173,3 +173,27 @@ test('preview deployment diagnostic reports only missing or invalid variable nam
  const denied=await onRequestGet({env:{},request:query('https://meccartplace.pages.dev')});
  assert.equal(denied.status,404);
 });
+
+test('Windows can diagnose Storage without an admin cookie or exposing secret values', async()=>{
+ const {onRequestGet}=await import('../functions/api/campaign-sync/offers.js');
+ const preview='https://feature-control-theme.meccartplace.pages.dev';
+ const key='valid-test-windows-sync-secret';
+ const config={...env,CAMPAIGN_PACKAGES_ENABLED:'1',TRAFFIC_DB:{},WAN_CAMPAIGN_SYNC_KEY:key};
+ const req=(base,syncKey)=>new Request(base+'/api/campaign-sync/offers?storage=check',{headers:{'x-sync-key':syncKey}});
+ assert.equal((await onRequestGet({env:config,request:req(preview,'bad')})).status,401);
+ assert.equal((await onRequestGet({env:config,request:req('https://meccartplace.pages.dev',key)})).status,404);
+ const invalid=await onRequestGet({env:{...config,SUPABASE_SECRET_KEY:'wrong-secret'},request:req(preview,key)});
+ assert.equal(invalid.status,503);
+ assert.deepEqual(await invalid.json(),{enabled:false,issues:[{name:'SUPABASE_SECRET_KEY',status:'invalid'}]});
+ const original=globalThis.fetch;
+ try{
+  globalThis.fetch=async(url,init)=>{
+   requireAuth(init);
+   assert.equal(url,origin+'/storage/v1/bucket/campaign-preview');
+   return Response.json({id:'campaign-preview',public:false,file_size_limit:6000000,allowed_mime_types:['image/png','video/mp4','image/jpeg']});
+  };
+  const connected=await onRequestGet({env:config,request:req(preview,key)});
+  assert.equal(connected.status,200);
+  assert.deepEqual(await connected.json(),{enabled:true,storage:'connected',bucket:{private:true,limitBytes:6000000}});
+ }finally{globalThis.fetch=original;}
+});
