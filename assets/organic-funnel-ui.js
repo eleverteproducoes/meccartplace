@@ -33,6 +33,11 @@ if(funnel){
  };
  function render(data){
   const {pilot,drafts}=data;status.textContent=readiness[pilot.state];out.replaceChildren();
+  const rollout=newElement('details','','clean-card-details');
+  rollout.append(newElement('summary','Piloto Redmi: o que medir depois de publicar'),
+   newElement('p','Aprovação e registro de envio não significam que o Reel está no ar. Confirme no Instagram. Após 48 horas, compare retenção nos primeiros segundos, visualizações completas e pedidos espontâneos de link. Não use cliques de teste.'),
+   action('Abrir pacote editorial no Estúdio','/admin/criativos?produto=redmi-buds-6-play#ficha-criativa'));
+  out.append(rollout);
   out.append(card(1,'Descoberta','Story ou enquete sem mandar as pessoas ao site. Use as respostas para descobrir a dúvida mais comum.',drafts.discovery));
   const answer=card(2,'Pedido de indicação','Responda apenas a quem pedir. Não prometa preço, estoque, desconto ou entrega.',
    drafts.reply+(pilot.affiliate?' '+pilot.affiliate:''),pilot.state==='ready');

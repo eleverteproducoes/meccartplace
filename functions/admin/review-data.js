@@ -1,3 +1,4 @@
+import { isPilotKit } from '../../assets/maya-pilot-kit.js';
 import { readSite } from '../../lib/site.js';
 import { liveDestinations, readLiveReviewChecks, refreshSingleReview, reviewLiveEvidence, reviewTargets } from '../../lib/review-live-gate.js';
 import { EDITORIAL_WAITING } from '../../lib/organic-editorial.js';
@@ -108,7 +109,8 @@ export async function onRequestPost({request,env}){
 
   }
   const preview=new URL(request.url).origin===REVIEW_PREVIEW;
-  const autoVitrine=preview&&body.approve&&body.autoVitrine===true&&['organic_editorial','campaign_draft'].includes(expectedProposal?.kind);
+  const publishedPayload=expectedProposal?JSON.parse(expectedProposal.payload_json):null;
+  const autoVitrine=!isPilotKit(publishedPayload?.productId,publishedPayload?.maya?.kit)&&preview&&body.approve&&body.autoVitrine===true&&['organic_editorial','campaign_draft'].includes(expectedProposal?.kind);
   done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine,feedback:body.mayaFeedback,liveQuote});
   if(!done)return json({error:'Item já revisado ou indisponível.'},409);
   const item=await env.TRAFFIC_DB.prepare('SELECT status, detail FROM ai_proposals WHERE id=?').bind(body.id).first();

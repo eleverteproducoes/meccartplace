@@ -13,3 +13,9 @@ O painel mostra cliques e estados de comissões em separado após registro de di
 A aprovação editorial é salva mesmo que o limite de campanhas planejadas não permita criar outra. A Sala mostra a pendência. Quando houver vaga, o Worker pode criar apenas um rascunho por execução, revalidando a última decisão, a ficha, a seleção e a autorização de imagem. A aprovação adiada não ativa a vitrine nem envia ao Instagram; o destino precisa ser conferido e liberado separadamente. O limite e os rascunhos existentes não são alterados.
 
 Um anúncio direto da Shopee que já foi identificado como de outro produto não pode ser vinculado nem conferido. Um registro antigo incompatível é bloqueado e mantido no histórico; nem a conferência anterior permite copiar, exportar ou publicar o link errado.
+
+## Pacote editorial Redmi no Preview
+
+O Estúdio monta roteiro, prévia 9:16 de 15 s, capa e legenda a partir de uma versão fixa com a ficha da Xiaomi. O render ilustrativo usa o navegador e não usa créditos, fotos de fornecedor, preços ou descontos. A capa PNG e o vídeo MP4 ou WebM dependem do suporte do navegador; a exportação do vídeo leva 15 s. Não é um serviço de IA em segundo plano.
+
+No ciclo editorial do Preview, o pacote pode ser proposto quando o Redmi ainda não foi tratado e está elegível. O botão **Preparar pacote para revisão** atende ao piloto mesmo quando já existe uma decisão anterior, sem criar proposta idêntica nem furar proposta pendente. A confirmação ao vivo exigida antes de aprovar continua ativa: o piloto pode ficar em Pré-conferência sem integração oficial disponível. A aprovação prepara somente um rascunho respeitando o limite de campanhas. A Sala só prepara o pacote para envio com a decisão atual e o link conferidos; obter material ou registrar envio não confirma postagem. Após confirmar o Reel no Instagram, revise retenção e pedidos espontâneos após 48 h e use o relatório oficial para apurar comissões.

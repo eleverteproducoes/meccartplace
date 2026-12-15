@@ -1,3 +1,5 @@
+import { pilotReel } from './maya-pilot-kit.js';
+import { pilotPlayer } from './maya-pilot-player.js';
 import { evidencePanel, publicationEvidence } from './routine-evidence.js';
 import { channelHref,publicationHref,reviewHref,reviewKey,fixLabel } from './editorial-paths.js';
 const publication=document.getElementById('decisoes-publicacao');
@@ -78,7 +80,28 @@ if(publication){
     extras.append(copy);
     item.dataset.routinePublication='';
     extras.append(help,manual);
-    actions.append(href('Escolher canal de publicação',channelHref(row.id),'btn btn-primary'));
+    if(row.kit===pilotReel.version){
+     const open=elements('button','Abrir pacote aprovado','btn btn-primary');
+     open.type='button';
+     const kit=elements('div'),notice=elements('p','','hint');
+     notice.setAttribute('role','status');
+     open.onclick=async()=>{
+      if(busy)return;
+      busy=true;open.disabled=true;kit.replaceChildren();notice.textContent='Conferindo a versão e o link…';
+      try{
+       const packet=await request('prepare',row);
+       if(packet.kit!==pilotReel.version||!packet.caption||URL.parse(packet.url)?.protocol!=='https:')throw Error('Pacote ou link não confirmado.');
+       const caption=elements('textarea','','form-control');
+       caption.value=packet.caption+'\n\n'+packet.url;caption.rows=6;caption.readOnly=true;
+       caption.setAttribute('aria-label','Legenda e link conferidos');
+       kit.append(pilotPlayer(),caption);
+       notice.textContent='Pacote conferido. Baixar ou copiar não confirma publicação.';
+      }catch(err){notice.textContent=err.message;}
+      finally{busy=false;open.disabled=false;}
+     };
+     actions.append(open,notice,kit);
+     extras.append(href('Escolher canal de publicação',channelHref(row.id)));
+    }else actions.append(href('Escolher canal de publicação',channelHref(row.id),'btn btn-primary'));
     if(row.kind!=='social_creative'&&!row.autoVisible){
      const approve=elements('button','Aprovar para vitrine Preview','btn btn-outline-primary');approve.type='button';
      approve.onclick=async()=>{

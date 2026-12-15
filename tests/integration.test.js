@@ -3155,3 +3155,73 @@ test('Preview automatically rechecks the exact Asad offer and keeps mismatches o
   assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM marketing_campaigns').first()).n,0);
  }finally{d.close();}
 });
+
+test('Maya prepara um pacote Redmi versionado sem custo, não duplica e mantém a trava de aprovação ao vivo',async t=>{
+ const {ORGANIC_PREVIEW,queueOrganicEditorial}=await import('../lib/organic-editorial.js');
+ const {pilotCaption,pilotReel,pilotProductId}=await import('../assets/maya-pilot-kit.js');
+ const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/maya-organic.js');
+ const {onRequestGet:review,onRequestPost:decide}=await import('../functions/admin/review-data.js');
+ const d=db(),env={TRAFFIC_DB:d},base=ORGANIC_PREVIEW;
+ const req=(path,body,origin=base)=>new Request(origin+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const kit={action:'queue-kit',productId:pilotProductId,version:pilotReel.version};
+ const queue=(body,origin)=>post({env,request:req('/admin/maya-organic',body,origin)});
+ try {
+  const view=await(await get({env,request:req('/admin/maya-organic?produto='+pilotProductId)})).json();
+  assert.deepEqual(view.pack,{version:pilotReel.version,caption:pilotCaption});
+  assert.equal((await queue({...kit,version:'desatualizado'})).status,400);
+  assert.equal((await queue({...kit,productId:'lattafa-asad'})).status,400);
+  assert.equal((await queue(kit,'https://meccartplace.pages.dev')).status,404);
+  const response=await queue(kit);
+  assert.equal(response.status,200,await response.clone().text());
+  const first=await response.json();
+  const duplicate=await(await queue(kit)).json();
+  assert.equal(first.created,true);
+  assert.deepEqual({id:duplicate.id,created:duplicate.created,kit:duplicate.kit},
+   {id:first.id,created:false,kit:pilotReel.version});
+  const row=await d.prepare('SELECT * FROM ai_proposals WHERE id=?').bind(first.id).first();
+  const payload=JSON.parse(row.payload_json);
+  assert.equal(payload.caption,pilotCaption);
+  assert.deepEqual(payload.maya.art,{kind:'text'});
+  assert.equal(payload.maya.kit,pilotReel.version);
+  assert.equal(await queueOrganicEditorial(d,await readSite(d),{productId:pilotProductId,maya:true,automatic:true}).then(x=>x.created),false);
+  const path='/admin/review-data';
+  const entry=async()=>{
+   const data=await(await review({env,request:req(path+'?view=pending&id='+first.id)})).json();
+   return [...data.items,...data.held].find(x=>x.id===first.id);
+  };
+  let item=await entry();
+  assert.equal(item.liveEvidence.ready,false);
+  let approve=()=>({id:first.id,approve:true,autoVitrine:true,revision:item.preview.revision,reviewFingerprint:item.reviewFingerprint});
+  assert.equal((await decide({env,request:req(path,approve())})).status,409);
+  await liveFixture(t,env,pilotProductId);
+  const proof=await allowFixtureReview(decide,env,req,path,item);
+  item=await entry();
+  const approved=await decide({env,request:req(path,{...approve(),liveEvidenceHandle:proof})});
+  assert.equal(approved.status,200,await approved.clone().text());
+  assert.match((await approved.json()).detail,/Nenhuma publicação foi enviada/);
+  assert.equal((await d.prepare("SELECT status FROM marketing_campaigns WHERE id=?").bind('c-'+first.id.slice(3,27)).first()).status,'planned');
+  await (await import('../lib/automatic-publication.js')).ensureAutomaticPublication(d);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM automatic_vitrine_reviews').first()).n,0);
+  assert.equal((await readSite(d)).revision,0);
+ }finally{d.close();}
+});
+
+test('ciclo editorial do Preview monta o primeiro Reel sem fornecedor e não repropõe o Redmi',async()=>{
+ const {queueOrganicEditorial}=await import('../lib/organic-editorial.js');
+ const {pilotProductId,pilotReel}=await import('../assets/maya-pilot-kit.js');
+ const d=db();
+ try{
+  await ensureTeam(d);
+  const original=await readSite(d);
+  const site={...original,products:original.products.filter(p=>p.id===pilotProductId)};
+  const first=await queueOrganicEditorial(d,site,{maya:true,automatic:true});
+  assert.equal(first.kit,pilotReel.version);
+  assert.equal(await queueOrganicEditorial(d,site,{maya:true,automatic:true}),null);
+  const rows=(await d.prepare('SELECT kind,status,payload_json FROM ai_proposals').all()).results;
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].status,'awaiting_review');
+  const out=JSON.parse(rows[0].payload_json);
+  assert.equal(out.maya.kit,pilotReel.version);
+  assert.equal(out.maya.art.kind,'text');
+ }finally{d.close();}
+});

@@ -1,3 +1,5 @@
+import { isPilotKit } from './maya-pilot-kit.js';
+import { pilotPlayer } from './maya-pilot-player.js';
 import { evidencePanel, reviewEvidence, routinePreview } from './routine-evidence.js';
 import { editorialKinds,publicationHref,reviewHref } from './editorial-paths.js';
 import { creativeReview } from './social-creative.js';
@@ -161,7 +163,8 @@ async function removeProposal(item, button) {
   }
 }
 
-const autoVitrineKinds=['campaign_draft','organic_editorial'];
+const kitReview=item=>item.kind==='organic_editorial'&&isPilotKit(item.payload?.productId,item.payload?.maya?.kit);
+const autoVitrineKind=item=>!kitReview(item)&&['campaign_draft','organic_editorial'].includes(item.kind);
 
 async function submit(item, approve, actions, autoVitrine=false) {
   if (reviewing || loading) return;
@@ -324,8 +327,8 @@ function render(item) {
     if(preview.product?.title&&preview.product.title!==item.title)extra.append(element('p',item.title,'feed-detail'));
   }
   if(compact){
-    const effect=catalogChangeKinds.includes(item.kind)?'Aplica a alteração na vitrine após a conferência da versão.':
-      autoVitrineKinds.includes(item.kind)?(modern?'Publica na vitrine Preview quando o link, a revisão e o ritmo estiverem em dia. Não envia ao Instagram.':'Cria apenas um rascunho.'):
+    const effect=kitReview(item)?'Aprova o pacote editorial e prepara o rascunho. Nada sai automaticamente.':catalogChangeKinds.includes(item.kind)?'Aplica a alteração na vitrine após a conferência da versão.':
+      autoVitrineKind(item)?(modern?'Publica na vitrine Preview quando o link, a revisão e o ritmo estiverem em dia. Não envia ao Instagram.':'Cria apenas um rascunho.'):
       item.kind==='seo_guide'?'Publica o guia na vitrine, não nas redes sociais.':'Libera o material para uso manual. Nada é enviado automaticamente.';
     (cleanReview?extra:section).append(element('p',item.actionable?'Se aprovar: '+effect:'Aprovação indisponível nesta etapa.','review-decision-summary'));
   }
@@ -449,6 +452,10 @@ function render(item) {
     const caption=element('textarea',undefined,'form-control');
     caption.value=item.payload.caption||'';caption.rows=compact?5:8;caption.readOnly=true;
     caption.setAttribute('aria-label','Legenda editorial');
+    if(kitReview(item)){
+      material.prepend(element('h3','Reel e capa · versão para revisão'));
+      material.append(pilotPlayer());
+    }
     material.append(caption,element('p','Evidência conferida em '+(item.payload.verifiedOn||'data não registrada')+'.','hint'));
     if(modern&&item.payload.maya){
       const art=item.payload.maya.art;
@@ -543,9 +550,9 @@ function render(item) {
     : 'A alteração ainda precisa de decisão favorável do CEO.', 'hint'));
   const actions = element('div', undefined, 'actions review-actions'+(cleanReview?' clean-card-actions':''));
   const appliesToSite = catalogChangeKinds.includes(item.kind);
-  const approveLabel = appliesToSite ? 'Aprovar e aplicar no site' :
-    autoVitrineKinds.includes(item.kind) ? (modern?'Aprovar para vitrine Preview':'Aprovar e criar rascunho') : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
-  const combine=cleanReview&&item.actionable&&autoVitrineKinds.includes(item.kind);
+  const approveLabel = kitReview(item)?'Aprovar pacote e criar rascunho':appliesToSite ? 'Aprovar e aplicar no site' :
+    autoVitrineKind(item) ? (modern?'Aprovar para vitrine Preview':'Aprovar e criar rascunho') : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
+  const combine=cleanReview&&item.actionable&&autoVitrineKind(item);
   const alternatives=combine?element('details',undefined,'clean-card-details'):null;
   if(alternatives)alternatives.append(element('summary','Mais opções'));
   for (const approve of item.actionable ? [true,false] : [false]) {
@@ -553,10 +560,10 @@ function render(item) {
     button.type = 'button';
     if(modern)button.dataset.intent='decision';
     button.disabled = approve && appliesToSite && preview.revision === null;
-    button.onclick = () => submit(item, approve, actions, Boolean(approve&&modern&&autoVitrineKinds.includes(item.kind)));
+    button.onclick = () => submit(item, approve, actions, Boolean(approve&&modern&&autoVitrineKind(item)));
     (!approve&&alternatives?alternatives:actions).append(button);
   }
-  if(modern&&item.actionable&&autoVitrineKinds.includes(item.kind)){
+  if(modern&&item.actionable&&autoVitrineKind(item)){
     const draft=element('button','Aprovar só o rascunho','btn btn-outline-secondary');
     draft.type='button';draft.dataset.intent='decision';
     draft.onclick=()=>submit(item,true,actions);

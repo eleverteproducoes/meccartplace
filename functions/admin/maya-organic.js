@@ -1,3 +1,4 @@
+import { isPilotKit, pilotCaption, pilotReel } from '../../assets/maya-pilot-kit.js';
 import { productReference } from '../../lib/reference-pilot.js';
 import { ensureTeam } from '../../lib/ai-team.js';
 import { ensureBrandSelection, SELECTION_REVIEW, selectionHolds } from '../../lib/brand-selection.js';
@@ -22,7 +23,8 @@ async function view(db,id){
   const piece=buildOrganicEditorial(product,brief,{angle,art});
   return piece?[{angle,label:mayaAngles[angle],caption:piece.caption}]:[];
  }):[];
- return {products,product:{id:product.id,name:product.name,category:product.category},brief,art,drafts,reference:productReference(product),
+ const pack=brief&&buildOrganicEditorial(product,brief,{angle:'escolha',kit:pilotReel.version});
+ return {products,pack:pack?{version:pilotReel.version,caption:pack.caption}:null,product:{id:product.id,name:product.name,category:product.category},brief,art,drafts,reference:productReference(product),
   learning:mayaPreference(decisions),recent:decisions.slice(0,6).map(({id,angle,outcome,reason,reviewedAt})=>({id,angle,outcome,reason,reviewedAt})),
   outcomes:await mayaOutcomes(db,decisions),mode:'preview'};
 }
@@ -39,8 +41,8 @@ export async function onRequestPost({env,request}){
  if(request.headers.get('Origin')!==ORGANIC_PREVIEW||!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))
   return res({error:'Origem ou formato inválido.'},403);
  const body=await readLimit(request,7000);
- if(!body||!productKey(body.productId)||!['save','queue'].includes(body.action)||
-  (body.action==='queue'&&!isMayaAngle(body.angle)))return res({error:'Confira produto, fonte e ângulo.'},400);
+ if(!body||!productKey(body.productId)||!['save','queue','queue-kit'].includes(body.action)||
+  (body.action==='queue'&&!isMayaAngle(body.angle))||(body.action==='queue-kit'&&!isPilotKit(body.productId,body.version)))return res({error:'Confira produto, fonte e ângulo.'},400);
  const db=env.TRAFFIC_DB;
  try{
   const site=await readSite(db),product=site.products.find(p=>p.visible&&p.id===body.productId);
@@ -53,10 +55,12 @@ export async function onRequestPost({env,request}){
   await ensureBrandSelection(db);
   if((await selectionHolds(db,[product])).has(product.id))return res({error:SELECTION_REVIEW},409);
   const brief=(await editorialBriefs(db,{maya:true})).get(product.id);
-  const draft=buildOrganicEditorial(product,brief||{},{angle:body.angle});
-  if(!draft||!(await releaseFacts(db,{productId:product.id,segments:[draft.caption]})).ok)
+  const kit=body.action==='queue-kit'?body.version:'';
+  const angle=kit?'escolha':body.angle;
+  const draft=buildOrganicEditorial(product,brief||{},{angle,kit});
+  if(!draft||!(await releaseFacts(db,{productId:product.id,segments:kit?[pilotCaption,pilotReel.hook,...pilotReel.scenes.map(s=>s.text)]:[draft.caption]})).ok)
    return res({error:'A ficha ainda tem fatos ausentes ou uma alegação que precisa ser corrigida.'},409);
-  const result=await queueOrganicEditorial(db,site,{productId:product.id,angle:body.angle,maya:true});
+  const result=await queueOrganicEditorial(db,site,{productId:product.id,angle,maya:true,kit});
   return result?res(result):res({error:'Não há material verificado para revisar.'},409);
  }catch{return res({error:'Não foi possível concluir a ação.'},503);}
 }

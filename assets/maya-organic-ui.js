@@ -1,3 +1,5 @@
+import { pilotReel } from './maya-pilot-kit.js';
+import { pilotPlayer } from './maya-pilot-player.js';
 import { reviewHref } from './editorial-paths.js';
 const section=document.getElementById('ficha-criativa');
 if(section){
@@ -101,6 +103,19 @@ if(section){
    art.append(e('p'),exportBtn);
   }
   grid.append(facts,art);body.append(grid);
+  if(data.pack?.version===pilotReel.version){
+   const pack=block('Reel piloto · chamadas ou música?');
+   pack.append(e('p','Vídeo de 15 s, capa e legenda da mesma versão. É uma ilustração, sem foto de fornecedor e sem condições comerciais.','hint'),pilotPlayer());
+   const caption=Object.assign(e('textarea','','form-control'),{value:data.pack.caption,rows:6,readOnly:true});
+   caption.setAttribute('aria-label','Legenda do Reel piloto');
+   const send=button('Preparar pacote para revisão');
+   send.onclick=()=>act({action:'queue-kit',productId:product.id,version:data.pack.version},result=>{
+    status.textContent=result.created?'Pacote gerado. A régua de conferência continua ativa.':
+     result.kit?'Esse pacote já existe.':'Já existe outra versão pendente. Revise ou encerre a versão anterior.';
+    if(result.id)status.append(' ',a(result.kit?'Abrir pacote':'Abrir proposta anterior',reviewHref(result.id)));
+   });
+   pack.append(caption,send);body.append(pack);
+  }
   const drafts=block('3. Dois ângulos de legenda'), pair=e('div','','maya-drafts');
   for(const draft of data.drafts||[]){
    const card=e('article'),title=e('h4',draft.label+(data.learning.preferred===draft.angle?' · sugerido pela Maya':''));

@@ -1,3 +1,4 @@
+import { pilotCaption,pilotProductId,pilotReel,pilotSource } from '../assets/maya-pilot-kit.js';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -19,6 +20,17 @@ try{
   if(url.origin!==base)return route.abort();
   const headers=await r.allHeaders();
   const request=new Request(url,{method:r.method(),headers,body:r.postData()||undefined});
+  if(url.pathname==='/admin/maya-organic'){
+   const product={id:pilotProductId,name:'Redmi Buds 6 Play'};
+   if(r.method()==='POST'){
+    assert.deepEqual(JSON.parse(r.postData()),{action:'queue-kit',productId:pilotProductId,version:pilotReel.version});
+    return route.fulfill({json:{id:'og-'+'a'.repeat(32),created:true,kit:pilotReel.version}});
+   }
+   return route.fulfill({json:{products:[product],product,pack:{version:pilotReel.version,caption:pilotCaption},
+    brief:{variant:product.name,facts:'A Xiaomi descreve redução de ruído nas chamadas.',
+     fits:'Uso cotidiano',caution:'Confira a variante.',sources:[pilotSource],verifiedOn:'2026-12-15'},
+    drafts:[],learning:{angles:{},notes:[]}}});
+  }
   if(url.pathname==='/admin/maya-direction'||url.pathname==='/admin/criativos'){
    const fn=url.pathname.endsWith('/criativos')?studio:r.method()==='GET'?onRequestGet:onRequestPost;
    const reply=await fn({request,env});
@@ -60,6 +72,25 @@ try{
   const download=await downloadPromise;
   await download.saveAs(process.env.MAYA_VIDEO_CHECK);
  }
+ await page.goto(base+'/admin/criativos?produto='+pilotProductId+'#ficha-criativa');
+ const pack=page.locator('#maya-organic-body section').filter({has:page.getByRole('heading',{name:'Reel piloto · chamadas ou música?'} )});
+ const sample=pack.locator('canvas');await sample.waitFor();
+ const before=await sample.evaluate(e=>e.toDataURL());
+ await pack.getByRole('button',{name:'Avançar cena'}).click();
+ assert.notEqual(await sample.evaluate(e=>e.toDataURL()),before);
+ assert.equal(await pack.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+ const waitCover=page.waitForEvent('download');
+ await pack.getByRole('button',{name:'Baixar capa PNG'}).click();
+ assert.equal((await waitCover).suggestedFilename(),'maya-redmi-reel-v1-capa.png');
+ if(process.env.MAYA_KIT_VIDEO_CHECK){
+  const waitVideo=page.waitForEvent('download',{timeout:28000});
+  await pack.getByRole('button',{name:'Baixar vídeo',exact:true}).click();
+  await (await waitVideo).saveAs(process.env.MAYA_KIT_VIDEO_CHECK);
+ }
+ await pack.getByRole('button',{name:'Preparar pacote para revisão'}).click();
+ const proposal=page.getByRole('link',{name:'Abrir pacote',exact:true});
+ await proposal.waitFor();
+ assert.match(await proposal.getAttribute('href'),/og-a{32}/);
  assert.deepEqual(errors,[]);
  console.log('Maya: duas direções, escolha persistente, pedido de ajuste e prévia móvel.');
 }finally{await browser.close();}
