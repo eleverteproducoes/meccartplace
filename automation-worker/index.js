@@ -17,7 +17,8 @@ import { tickTeam } from '../lib/ai-team.js';
 
 export default {
  async scheduled(event, env, ctx) {
-  ctx.waitUntil(tick(env));
+  const jobs=tick(env);
+  ctx.waitUntil(jobs);
   if(marketRadarEnabled(env)){
    ctx.waitUntil(tickMarketRadar(env).catch(()=>console.warn('MARKET_RADAR_UNAVAILABLE')));
    ctx.waitUntil(tickRoleRadar(env).catch(()=>console.warn('ROLE_RADARS_UNAVAILABLE')));
@@ -25,13 +26,16 @@ export default {
   }
   if(env.SHOPEE_LINKS_PREVIEW==="1")ctx.waitUntil(tickShopeeLinks(env));
   if(env.ERP_SCHEDULED==="1")ctx.waitUntil(scheduledErp(env));
+  const preview=env.REVIEW_DEDUP_PREVIEW==='1'&&env.MELI_OAUTH_ORIGIN===REVIEW_PREVIEW;
+  // Let the scheduled offers job renew existing OAuth first, if due. The
+  // review worker only reads the current token and never races its renewal.
+  if(preview)ctx.waitUntil(jobs.catch(()=>{}).then(()=>ensureTeam(env.TRAFFIC_DB)).then(()=>tickLiveReviews(env))
+   .catch(()=>console.warn('REVIEW_LIVE_CHECK_UNAVAILABLE')));
   if (env.AI_TEAM_SCHEDULED === '1') {
-   const preview=env.REVIEW_DEDUP_PREVIEW==='1'&&env.MELI_OAUTH_ORIGIN===REVIEW_PREVIEW;
    const limits=preview?ensureCampaignPace(env.TRAFFIC_DB):Promise.resolve();
    const history=preview
     ?ensureTeam(env.TRAFFIC_DB).then(()=>Promise.all([ensurePublicationTimeline(env.TRAFFIC_DB),ensureBrandSelection(env.TRAFFIC_DB)])).catch(()=>console.warn('PUBLICATION_TIMELINE_INIT_UNAVAILABLE'))
     :Promise.resolve();
-   if(preview)ctx.waitUntil(ensureTeam(env.TRAFFIC_DB).then(()=>tickLiveReviews(env)).catch(()=>console.warn('REVIEW_LIVE_CHECK_UNAVAILABLE')));
    if(env.ORGANIC_EDITORIAL_PREVIEW==='1')ctx.waitUntil(Promise.all([history,limits]).then(()=>stageOrganicEditorial(env)));
    ctx.waitUntil(Promise.all([history,limits]).then(()=>tickTeam(env)));
    if(preview&&env.ORGANIC_EDITORIAL_PREVIEW==='1')ctx.waitUntil(Promise.all([history,limits]).then(()=>flushEditorialWaitlist(env.TRAFFIC_DB)));

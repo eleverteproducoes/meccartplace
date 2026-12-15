@@ -3095,3 +3095,55 @@ test('the review queue never reuses a Mercado Livre quote for a Shopee creative'
   assert.equal((await r.json()).ok,false);assert.equal(state.calls.length,0);
  }finally{d.close();}
 });
+
+test('Preview automatically rechecks the exact Asad offer and keeps mismatches out of approval',async t=>{
+ const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
+ const {initOAuth,saveOAuth}=await import('../lib/meli-oauth.js');
+ const {tickLiveReviews}=await import('../lib/review-live-gate.js');
+ const {checkReviewListing}=await import('../lib/offers.js');
+ const {onRequestGet:get}=await import('../functions/admin/team-data.js');
+ const d=db(),expected='11122',env={TRAFFIC_DB:d,MELI_OAUTH_ORIGIN:REVIEW_PREVIEW,MELI_CLIENT_ID:'123',
+  MELI_CLIENT_SECRET:'fixture',MELI_TOKEN_KEY:'A'.repeat(43),MELI_EXPECTED_USER_ID:expected};
+ const listing='MLB5702886239',catalog='MLB51189130',actualSeller=3834297197;
+ let seller=actualSeller,amount=135;
+ const api=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+  const u=new URL(url);assert.equal(u.origin,'https://api.mercadolibre.com');api.push(u.pathname);
+  if(u.pathname==='/items/'+listing)return Response.json({id:listing,catalog_product_id:catalog,condition:'new',
+   status:'active',available_quantity:7,seller_id:seller,title:'Perfume Lattafa Asad Eau de Parfum 100ml Masculino versão Importada'});
+  if(u.pathname==='/items/'+listing+'/sale_price')return Response.json({amount,currency_id:'BRL'});
+  if(u.pathname==='/users/'+actualSeller)return Response.json({id:actualSeller,seller_reputation:{level_id:'5_green'}});
+  throw Error('unexpected marketplace call');
+ });
+ try{
+  await ensureTeam(d);await ensureMarketing(d);await initOAuth(d);
+  await saveOAuth(env,{access_token:'fixture',refresh_token:'fixture',expires:Date.now()+3600000,user_id:expected,scope:'read offline_access'});
+  const p=(await readSite(d)).products.find(p=>p.id==='lattafa-asad');
+  assert.equal(p.link,'https://meli.la/1Q7336B');
+  assert.equal((await checkReviewListing({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},p)).state,'unmapped');
+  assert.equal((await checkReviewListing(env,{...p,link:'https://meli.la/Other'})).state,'unmapped');
+  assert.deepEqual(api,[]);
+  const id='asad-mundo-shop-live';
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,kind,title,payload_json,author_id,status) VALUES(?,?,?,?,?,'copywriter','awaiting_review')")
+   .bind(id,Date.now(),'campaign_draft','Lattafa Asad 100 ml',JSON.stringify({productId:p.id,link:p.link,amount:13500,day:today(new Date()),caption:'Asad EDP 100 ml.'})).run();
+  await d.prepare("CREATE TABLE review_live_checks(product_key TEXT PRIMARY KEY, checked_at INTEGER NOT NULL, evidence TEXT NOT NULL)").run();
+  await d.prepare('INSERT INTO review_live_checks VALUES(?,?,?)').bind(JSON.stringify([p.id,p.link,p.name]),Date.now(),
+   JSON.stringify({state:'unmapped'})).run();
+  const view=async()=>(await get({env,request:new Request(REVIEW_PREVIEW+'/admin/team-data?scope=reviews&view=pending')})).json();
+  assert.equal((await view()).held[0].liveEvidence.state,'missing');
+  await tickLiveReviews(env);
+  assert.deepEqual(api,['/items/'+listing,'/items/'+listing+'/sale_price','/users/'+actualSeller]);
+  let q=await view();
+  assert.equal(q.items[0].liveEvidence.checks[0].itemId,listing);
+  assert.equal(q.items[0].liveEvidence.checks[0].catalogId,catalog);
+  assert.equal(q.items[0].liveEvidence.checks[0].seller,actualSeller);
+  assert.equal(q.items[0].status,'awaiting_review');
+  const age=()=>d.prepare('UPDATE review_live_checks SET checked_at=?').bind(Date.now()-6*60000).run();
+  amount=136;await age();await tickLiveReviews(env);
+  q=await view();assert.equal(q.held[0].liveEvidence.state,'changed');
+  assert.equal(q.items.length,0);
+  seller=42;await age();await tickLiveReviews(env);
+  q=await view();assert.equal(q.held[0].liveEvidence.state,'unavailable');
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM marketing_campaigns').first()).n,0);
+ }finally{d.close();}
+});
