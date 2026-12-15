@@ -1,3 +1,5 @@
+import { readSite } from '../../lib/site.js';
+import { liveDestinations, readLiveReviewChecks, refreshSingleReview, reviewLiveEvidence, reviewTargets } from '../../lib/review-live-gate.js';
 import { EDITORIAL_WAITING } from '../../lib/organic-editorial.js';
 import { tickAutomaticVitrine } from '../../lib/automatic-publication.js';
 import { ensureCampaignPace, paceError } from '../../lib/campaign-pace.js';
@@ -20,7 +22,7 @@ export async function onRequestGet({env,request}){
   }
   const id=searchParams.get('id');
   const dedupe=new URL(request.url).origin===REVIEW_PREVIEW,view=searchParams.get('view');
-  return json(await teamStatus(db,'reviews',{selected:id&&id.length<=128?id:'',dedupe,reviewView:dedupe&&reviewViews.has(view)?view:'legacy'}));
+  return json(await teamStatus(db,'reviews',{selected:id&&id.length<=128?id:'',dedupe,reviewView:dedupe&&reviewViews.has(view)?view:'legacy',liveReview:dedupe}));
  }catch{return json({error:'Fila de revisão indisponível.'},503);}
 }
 
@@ -41,6 +43,22 @@ export async function onRequestPost({request,env}){
    return json(result,status);
   }catch{return json({error:'Não foi possível arquivar a versão.'},503);}
  }
+ if(body?.action==='verify_live'){
+  if(new URL(request.url).origin!==REVIEW_PREVIEW)return json({error:'Disponível apenas no Preview.'},404);
+  if(typeof body.id!=='string'||!body.id||body.id.length>128)return json({error:'Proposta inválida.'},400);
+  try{
+   const db=env.TRAFFIC_DB;
+   await ensureTeam(db);
+   const entry=await reviewRepresentative(db,body.id);
+   if(!entry||entry.id!==body.id||!['approved','awaiting_review'].includes(entry.status))
+    return json({error:'A proposta não está pendente.'},409);
+   if(entry.reviewFingerprint&&entry.reviewFingerprint!==body.reviewFingerprint)
+    return json({error:'A proposta mudou. Atualize antes de conferir.'},409);
+   const evidence=await refreshSingleReview(env,{...entry,payload:JSON.parse(entry.payload_json)},await readSite(db));
+   if(!evidence)return json({error:'Esta proposta não precisa de cotação.'},409);
+   return json({ok:evidence.ready,evidence});
+  }catch{return json({error:'Não foi possível conferir o anúncio agora.'},503);}
+ }
  if (body?.action === 'record_reply_sent') {
   if (typeof body.id !== 'string' || !/^ig-reply-\d{1,30}$/.test(body.id)) return json({error:'Resposta inválida.'},400);
   try {
@@ -53,7 +71,7 @@ export async function onRequestPost({request,env}){
  if(typeof body?.id!=='string'||body.id.length>128||typeof body.approve!=='boolean'||(body.revision!==undefined&&(!Number.isSafeInteger(body.revision)||body.revision<0)))
   return json({error:'Decisão inválida.'},400);
  const db=env.TRAFFIC_DB;
- let attempt, key, done=false, expectedProposal;
+ let attempt, key, done=false, expectedProposal,liveQuote;
  try{
   if(new URL(request.url).origin===REVIEW_PREVIEW){
    await ensureTeam(db);
@@ -69,10 +87,29 @@ export async function onRequestPost({request,env}){
     if(!key || await reviewHandle(key)!==entry.reviewFingerprint || !(attempt=await claimReview(db,body.id,key)))
      return json({error:'Uma proposta idêntica já está sendo revisada ou já foi decidida. Atualize a fila.'},409);
    }
+   if(body.approve){
+    const item={...entry,payload:JSON.parse(entry.payload_json)};
+    const site=await readSite(db);
+    const targets=reviewTargets(item,site);
+    if(targets!==null){
+     if(body.revision!==site.revision)return json({error:'A vitrine mudou. Atualize a proposta antes de aprovar.'},409);
+     const [checks,destination]=await Promise.all([readLiveReviewChecks(db,targets),liveDestinations(db,[item])]);
+     const shown=reviewLiveEvidence(item,site,checks,Date.now(),destination);
+     if(!shown.ready||!body.liveEvidenceHandle||shown.handle!==body.liveEvidenceHandle)
+      return json({error:shown.reason||'A conferência mudou. Atualize a proposta antes de aprovar.'},409);
+     const live=await refreshSingleReview(env,item,site);
+     if(!live?.ready||live.handle!==shown.handle)return json({error:live?.reason||
+      'O anúncio ou o valor mudou na nova consulta. Confira os dados antes de aprovar.'},409);
+     if((await readSite(db)).revision!==site.revision)
+      return json({error:'A vitrine mudou durante a consulta. Atualize e confira novamente.'},409);
+     liveQuote=live.checks[0];
+    }
+   }
+
   }
   const preview=new URL(request.url).origin===REVIEW_PREVIEW;
   const autoVitrine=preview&&body.approve&&body.autoVitrine===true&&['organic_editorial','campaign_draft'].includes(expectedProposal?.kind);
-  done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine,feedback:body.mayaFeedback});
+  done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine,feedback:body.mayaFeedback,liveQuote});
   if(!done)return json({error:'Item já revisado ou indisponível.'},409);
   const item=await env.TRAFFIC_DB.prepare('SELECT status, detail FROM ai_proposals WHERE id=?').bind(body.id).first();
   const waiting=item?.detail===EDITORIAL_WAITING;

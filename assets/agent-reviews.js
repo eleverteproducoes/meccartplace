@@ -19,7 +19,7 @@ const query=new URLSearchParams(location.search);
 const areaFilters=$('review-area-filters');
 const areas=areaFilters?[...areaFilters.querySelectorAll('[data-area]')]:[];
 let selectedArea=!requested&&modern&&Object.hasOwn(decisionAreas,query.get('area'))?query.get('area'):'';
-let view=modern&&['pending','history','changes'].includes(query.get('view'))?query.get('view'):'pending';
+let view=modern&&['pending','history','changes','precheck'].includes(query.get('view'))?query.get('view'):'pending';
 let subject=modern&&view==='history'&&/^[a-f0-9]{64}$/.test(query.get('assunto')||'')?query.get('assunto'):'';
 
 const expandedSubjects=new Set();
@@ -80,7 +80,7 @@ function productPreview(product) {
     facts.append(field);
   }
   info.append(facts);
-  if (price) info.append(element('p', `Conferido em ${clock.format(price.checkedAt)} · ${price.source === 'official' ? 'Monitor de ofertas' : 'Conferência registrada'}`, 'hint'));
+  if (price) info.append(element('p', `Conferido em ${clock.format(price.checkedAt)} · ${price.source === 'live' ? 'Fonte oficial do anúncio' : price.source === 'official' ? 'Monitor de ofertas' : 'Conferência registrada'}`, 'hint'));
   if (product.listing) {
     const external = link('Abrir anúncio de origem', product.listing);
     external.target = '_blank';
@@ -172,7 +172,7 @@ async function submit(item, approve, actions, autoVitrine=false) {
     const response = await fetch('/admin/review-data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined, ...(approve && autoVitrine?{autoVitrine:true}:{}), mayaFeedback:actions.closest('article,section')?.querySelector('[data-maya-feedback]')?.value||undefined }),
+      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined, liveEvidenceHandle:item.liveEvidence?.handle||undefined, ...(approve && autoVitrine?{autoVitrine:true}:{}), mayaFeedback:actions.closest('article,section')?.querySelector('[data-maya-feedback]')?.value||undefined }),
     });
     const result = await response.json();
     if (!response.ok) {
@@ -254,7 +254,7 @@ function render(item) {
   }
   meta.append(element('span', agentNames[item.author_id] || item.author_id, 'decision-pill'),
     element('span', impactNames[preview.impact], 'decision-pill'),
-    element('span', preview.result.label, 'decision-pill decision-status'));
+    element('span', item.liveEvidence?.ready===false?'Aguarda conferência':preview.result.label, 'decision-pill decision-status'));
   if (item.created_at > 0) meta.append(element('time', clock.format(item.created_at)));
   section.append(meta, element('h3', item.title));
   const compact=modern&&view==='pending'&&!historyStatuses.has(item.status);
@@ -300,6 +300,45 @@ function render(item) {
     extra.append(history);
   }
 
+  if(item.liveEvidence){
+    const proof=item.liveEvidence;
+    const block=element('section',undefined,proof.ready?'review-source':'review-alert');
+    block.append(element('h4',proof.ready?'Conferido na fonte oficial':'Fora da fila de aprovação'));
+    if(proof.reason)block.append(element('p',proof.reason));
+    for(const check of proof.checks){
+      const url=URL.parse(check.listing||'');
+      block.append(element('p',check.price+' · '+check.title+' · '+clock.format(check.checkedAt)));
+      if(url?.origin==='https://produto.mercadolivre.com.br'){
+        const a=link('Ver anúncio conferido',url.href);a.target='_blank';a.rel='noopener noreferrer';block.append(a);
+      }
+    }
+    if(!proof.ready){
+      const verify=element('button','Conferir agora','btn btn-outline-secondary');
+      verify.type='button';
+      verify.onclick=async()=>{
+        if(loading||reviewing)return;
+        reviewing=true;verify.disabled=true;
+        window.adminFeedback.set('review-status','Consultando a fonte…','loading');
+        try{
+          const res=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({action:'verify_live',id:item.id,reviewFingerprint:item.reviewFingerprint})});
+          const reply=await res.json();
+          if(!res.ok)throw Error(reply.error);
+          if(reply.evidence?.ready)view='pending';
+          await load(reply.evidence?.ready?'Conferência concluída. Proposta movida para Pendentes.':reply.evidence?.reason,
+            reply.evidence?.ready?'success':'error');
+        }catch(error){window.adminFeedback.set('review-status',error.message,'error');}
+        finally{reviewing=false;verify.disabled=false;$('review-refresh').disabled=false;}
+      };
+      const refuse=element('button','Recusar rascunho','btn btn-outline-secondary');
+      refuse.type='button';
+      refuse.onclick=()=>submit(item,false,block);
+      block.append(verify,refuse);
+      section.append(block);
+      return section;
+    }
+    section.append(block);
+  }
   if (preview.product) section.append(productPreview(preview.product));
   extra.append(element('p', [decisionNames[item.kind], item.detail].filter(Boolean).join(' · '), 'feed-detail'));
 
@@ -493,7 +532,7 @@ function renderFiltered() {
   list.replaceChildren();
   detail.hidden = !visible.length;
   if (!visible.length) {
-    list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : (modern&&view==='history'?'Nenhuma decisão no histórico.':modern&&view==='changes'?'Nenhuma versão pendente difere da última revisão registrada.':'Nenhuma proposta pendente.'), 'admin-empty'));
+    list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : (modern&&view==='history'?'Nenhuma decisão no histórico.':modern&&view==='changes'?'Nenhuma versão pendente difere da última revisão registrada.':view==='precheck'?'Nenhum rascunho aguardando conferência.':'Nenhuma proposta pendente.'), 'admin-empty'));
     detail.replaceChildren();
     return;
   }
@@ -550,18 +589,22 @@ async function load(message, tone) {
     async function fetchView(selectedView){
       const params=new URLSearchParams({scope:'reviews'});
       if(selectedId)params.set('id',selectedId);
-      if(modern)params.set('view',selectedView);
+      if(modern)params.set('view',selectedView==='precheck'?'pending':selectedView);
       const response=await fetch('/admin/team-data?'+params,{cache:'no-store'});
       if(!response.ok)throw Error('Fila de revisão indisponível.');
       return response.json();
     }
     let data=await fetchView(view);
-    if(modern&&focusPending&&requested&&view==='pending'&&!data.items.some(x=>x.id===requested||x.selected_match)){
+    if(modern&&view==='pending'&&selectedId&&data.held?.some(x=>x.id===selectedId||focusPending&&x.selected_match))
+      view='precheck';
+    else if(modern&&focusPending&&requested&&view==='pending'&&!data.items.some(x=>x.id===requested||x.selected_match)){
       const history=await fetchView('history');
       if(history.items.some(x=>x.id===requested||x.selected_match)){view='history';data=history;}
     }
     updateViewButtons();
-    queue = data.items;
+    queue = view==='precheck'?data.held||[]:data.items;
+    const badge=viewButtons.find(b=>b.dataset.reviewView==='precheck');
+    if(badge&&view!=='history'&&view!=='changes')badge.textContent='Pré-conferência · '+(data.held?.length||0);
     if(selectedId && !queue.some(item=>item.id===selectedId)) selectedId=queue.find(item=>item.selected_match)?.id || selectedId;
     $('review-alerts').replaceChildren(...(data.alerts.length ? data.alerts.map(agent =>
       element('li', agent.name + ' · ' + (agent.status === 'blocked' ? 'Execução bloqueada' : 'Falha na execução'))) :

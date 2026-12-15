@@ -41,6 +41,33 @@ function db(){
  }
  return {prepare:s=>new Statement(s),async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts){const statement=sqlite.prepare(s.sql);out.push(/^\s*SELECT\b/i.test(s.sql)?{results:statement.all(...s.args)}:{meta:{changes:Number(statement.run(...s.args).changes)}});}sqlite.exec('COMMIT');return out}catch(e){sqlite.exec('ROLLBACK');throw e}},close:()=>sqlite.close()};
 }
+// Authorized, exact marketplace fixtures for Preview review tests. No network escapes the mock.
+async function liveFixture(t,env,productId,{amount=159.90}={}){
+ const product=(await readSite(env.TRAFFIC_DB)).products.find(x=>x.id===productId);
+ const state={amount,available:1,catalogId:'MLB234567890',changed:false,calls:[]};
+ const item='MLB123456789',seller=12345;
+ env.MELI_ACCESS_TOKEN='test-review-token';
+ env.MELI_AFFILIATE_OFFERS=JSON.stringify({[product.id]:{catalogId:state.catalogId,offers:[{itemId:item,link:product.link}]}});
+ t.mock.method(globalThis,'fetch',async url=>{
+  const u=new URL(url);assert.equal(u.origin,'https://api.mercadolibre.com');
+  state.calls.push(u.pathname);
+  if(u.pathname==='/users/'+seller)return Response.json({id:seller,seller_reputation:{level_id:'5_green'}});
+  if(u.pathname==='/items/'+item+'/sale_price')return Response.json({amount:state.amount,currency_id:'BRL',
+    conditions:{eligible:true,context_restrictions:['channel_marketplace']}});
+  if(u.pathname==='/items/'+item+'/description')return Response.json({plain_text:product.description});
+  if(u.pathname==='/items/'+item)return Response.json({id:item,catalog_product_id:state.changed?'MLB999999999':state.catalogId,
+    status:'active',condition:'new',available_quantity:state.available,seller_id:seller,title:product.name});
+  throw Error('Unexpected marketplace endpoint');
+ });
+ return {product,state};
+}
+async function allowFixtureReview(post,env,req,path,item){
+ const res=await post({env,request:req(path,{id:item.id,action:'verify_live',reviewFingerprint:item.reviewFingerprint})});
+ assert.equal(res.status,200,await res.clone().text());
+ const body=await res.json();assert.equal(body.ok,true,JSON.stringify(body));
+ return body.evidence.handle;
+}
+
 test('default catalog, brand and real template reorder',()=>{
  const site={revision:0,...initialSite};
  assert.ok(validSite(site));assert.ok(validBrand(site.fields));
@@ -2386,7 +2413,8 @@ test('Preview groups exact review occurrences at entry and fences stale or repea
  const read=async id=>{
   const response=await get({env,request:new Request(REVIEW_PREVIEW+path+(id?'?id='+encodeURIComponent(id):''))});
   assert.equal(response.status,200,await response.clone().text());
-  return (await response.json()).items;
+  const data=await response.json();
+  return [...data.items,...data.held];
  };
  const req=(method,data)=>new Request(REVIEW_PREVIEW+path,{method,headers:{Origin:REVIEW_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(data)});
  const review=(id,reviewFingerprint)=>post({env,request:req('POST',{id,approve:false,reviewFingerprint})});
@@ -2466,7 +2494,9 @@ test('Preview review board separates pending and history, exposes version diffs,
  const view=async name=>{
   const response=await get({env,request:new Request(REVIEW_PREVIEW+path+'?view='+name)});
   assert.equal(response.status,200,await response.clone().text());
-  return (await response.json()).items;
+  const data=await response.json();
+  if(name==='pending')assert.equal(data.items.length,0);
+  return [...data.items,...(data.held||[])];
  };
  const send=(body,origin=REVIEW_PREVIEW)=>post({env,request:new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})});
  try{
@@ -2510,7 +2540,7 @@ test('Preview review board separates pending and history, exposes version diffs,
  }finally{d.close();}
 });
 
-test('organic Asad flow stages without network or price; human review creates one inactive campaign',async t=>{
+test('organic Asad draft has no price claim; a live check and review create one inactive campaign',async t=>{
  const { stageOrganicEditorial }=await import('../lib/ai-team.js');
  const {ORGANIC_PREVIEW,affiliateNotice}=await import('../lib/organic-editorial.js');
  const {onRequestGet:marketingPage}=await import('../functions/admin/marketing.js');
@@ -2524,7 +2554,7 @@ test('organic Asad flow stages without network or price; human review creates on
  const req=(path,body,base=ORGANIC_PREVIEW,origin=base)=>new Request(base+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
  const payload=async()=> (await (await state({env,request:req('/admin/editorial-data')})).json()).products?.find(x=>x.id==='lattafa-asad');
  try{
-  t.mock.method(globalThis,'fetch',()=>{throw Error('Não deve usar rede para preparar o piloto');});
+  const {state:market}=await liveFixture(t,env,'lattafa-asad');
   assert.match(await marketingPage({request:req('/admin/marketing')}).text(),/id="editorial"/);
   assert.doesNotMatch(await marketingPage({request:req('/admin/marketing',null,'https://meccartplace.pages.dev')}).text(),/id="editorial"/);
   assert.equal((await state({env,request:req('/admin/editorial-data',null,'https://meccartplace.pages.dev')})).status,404);
@@ -2535,13 +2565,15 @@ test('organic Asad flow stages without network or price; human review creates on
   assert.equal(await stageOrganicEditorial(env),null);
   assert.equal((await payload()).status,'awaiting_review');
   const queue=await (await reviews({env,request:req('/admin/review-data?view=pending&id='+seed.id)})).json();
-  const p=queue.items.find(x=>x.id===seed.id);assert.ok(p?.reviewFingerprint);
+  assert.equal(queue.items.length,0);assert.equal(market.calls.length,0);
+  const p=queue.held.find(x=>x.id===seed.id);assert.ok(p?.reviewFingerprint);
+  const liveEvidenceHandle=await allowFixtureReview(decide,env,req,'/admin/review-data',p);
   assert.equal(p.payload.link,product.link);assert.equal(p.payload.commissionStatus,'unconfirmed');
   assert.ok(p.payload.caption.startsWith(affiliateNotice));
   assert.doesNotMatch(p.payload.caption,/R\$|desconto|estoque|melhor oferta/);
   assert.equal(p.preview.impact,'marketing');
   const staged=await d.prepare("SELECT status FROM ai_proposals WHERE id=?").bind(seed.id).first();assert.equal(staged.status,'awaiting_review');
-  const approval={id:seed.id,approve:true,reviewFingerprint:p.reviewFingerprint};
+  const approval={id:seed.id,approve:true,reviewFingerprint:p.reviewFingerprint,revision:before.revision,liveEvidenceHandle};
   assert.equal((await decide({env,request:req('/admin/review-data',approval,'https://meccartplace.pages.dev')})).status,409);
   assert.equal((await decide({env,request:req('/admin/review-data',{...approval,reviewFingerprint:'stale'})})).status,409);
   assert.equal((await decide({env,request:req('/admin/review-data',approval)})).status,200);
@@ -2578,7 +2610,7 @@ test('organic evidence needs an exact eligible product, attestation, and no comm
   assert.equal(out.status,200);
   const next=await out.json();assert.notEqual(next.id,old.id);
   const q=await (await review({env,request:request('/admin/review-data?view=pending&id='+old.id)})).json();
-  const proposal=q.items.find(x=>x.id===old.id);assert.ok(proposal?.reviewFingerprint);
+  const proposal=q.held.find(x=>x.id===old.id);assert.ok(proposal?.reviewFingerprint);
   const refused=await decide({env,request:request('/admin/review-data',{id:old.id,approve:true,reviewFingerprint:proposal.reviewFingerprint})});
   assert.equal(refused.status,409);
  }finally{d.close();}
@@ -2648,12 +2680,14 @@ test('Maya’s Redmi pilot offers two verified angles, queues one revision and l
  const queue=async angle=>post({env,request:req(path,{action:'queue',productId,angle})});
  const decision=async(id,approve,mayaFeedback)=>{
   const result=await review({env,request:req('/admin/review-data?view=pending&id='+id)});
-  const p=(await result.json()).items.find(x=>x.id===id);
+  const entries=await result.json();
+  const p=[...entries.items,...entries.held].find(x=>x.id===id);
   assert.ok(p.reviewFingerprint);
-  return decide({env,request:req('/admin/review-data',{id,approve,reviewFingerprint:p.reviewFingerprint,mayaFeedback})});
+  const liveEvidenceHandle=approve?await allowFixtureReview(decide,env,req,'/admin/review-data',p):undefined;
+  return decide({env,request:req('/admin/review-data',{id,approve,reviewFingerprint:p.reviewFingerprint,mayaFeedback,revision:p.preview.revision,liveEvidenceHandle})});
  };
  try{
-  t.mock.method(globalThis,'fetch',()=>{throw Error('No external call needed');});
+  await liveFixture(t,env,productId);
   const initial=await view();
   assert.equal(initial.product.id,productId);
   assert.ok(initial.brief.sources.every(s=>s.url.startsWith('https://www.mi.com/br/')));
@@ -2752,7 +2786,7 @@ test('Maya separates attributed clicks from partner commissions for an exact rec
  }finally{d.close();}
 });
 
-test('Preview saves the Redmi editorial decision under a full campaign queue and later creates only a planned draft',async()=>{
+test('Preview saves the Redmi editorial decision under a full campaign queue and later creates only a planned draft',async t=>{
  const {ORGANIC_PREVIEW,EDITORIAL_WAITING,flushEditorialWaitlist}=await import('../lib/organic-editorial.js');
  const {ensureCampaignPace}=await import('../lib/campaign-pace.js');
  const {ensureMarketing}=await import('../lib/marketing.js');
@@ -2762,6 +2796,7 @@ test('Preview saves the Redmi editorial decision under a full campaign queue and
  const req=(path,body)=>new Request(ORGANIC_PREVIEW+path,body?{method:'POST',headers:{Origin:ORGANIC_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
  try{
   await ensureTeam(d);await ensureMarketing(d);
+  await liveFixture(t,env,'redmi-buds-6-play');
   for(const c of ['a','b','c','d']){
    await d.prepare(`INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated)
     VALUES (?,?,'instagram','social','planned','2026-12-14','','lattafa-asad',1,1)`).bind('c-'+c.repeat(24),c).run();
@@ -2770,8 +2805,9 @@ test('Preview saves the Redmi editorial decision under a full campaign queue and
   const saved=await queue({env,request:req('/admin/maya-organic',{action:'queue',productId:'redmi-buds-6-play',angle:'rotina'})});
   const {id}=await saved.json();assert.ok(id);
   const rr=await read({env,request:req('/admin/review-data?id='+id+'&view=pending')});
-  const found=(await rr.json()).items.find(p=>p.id===id);
-  const answer=await decide({env,request:req('/admin/review-data',{id,approve:true,reviewFingerprint:found.reviewFingerprint,autoVitrine:true,mayaFeedback:'abertura'})});
+  const found=(await rr.json()).held.find(p=>p.id===id);
+  const liveEvidenceHandle=await allowFixtureReview(decide,env,req,'/admin/review-data',found);
+  const answer=await decide({env,request:req('/admin/review-data',{id,approve:true,reviewFingerprint:found.reviewFingerprint,autoVitrine:true,liveEvidenceHandle,revision:found.preview.revision,mayaFeedback:'abertura'})});
   assert.equal(answer.status,200,await answer.clone().text());
   assert.equal((await answer.json()).detail,EDITORIAL_WAITING);
   assert.equal((await d.prepare("SELECT count(*) AS n FROM marketing_campaigns WHERE status='planned'").first()).n,4);
@@ -2980,5 +3016,82 @@ test('Lívia records Gemini overload as deferred, honors Retry-After, and does n
   const denied=await runAgent(env,'researcher');
   assert.equal(denied.status,'error');assert.match(denied.detail,/HTTP 403/);
   assert.equal(calls.length,1);
+ }finally{d.close();}
+});
+
+test('live review boundary separates drafts and rechecks the exact marketplace offer at approval',async t=>{
+ const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
+ const {onRequestGet:get}=await import('../functions/admin/team-data.js');
+ const {onRequestPost:post}=await import('../functions/admin/review-data.js');
+ const {tickLiveReviews,LIVE_REVIEW_TTL}=await import('../lib/review-live-gate.js');
+ const d=db(),env={TRAFFIC_DB:d},id='live-regression';
+ const path='/admin/review-data',productId='redmi-buds-6-play';
+ const request=(p,body,base=REVIEW_PREVIEW)=>new Request(base+p,body?{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const send=body=>post({env,request:request(path,body)});
+ const view=async()=>{
+  const response=await get({env,request:request('/admin/team-data?scope=reviews&view=pending')});
+  assert.equal(response.status,200,await response.clone().text());
+  return response.json();
+ };
+ try{
+  await ensureTeam(d);await ensureMarketing(d);
+  const {product,state}=await liveFixture(t,env,productId);
+  const payload={productId,link:product.link,amount:15990,day:today(new Date()),caption:instagramOffer(product,'159.90',today(new Date())).caption};
+  const add=d.prepare("INSERT INTO ai_proposals(id,created_at,kind,title,payload_json,author_id,status) VALUES(?,?,?,?,?,'copywriter','awaiting_review')");
+  await add.bind(id,Date.now(),'campaign_draft',product.name,JSON.stringify(payload)).run();
+  await add.bind('ig-reply-100',Date.now(),'social_reply','Comentário',JSON.stringify({reply:'Obrigado!'})).run();
+  let q=await view();
+  assert.deepEqual(q.items.map(x=>x.id),['ig-reply-100']);
+  assert.equal(q.held[0].id,id);assert.equal(q.held[0].actionable,false);
+  assert.equal((await send({id,approve:true,revision:q.held[0].preview.revision,reviewFingerprint:q.held[0].reviewFingerprint})).status,409);
+  assert.equal(state.calls.length,0);
+  await tickLiveReviews(env);
+  q=await view();let card=q.items.find(x=>x.id===id);
+  assert.ok(card?.actionable);assert.equal(card.liveEvidence.checks[0].amount,15990);
+  let decision={id,approve:true,reviewFingerprint:card.reviewFingerprint,liveEvidenceHandle:card.liveEvidence.handle,revision:card.preview.revision};
+  state.amount=164.90;
+  const changed=await send(decision);
+  assert.equal(changed.status,409,await changed.clone().text());
+  assert.match((await changed.json()).error,/difere do preço/);
+  q=await view();assert.equal(q.items.some(x=>x.id===id),false);assert.equal(q.held[0].liveEvidence.state,'changed');
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM marketing_campaigns').first()).n,0);
+  state.amount=159.90;state.changed=true;
+  let verified=await send({action:'verify_live',id,reviewFingerprint:q.held[0].reviewFingerprint});
+  assert.equal((await verified.json()).evidence.state,'unavailable');
+  state.changed=false;state.available=0;
+  verified=await send({action:'verify_live',id,reviewFingerprint:q.held[0].reviewFingerprint});
+  assert.equal((await verified.json()).evidence.state,'unavailable');
+  state.available=1;
+  await allowFixtureReview(post,env,request,path,q.held[0]);
+  await d.prepare('UPDATE review_live_checks SET checked_at=?').bind(Date.now()-LIVE_REVIEW_TTL-1).run();
+  q=await view();assert.equal(q.held[0].liveEvidence.state,'expired');
+  assert.equal((await send(decision)).status,409);
+  await allowFixtureReview(post,env,request,path,q.held[0]);q=await view();
+  card=q.items.find(x=>x.id===id);
+  assert.ok(card?.actionable);
+  decision={...decision,liveEvidenceHandle:card.liveEvidence.handle};
+  const approved=await send(decision);assert.equal(approved.status,200,await approved.clone().text());
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns').first()).status,'planned');
+ }finally{d.close();}
+});
+
+test('the review queue never reuses a Mercado Livre quote for a Shopee creative',async t=>{
+ const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
+ const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/review-data.js');
+ const {ensureShopeeLinks}=await import('../lib/shopee-links.js');
+ const d=db(),env={TRAFFIC_DB:d},campaign='c-'+'1'.repeat(24),id='story-reel-'+campaign;
+ const request=(path,body)=>new Request(REVIEW_PREVIEW+path,body?{method:'POST',headers:{Origin:REVIEW_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ try{
+  await ensureTeam(d);await ensureShopeeLinks(d);
+  const {product,state}=await liveFixture(t,env,'redmi-buds-6-play');
+  const payload={productId:product.id,campaignId:campaign,name:product.name,link:product.link,caption:'Confira o modelo'};
+  await d.prepare("INSERT INTO ai_proposals(id,created_at,kind,title,payload_json,author_id,status) VALUES(?,1,'social_creative',?,?,'copywriter','awaiting_review')")
+   .bind(id,product.name,JSON.stringify(payload)).run();
+  await d.prepare("INSERT INTO shopee_link_jobs VALUES(?,?,?,?,?,'manual',1,1)")
+   .bind(campaign,product.id,'https://shopee.com.br/product/829660812/23194926424','fixture','https://s.shopee.com.br/Fixture10').run();
+  const q=await (await get({env,request:request('/admin/review-data?view=pending')})).json();
+  assert.equal(q.items.length,0);assert.equal(q.held[0].liveEvidence.state,'unmapped');
+  const r=await post({env,request:request('/admin/review-data',{id,action:'verify_live',reviewFingerprint:q.held[0].reviewFingerprint})});
+  assert.equal((await r.json()).ok,false);assert.equal(state.calls.length,0);
  }finally{d.close();}
 });

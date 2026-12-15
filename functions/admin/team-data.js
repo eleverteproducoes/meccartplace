@@ -77,10 +77,10 @@ const getScope = request => {
   return supportedScopes.has(value) ? value : undefined;
 };
 
-async function responseData(env, scope, selected, site, dedupe=false, reviewView='legacy') {
+async function responseData(env, scope, selected, site, dedupe=false, reviewView='legacy',liveReview=false) {
   const db = env.TRAFFIC_DB;
   if (scope === 'council' || scope === 'reviews')
-    return { configured: Boolean(env.GEMINI_API_KEY), ...await teamStatus(db, scope, { selected,dedupe,reviewView }) };
+    return { configured: Boolean(env.GEMINI_API_KEY), ...await teamStatus(db, scope, { selected,dedupe,reviewView,liveReview }) };
   const [data, insights] = await Promise.all([teamStatus(db, scope), loadInsights(db, { scope, site })]);
   return { configured: Boolean(env.GEMINI_API_KEY), ...data, insights };
 }
@@ -92,7 +92,7 @@ export async function onRequestGet({ env, request }) {
   const dedupe=url?.origin===REVIEW_PREVIEW;
   const view=url?.searchParams.get('view');
   return Response.json(await responseData(env,getScope(request),selected?.length<=128?selected:'',undefined,dedupe,
-    dedupe&&reviewViews.has(view)?view:'legacy'),{headers:{'Cache-Control':'no-store'}});
+    dedupe&&reviewViews.has(view)?view:'legacy',dedupe),{headers:{'Cache-Control':'no-store'}});
 }
 
 export async function onRequestPost({ request, env }) {

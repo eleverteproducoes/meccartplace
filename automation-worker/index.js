@@ -1,3 +1,4 @@
+import { tickLiveReviews } from '../lib/review-live-gate.js';
 import { tickKnowledge } from '../lib/agent-knowledge.js';
 import { tickRoleRadar } from '../lib/agent-radars.js';
 import { enabled as marketRadarEnabled, tickMarketRadar } from '../lib/market-radar.js';
@@ -30,6 +31,7 @@ export default {
    const history=preview
     ?ensureTeam(env.TRAFFIC_DB).then(()=>Promise.all([ensurePublicationTimeline(env.TRAFFIC_DB),ensureBrandSelection(env.TRAFFIC_DB)])).catch(()=>console.warn('PUBLICATION_TIMELINE_INIT_UNAVAILABLE'))
     :Promise.resolve();
+   if(preview)ctx.waitUntil(ensureTeam(env.TRAFFIC_DB).then(()=>tickLiveReviews(env)).catch(()=>console.warn('REVIEW_LIVE_CHECK_UNAVAILABLE')));
    if(env.ORGANIC_EDITORIAL_PREVIEW==='1')ctx.waitUntil(Promise.all([history,limits]).then(()=>stageOrganicEditorial(env)));
    ctx.waitUntil(Promise.all([history,limits]).then(()=>tickTeam(env)));
    if(preview&&env.ORGANIC_EDITORIAL_PREVIEW==='1')ctx.waitUntil(Promise.all([history,limits]).then(()=>flushEditorialWaitlist(env.TRAFFIC_DB)));
