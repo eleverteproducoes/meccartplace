@@ -27,7 +27,7 @@ const requireAuth = init => {
   assert.equal(init.headers.apikey, env.SUPABASE_SECRET_KEY);
   assert.equal('authorization' in init.headers, false);
   assert.equal('Authorization' in init.headers, false);
-  assert.equal(init.redirect, 'error');
+  assert.equal(init.redirect, 'manual');
   assert.ok(init.signal instanceof AbortSignal);
 };
 const digest = text => createHash('sha256').update(text).digest('hex');
@@ -200,5 +200,10 @@ test('Windows can diagnose Storage without an admin cookie or exposing secret va
   const forbidden=await onRequestGet({env:config,request:req(preview,key)});
   assert.equal(forbidden.status,503);
   assert.deepEqual(await forbidden.json(),{enabled:false,storage:'provider_response',upstreamStatus:403});
+  globalThis.fetch=async()=>{throw new TypeError('DNS failure with private context');};
+  const failed=await onRequestGet({env:config,request:req(preview,key)});
+  assert.deepEqual(await failed.json(),{enabled:false,storage:'network_or_timeout',networkReason:'dns'});
+  const mismatch=await onRequestGet({env:config,request:new Request(preview+'/api/campaign-sync/offers?storage=check&project=zyxwvutsrqponmlkjihg',{headers:{'x-sync-key':key}})});
+  assert.deepEqual(await mismatch.json(),{enabled:false,storage:'project_mismatch'});
  }finally{globalThis.fetch=original;}
 });
