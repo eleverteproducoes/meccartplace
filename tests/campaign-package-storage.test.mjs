@@ -207,3 +207,19 @@ test('Windows can diagnose Storage without an admin cookie or exposing secret va
   assert.deepEqual(await mismatch.json(),{enabled:false,storage:'project_mismatch'});
  }finally{globalThis.fetch=original;}
 });
+
+test('static PNG headers must match the expected feed or story dimensions, size and hash', async () => {
+  const path = 'packages/pkg-123456789abc/story.png';
+  const bytes=Buffer.alloc(33);
+  Buffer.from([137,80,78,71,13,10,26,10]).copy(bytes);
+  bytes.writeUInt32BE(13,8); bytes.write('IHDR',12);
+  bytes.writeUInt32BE(1080,16); bytes.writeUInt32BE(1920,20);
+  const {api}=storage(url=>{
+    assert.equal(url,rest('authenticated/'+key(path)));
+    return new Response(bytes,{headers:{'content-type':'image/png','content-length':'33'}});
+  });
+  const properties={size:33,type:'image/png',sha256:digest(bytes)};
+  assert.equal(await api.verify(path,{...properties,width:1080,height:1920}),true);
+  assert.equal(await api.verify(path,{...properties,width:1080,height:1350}),false);
+  assert.equal(await api.verify(path,{...properties,width:1080,height:1920,sha256:'0'.repeat(64)}),false);
+});

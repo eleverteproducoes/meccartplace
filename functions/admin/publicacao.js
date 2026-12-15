@@ -16,7 +16,7 @@ function renderOwn({request}={}) {
 <link rel="stylesheet" href="/assets/team.css">
 <link rel="stylesheet" href="/assets/publish-room.css">${modern?'<link rel="stylesheet" href="/assets/publication-channels.css"><script type="module" src="/assets/publication-channels.js"></script>':''}
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script><script type="module" src="/assets/campaign-package-publication.js"></script>':''}
+<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script><link rel="stylesheet" href="/assets/campaign-packages.css"><script type="module" src="/assets/campaign-package-publication.js"></script>':''}
 ${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPreview:modern})}<main>
 <header class="page-header">
   <div>

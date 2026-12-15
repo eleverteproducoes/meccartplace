@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {onRequestGet as approvals} from '../functions/admin/aprovacoes.js';
+import {onRequestGet as publication} from '../functions/admin/publicacao.js';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const origin='https://feature-control-theme.meccartplace.pages.dev';
-const now=Date.now(), version='test-v1', id='cp-test';
+const now=Date.now(), version=1, id='cp-test';
 const fixture={id,version,title:'<Oferta> teste',status:'pending_review',productId:'produto',
  price:{amount:12990,currency:'BRL',source:'Cotação oficial',checkedAt:now},
  trust:{label:'Verificação informada pela fonte',state:'confirmed'},
@@ -77,5 +78,74 @@ try{
   assert.equal(await row.getByRole('button',{name:'Carregar capa'}).count(),0);
   await page.close();
  }
- console.log('Campaign Packages: four previews, mobile, lazy media, versioned decisions and affiliate copy.');
+ const photo='pkg-'+'a'.repeat(32), other='pkg-'+'b'.repeat(32);
+ const staticOffer={...fixture,id:photo,format:'offer_images',title:'Oferta com fotos',releaseReady:true,sellerKey:'987654'};
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWioAAAAASUVORK5CYII=','base64');
+ for(const width of [1320,390]){
+  const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});
+  const posts=[], assetRequests=[];
+  let state='pending_review', ready=true;
+  await page.route('**/*',async route=>{
+   const req=route.request(),url=new URL(req.url());
+   if(url.origin!==origin)return route.abort();
+   if(['/admin/aprovacoes','/admin/publicacao'].includes(url.pathname)){
+    const render=url.pathname.endsWith('publicacao')?publication:approvals;
+    const response=await render({request:new Request(url)});
+    return route.fulfill({status:response.status,contentType:'text/html',body:await response.text()});
+   }
+   if(url.pathname==='/admin/campaign-packages')return route.fulfill({json:{enabled:true,items:[{...staticOffer,status:state,releaseReady:ready},{...fixture,id:other}]}});
+   if(req.method()==='POST'){
+    posts.push([url.pathname,req.postDataJSON()]);
+    if(url.pathname.endsWith('/decision')){state='approved';return route.fulfill({json:{ok:true}});}
+    return route.fulfill({status:400,json:{error:'Unexpected POST'}});
+   }
+   if(url.pathname.endsWith('/media')){
+    assetRequests.push([url.pathname,url.searchParams.get('kind'),url.searchParams.get('download')]);
+    const headers=url.searchParams.has('download')?{'Content-Disposition':'attachment; filename="story.png"'}:{};
+    return route.fulfill({contentType:'image/png',headers,body:png});
+   }
+   if(url.pathname.startsWith('/assets/')&&existsSync('.'+url.pathname))return route.fulfill({
+    contentType:url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':'application/octet-stream',
+    body:readFileSync('.'+url.pathname)});
+   return route.abort();
+  });
+  const path='/admin/campaign-packages/'+photo;
+  await page.goto(origin+'/admin/aprovacoes?aba=pacotes&pacote='+photo+'#pacotes-campanha');
+  const card=page.locator('[data-package-id="'+photo+'"]');
+  await card.getByText('Cotação oficial',{exact:true}).waitFor();
+  assert.equal(await card.locator('.cp-meta').evaluate(el=>Boolean(el.compareDocumentPosition(el.parentElement.querySelector('.cp-actions'))&Node.DOCUMENT_POSITION_FOLLOWING)),true);
+  await card.getByText('987654',{exact:true}).waitFor();
+  assert.equal(await page.locator('[data-package-id]').count(),1);
+  assert.equal(await card.locator('.cp-rail > section').count(),2);
+  assert.equal(await card.getByRole('heading',{name:'Reel',exact:true}).count(),0);
+  await card.getByRole('button',{name:'Carregar capa'}).click();
+  await card.getByRole('button',{name:'Carregar imagem'}).click();
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.cp-media img')).filter(img=>img.complete&&img.naturalWidth>0).length===2);
+  assert.equal(await card.locator('video').count(),0);
+  await card.getByText('Legenda da campanha',{exact:true}).waitFor();
+  await card.getByRole('button',{name:'Aprovar campanha'}).click();
+  await page.getByText('Pacote aprovado. Nada foi publicado.').waitFor();
+  await card.getByRole('link',{name:'Abrir na Sala de Publicação'}).click();
+  await page.waitForURL('**/admin/publicacao?pacote='+photo+'#pacotes-publicacao');
+  const release=page.locator('#pacotes-publicacao [data-package-id="'+photo+'"]');
+  await release.getByText('987654',{exact:true}).waitFor();
+  assert.equal(await release.locator('.cp-media img').count(),2);
+  assert.equal(await release.getByRole('link',{name:/Baixar Reel/}).count(),0);
+  assert.equal(await release.getByLabel('Legenda de Instagram aprovada').inputValue(),'Legenda da campanha');
+  assert.equal(await release.getByLabel('Texto aprovado para WhatsApp').inputValue(),'Leia as condições da oferta.');
+  const manual=release.getByRole('link',{name:'Baixar Story / WhatsApp'});
+  assert.equal(await manual.getAttribute('href'),path+'/media?kind=story&download=1');
+  const download=page.waitForEvent('download');
+  await manual.click();
+  assert.equal((await download).suggestedFilename(),'story.png');
+  assert.deepEqual(posts,[[path+'/decision',{action:'approve',version}]]);
+  assert.equal(assetRequests.some(([name,kind])=>name.includes(other)||kind==='reel'),false);
+  ready=false;
+  await page.getByRole('button',{name:'Atualizar pacotes'}).click();
+  await release.getByText('Conferência de preço ou link pendente.').waitFor();
+  assert.equal(await release.getByRole('link',{name:/Baixar/}).count(),0);
+  assert.equal(await release.getByRole('link',{name:'Ver decisão deste pacote'}).getAttribute('href'),'/admin/aprovacoes?aba=pacotes&pacote='+photo+'#pacotes-campanha');
+  await page.close();
+ }
+ console.log('Campaign Packages: legacy previews and static Feed + Story / WhatsApp, guarded downloads and exact versioned decision.');
 }finally{await browser.close();}

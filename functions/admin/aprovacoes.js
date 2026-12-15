@@ -4,7 +4,7 @@ import { erpDecisionsAssets,erpDecisionsView } from './erp.js';
 import { councilApprovalsAssets,councilApprovalsView } from './sala.js';
 
 const packageView='<section id="pacotes-campanha" class="cp-workspace" aria-labelledby="cp-title">'+
- '<div class="cp-toolbar"><div><h2 id="cp-title">Pacotes de campanha</h2><p>Uma decisão para as quatro peças. Aprovar libera o pacote para a próxima etapa, sem publicar.</p></div>'+
+ '<div class="cp-toolbar"><div><h2 id="cp-title">Pacotes de campanha</h2><p>Uma decisão para as peças do pacote. Aprovar libera o pacote para a próxima etapa, sem publicar.</p></div>'+
  '<button type="button" class="btn btn-outline-secondary" data-cp-refresh>Atualizar fila</button></div>'+
  '<p role="status" data-cp-status>Carregando pacotes…</p><noscript>Ative o JavaScript para visualizar a fila de pacotes.</noscript>'+
  '<div data-cp-list aria-busy="true"></div></section>';

@@ -13,8 +13,33 @@ if(view){
   const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
   const data=await r.json();if(!r.ok)throw Error(data.error||'Não foi possível conferir o pacote.');return data;
  }
+ function offerEvidence(item){
+  const meta=e('dl',null,'cp-meta');
+  const price=item.price;
+  const amount=Number.isSafeInteger(price?.amount)&&price.amount>0&&/^[A-Z]{3}$/.test(price.currency||'')
+   ?new Intl.NumberFormat('pt-BR',{style:'currency',currency:price.currency}).format(price.amount/100):'Não informado';
+  const when=Number.isFinite(price?.checkedAt)&&price.checkedAt>0?new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(price.checkedAt):'Não informada';
+  const entries=[['Preço registrado',amount],['Conferência',when],['Fonte',price?.source==='official'?'Cotação oficial':price?.source||'Não informada'],['Confiança da loja',item.trust?.label||'Não informada']];
+  if(item.sellerKey)entries.push(['Vendedor conferido',String(item.sellerKey)]);
+  for(const [label,value] of entries){
+   const field=e('div');field.append(e('dt',label),e('dd',value));meta.append(field);
+  }
+  return meta;
+ }
+ function offerImage(path,item,kind,label){
+  const card=e('section',null,'cp-stage');
+  card.append(e('h4',label));
+  const img=e('img');img.loading='lazy';img.decoding='async';img.alt='Criativo de '+item.title+' para '+label;
+  img.src=path+'/media?kind='+kind;
+  const display=e('div',null,'cp-media');
+  img.addEventListener('error',()=>display.replaceChildren(e('p','Não foi possível carregar a prévia.')),{once:true});
+  display.append(img);card.append(display,link('Baixar '+label,path+'/media?kind='+kind+'&download=1'));
+  return card;
+ }
  function render(item){
-  const row=e('article',null,'card panel'),title=e('h3',item.title);
+  const staticOffer=item.format==='offer_images';
+  const row=e('article',null,'card panel'+(staticOffer?' cp-package':'')),title=e('h3',item.title);
+  row.dataset.packageId=item.id;
   row.append(title,e('p',item.status==='approved'?'Aprovado. Nenhum envio é automático.':'Publicação confirmada na conta conectada.','hint'));
   if(item.status==='published'){
    const url=URL.parse(item.receiptUrl||'');
@@ -22,16 +47,35 @@ if(view){
    return row;
   }
   const path=api+'/'+encodeURIComponent(item.id);
+  if(staticOffer){
+   row.append(offerEvidence(item));
+   const listing=URL.parse(item.listingUrl||'');
+   if(listing?.protocol==='https:'&&!listing.username&&!listing.password){
+    const source=e('a','Conferir anúncio original','cp-link');
+    Object.assign(source,{href:listing.href,target:'_blank',rel:'noopener noreferrer'});row.append(source);
+   }
+  }
   if(item.releaseReady){
    const files=e('div',null,'actions');
-   for(const [kind,label] of Object.entries(choices))files.append(link('Baixar '+label,path+'/media?kind='+kind+'&download=1'));
-   row.append(files);
+   if(staticOffer){
+    const rail=e('div',null,'cp-rail cp-rail-offer');
+    rail.tabIndex=0;rail.setAttribute('role','region');rail.setAttribute('aria-label','Imagens aprovadas');
+    rail.append(offerImage(path,item,'feed','Feed'),offerImage(path,item,'story','Story / WhatsApp'));row.append(rail);
+   }else{
+    for(const [kind,label] of Object.entries(choices))files.append(link('Baixar '+label,path+'/media?kind='+kind+'&download=1'));
+    row.append(files);
+   }
    const caption=Object.assign(e('textarea',null,'form-control'),{readOnly:true,value:item.igCaption,rows:4});
    caption.setAttribute('aria-label','Legenda de Instagram aprovada');
    row.append(caption);
+   if(staticOffer&&item.whatsappCopy){
+    const whats=Object.assign(e('textarea',null,'form-control'),{readOnly:true,value:item.whatsappCopy,rows:3});
+    whats.setAttribute('aria-label','Texto aprovado para WhatsApp');
+    row.append(whats);
+   }
   }else row.append(e('p',item.blockedReason||'Conferência de preço ou link pendente.','hint'));
   const form=e('form'),details=e('details'),urlLabel=e('label','Link do post no Instagram após publicar');
-  const url=Object.assign(e('input',null,'form-control'),{type:'url',required:true,placeholder:'https://www.instagram.com/reel/…/'});
+  const url=Object.assign(e('input',null,'form-control'),{type:'url',required:true,placeholder:staticOffer?'https://www.instagram.com/p/…/':'https://www.instagram.com/reel/…/'});
   const att=Object.assign(e('input'),{type:'checkbox',required:true});
   const attLabel=e('label',' Finalizei este pacote. As cópias temporárias podem ser apagadas; os originais ficam no PC.');
   urlLabel.append(url);attLabel.prepend(att);
@@ -40,6 +84,7 @@ if(view){
   form.append(urlLabel,attLabel,submit,msg);
   details.append(e('summary','Confirmar publicação feita no Instagram'),form);
   row.append(details);
+  if(staticOffer)row.append(link('Ver decisão deste pacote','/admin/aprovacoes?aba=pacotes&pacote='+encodeURIComponent(item.id)+'#pacotes-campanha'));
   form.onsubmit=async ev=>{
    ev.preventDefault();if(submit.disabled)return;submit.disabled=true;msg.textContent='Conferindo a conta conectada…';
    try{

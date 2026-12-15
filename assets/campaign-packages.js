@@ -28,18 +28,18 @@ function money(price){
  if(!Number.isSafeInteger(price?.amount)||price.amount<=0||!/^[A-Z]{3}$/.test(price.currency||''))return 'Preço não informado';
  return new Intl.NumberFormat('pt-BR',{style:'currency',currency:price.currency}).format(price.amount/100);
 }
-function previewStage(label,sub,kind,id,show){
+function previewStage(label,sub,kind,id,show,image=kind==='feed'){
  const section=node('section',undefined,'cp-stage');const header=node('div',undefined,'cp-stage-title');
  header.append(node('h4',label),node('small',sub));section.append(header);
  if(!kind)return section;
  const display=node('div',undefined,'cp-media');
- const needed=kind==='feed'?'capa':'vídeo';
+ const needed=image?(kind==='feed'?'capa':'imagem'):'vídeo';
  const load=button('Carregar '+needed,'btn btn-sm btn-outline-secondary');
  if(!show)display.append(node('p','Mídia indisponível.'));
  else {
   load.onclick=()=>{
-   const m=node(kind==='feed'?'img':'video');
-   if(kind==='feed'){m.alt='Capa do pacote para o Feed';m.decoding='async';}
+   const m=node(image?'img':'video');
+   if(image){m.alt='Criativo para '+label;m.decoding='async';}
    else{
     m.muted=true;m.defaultMuted=true;m.playsInline=true;m.loop=true;m.controls=true;m.preload='metadata';
     m.setAttribute('muted','');m.setAttribute('playsinline','');m.setAttribute('aria-label','Prévia de '+label);
@@ -59,9 +59,10 @@ async function getJSON(url,init={}){
  return data;
 }
 function card(item,onDecision){
- const id=item.id, article=node('article',undefined,'cp-package');
+ const id=item.id, staticOffer=item.format==='offer_images', article=node('article',undefined,'cp-package');
+ article.dataset.packageId=id;
  const status=item.status, expired=Number.isFinite(+new Date(item.expiresAt))&&item.expiresAt!=null&&+new Date(item.expiresAt)<=Date.now();
- const reviewable=status==='pending_review'&&!expired&&typeof item.version==='string'&&Boolean(item.version);
+ const reviewable=status==='pending_review'&&!expired&&Number.isSafeInteger(item.version)&&item.version>0;
  const hasMedia=item.mediaReady===true&&!expired&&['pending_review','approved'].includes(status);
  const affiliate=safeLink(item.affiliateUrl),listing=safeLink(item.listingUrl);
  const h=node('header',undefined,'cp-header'), title=node('div');
@@ -69,22 +70,22 @@ function card(item,onDecision){
  h.append(title,node('span',status==='pending_review'&&expired?'Expirado':statuses[status]||'Estado não informado','cp-state'));
  const meta=node('dl',undefined,'cp-meta');
  for(const [key,value] of [['Preço registrado',money(item.price)],['Conferência',date(item.price?.checkedAt)],
-  ['Fonte',item.price?.source==='official'?'Cotação oficial':item.price?.source||'Não informada'],['Confiança da loja',item.trust?.label||'Não informada'],['Prazo da mídia',date(item.expiresAt)]]){
+  ['Fonte',item.price?.source==='official'?'Cotação oficial':item.price?.source||'Não informada'],['Confiança da loja',item.trust?.label||'Não informada'],...(item.sellerKey?[['Vendedor conferido',String(item.sellerKey)]]:[]),['Prazo da mídia',date(item.expiresAt)]]){
   const group=node('div');group.append(node('dt',key),node('dd',value));meta.append(group);
  }
  article.append(h,meta);
  if(listing){const evidence=node('p'), a=node('a','Conferir anúncio original','cp-link');a.href=listing;a.target='_blank';a.rel='noopener noreferrer';evidence.append(a);article.append(evidence);}
  const reason=item.blockedReason||(reviewable&&!hasMedia?'Falta mídia confirmada para aprovar.':reviewable&&!affiliate?'Falta link de afiliado confirmado.':null);
  if(reason)article.append(node('p',reason,'cp-notice'));
- article.append(node('p','Deslize para comparar os quatro canais.','cp-mobile-tip'));
- const rail=node('div',undefined,'cp-rail');rail.tabIndex=0;rail.setAttribute('role','region');rail.setAttribute('aria-label','Prévia de quatro canais');
- const feed=previewStage('Feed','Imagem / capa','feed',id,hasMedia);
+ article.append(node('p',staticOffer?'Deslize para comparar Feed e Story / WhatsApp.':'Deslize para comparar os quatro canais.','cp-mobile-tip'));
+ const rail=node('div',undefined,'cp-rail'+(staticOffer?' cp-rail-offer':''));rail.tabIndex=0;rail.setAttribute('role','region');rail.setAttribute('aria-label',staticOffer?'Prévia de Feed e Story / WhatsApp':'Prévia de quatro canais');
+ const feed=previewStage('Feed',staticOffer?'Imagem do Instagram':'Imagem / capa','feed',id,hasMedia);
  feed.append(node('p',money(item.price)),node('small',item.trust?.label||'Confiança não informada'));
- const reel=previewStage('Reel','Vertical · 9:16','reel',id,hasMedia);
- reel.append(node('p',item.igCaption||'Legenda não informada.','cp-caption'));
- const story=previewStage('Story','Vertical · 9:16','story',id,hasMedia);
+ const reel=staticOffer?null:previewStage('Reel','Vertical · 9:16','reel',id,hasMedia);
+ (reel||feed).append(node('p',item.igCaption||'Legenda não informada.','cp-caption'));
+ const story=previewStage(staticOffer?'Story / WhatsApp':'Story',staticOffer?'Imagem vertical · 9:16':'Vertical · 9:16','story',id,hasMedia,staticOffer);
  story.append(node('p',affiliate?'Destino: link de afiliado conferido.':'Destino de afiliado não confirmado.'));
- const whatsapp=previewStage('WhatsApp','Pronto para copiar');
+ const whatsapp=staticOffer?story:previewStage('WhatsApp','Pronto para copiar');
  const pre=node('p',item.whatsappCopy||'Texto não informado.','cp-caption');whatsapp.append(pre);
  if(affiliate)whatsapp.append(node('p',affiliate,'cp-link'));
  const copy=button('Copiar texto e link','btn btn-sm btn-outline-secondary');
@@ -104,7 +105,9 @@ function card(item,onDecision){
    feedback.textContent='Copie manualmente o texto selecionado.';
   }
  };
- whatsapp.append(copy);rail.append(feed,reel,story,whatsapp);article.append(rail);
+ whatsapp.append(copy);rail.append(feed);
+ if(reel)rail.append(reel);rail.append(story);
+ if(!staticOffer)rail.append(whatsapp);article.append(rail);
  if(status==='pending_review'){
   const actions=node('div',undefined,'cp-actions'), approve=button('Aprovar campanha','btn btn-primary'),reject=button('Rejeitar / Refazer','btn btn-outline-danger');
   approve.disabled=!reviewable||!hasMedia||!affiliate||Boolean(reason);reject.disabled=!reviewable;
@@ -122,6 +125,7 @@ function card(item,onDecision){
  return article;
 }
 if(root){
+ const focus=new URLSearchParams(location.search).get('pacote');
  const list=root.querySelector('[data-cp-list]'),status=root.querySelector('[data-cp-status]'), refresh=root.querySelector('[data-cp-refresh]');
  let loadVersion=0,pending=false;
  async function load(message=''){
@@ -131,8 +135,8 @@ if(root){
    if(version!==loadVersion)return;
    list.replaceChildren();
    if(data.enabled!==true){status.textContent='Fila desativada no Preview. Os originais ficam no Windows.';return;}
-   const rows=Array.isArray(data.items)?data.items.filter(item=>item&&typeof item.id==='string'&&allowedId.test(item.id)):[];
-   status.textContent=message||(rows.length?'Pacotes disponíveis para conferência.':'Nenhum pacote neste momento.');
+   const rows=Array.isArray(data.items)?data.items.filter(item=>item&&typeof item.id==='string'&&allowedId.test(item.id)&&(!focus||item.id===focus)):[];
+   status.textContent=message||(rows.length?'Pacotes disponíveis para conferência.':focus?'O pacote solicitado não está nesta fila.':'Nenhum pacote neste momento.');
    list.append(...rows.map(item=>card(item,decide)));
   }catch(e){
    if(version===loadVersion){status.textContent=e.message;list.replaceChildren();}
