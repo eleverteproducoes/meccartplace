@@ -1,0 +1,7 @@
+# Conferência antes da divulgação no Preview
+
+No painel **Marketing → Links de afiliado**, abra o link de afiliado e confira se pertence à conta MECCARTPLACE e se chega ao anúncio da variante aprovada. Para o Mercado Livre, cole o anúncio direto com identificador MLB. A Shopee usa o anúncio direto e o link gerado ou registrado em **Links Shopee**. A validação humana expira em 30 dias e não é reaproveitada quando nome, categoria, descrição, link da vitrine ou dados do anúncio/link registrados mudam. O sistema não confirma sozinho propriedade, autenticidade, estoque, preço ou futuras mudanças de redirecionamento do parceiro.
+
+Qualquer produto pode usar a conferência. A fila e a revisão aceitam rascunhos sem link liberado. No Preview, o servidor bloqueia a ativação, a cópia de divulgação pelo painel, o material social aprovado, a exportação final do Estúdio de Vídeo e o registro de publicação sem conferência válida. Quando a campanha tem um pedido Shopee, não há desvio para Mercado Livre; uma legenda ou um criativo feito com outra loja não troca de destino sem nova revisão. A cópia de produto usa o link de afiliado direto: conversões devem ser acompanhadas no parceiro, não confundidas com visualizações da vitrine. Campanhas gerais da vitrine sem links externos não indicam um produto específico.
+
+Não há envio automático, alterações no catálogo ou em produção. É possível publicar fora do painel à mão; o sistema só aplica a regra nos seus próprios caminhos de divulgação.

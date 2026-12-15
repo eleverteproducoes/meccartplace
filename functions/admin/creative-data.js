@@ -1,3 +1,6 @@
+import { ensureBrandSelection, selectionHolds, SELECTION_REVIEW } from '../../lib/brand-selection.js';
+import { readSite } from '../../lib/site.js';
+import { LINK_GATE_ERROR, LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { ensureTeam } from '../../lib/ai-team.js';
 import { approvedCreative,requestCreative } from '../../lib/social-creative.js';
 
@@ -9,7 +12,7 @@ export async function onRequestGet({env,request}){
  if(!/^story-reel-c-[a-f0-9]{24}(?:-[a-f0-9-]{36})?$/.test(id))return json({error:'Material inválido.'},400);
  try{
   const material=await approvedCreative(env.TRAFFIC_DB,id,url.origin);
-  return material?json({material}):json({error:'Aprove o material e confira se a campanha e o produto continuam válidos.'},409);
+  return material?json({material}):json({error:url.origin===LINK_GUARD_PREVIEW?LINK_GATE_ERROR+' Use a versão aprovada para a mesma loja.':'Aprove o material e confira se a campanha e o produto continuam válidos.'},409);
  }catch{return json({error:'Material indisponível.'},503);}
 }
 
@@ -22,6 +25,13 @@ export async function onRequestPost({env,request}){
  if(!data)return json({error:'Solicitação inválida.'},400);
  try{
   await ensureTeam(env.TRAFFIC_DB);
+  if(new URL(request.url).origin===LINK_GUARD_PREVIEW){
+   const db=env.TRAFFIC_DB;
+   await ensureBrandSelection(db);
+   const row=typeof data.campaign==='string'?await db.prepare('SELECT target FROM marketing_campaigns WHERE id=?').bind(data.campaign).first():null;
+   if(row&&(await selectionHolds(db,(await readSite(db)).products.filter(p=>p.id===row.target))).has(row.target))
+    return json({error:SELECTION_REVIEW},409);
+  }
   const result=await requestCreative(env.TRAFFIC_DB,{campaignId:data.campaign});
   if(result.status==='paused')return json({error:'Ative a Maya na aba Agentes de IA.'},409);
   if(result.status==='unavailable')return json({error:'Selecione uma campanha de Instagram planejada ou ativa e vinculada a um produto visível.'},409);

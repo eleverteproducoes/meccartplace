@@ -537,7 +537,7 @@
       $('pub-handoff-record').hidden = packet.status === 'published';
       $('pub-handoff-record').disabled = false;
       $('pub-handoff-packet').hidden = false;
-      $('pub-handoff-status').textContent = packet.tracked ? 'Link atribuído à campanha ativa.'
+      $('pub-handoff-status').textContent = packet.affiliateVerified ? 'Link de afiliado conferido; consulte as conversões no parceiro.' : packet.tracked ? 'Link atribuído à campanha ativa.'
         : 'Link direto para o produto na vitrine. Atribuição disponível com uma campanha ativa.';
     } catch (error) { if (ticket === handoffTicket) $('pub-handoff-status').textContent = error.message; }
     finally { if (ticket === handoffTicket) $('pub-handoff-prepare').disabled = false; }
@@ -554,7 +554,8 @@
     } catch (error) {
       if (ticket !== handoffTicket) return;
       $('pub-handoff-status').textContent = error.message;
-      $('pub-handoff-caption').select();
+      if(location.hostname!=='feature-control-theme.meccartplace.pages.dev')$('pub-handoff-caption').select();
+      else { $('pub-handoff-packet').hidden=true; handoffPacket=null; }
     }
   };
 
@@ -769,10 +770,15 @@
 
     $('pub-dl-story').onclick = downloadStoryPng;
     $('pub-dl-reel').onclick = downloadReelWebm;
+    const previewRelease=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+    async function verifiedText(id,version){
+      const {packet}=await handoffRequest('prepare',id,version);
+      return packet.caption+'\n\n'+packet.shareUrl;
+    }
     $('pub-copy-caption').onclick = async () => {
       try {
-        const row = await approvedVersion();
-        await navigator.clipboard.writeText(row.caption);
+        const content=previewRelease?await verifiedText(state.currentCreativeId,state.currentVersion):(await approvedVersion()).caption;
+        await navigator.clipboard.writeText(content);
         window.adminFeedback.set('pub-status', 'Legenda da versão aprovada copiada.', 'success');
       } catch (error) {
         window.adminFeedback.set('pub-status', error.message, 'error');
@@ -790,8 +796,8 @@
     if ($('pub-copy-whatsapp')) {
       $('pub-copy-whatsapp').onclick = async () => {
         try {
-          await navigator.clipboard.writeText(buildWhatsappBlast(getFormCreative()));
-          window.adminFeedback.set('pub-status', 'Disparo de WhatsApp copiado com link UTM!', 'success');
+          await navigator.clipboard.writeText(previewRelease?await verifiedText(state.currentCreativeId,state.currentVersion):buildWhatsappBlast(getFormCreative()));
+          window.adminFeedback.set('pub-status', previewRelease?'Legenda aprovada e link conferido copiados.':'Disparo de WhatsApp copiado com link UTM!', 'success');
         } catch (error) {
           window.adminFeedback.set('pub-status', error.message || 'Erro ao copiar.', 'error');
         }
@@ -800,6 +806,15 @@
     if ($('pub-handoff-whatsapp')) {
       $('pub-handoff-whatsapp').onclick = async () => {
         try {
+          if(previewRelease){
+            if(!handoffPacket)throw Error('Prepare a versão aprovada primeiro.');
+            const packet=handoffPacket;
+            const content=await verifiedText(packet.id,packet.version);
+            if(handoffPacket!==packet)return;
+            await navigator.clipboard.writeText(content);
+            window.adminFeedback.set('pub-handoff-status','Legenda aprovada e link conferido copiados.','success');
+            return;
+          }
           const base = $('pub-handoff-link')?.value || '';
           const sep = base.includes('?') ? '&' : '?';
           const waLink = base ? `${base.split('#')[0]}${sep}utm_source=whatsapp&utm_medium=status${base.includes('#') ? '#' + base.split('#')[1] : ''}` : '';

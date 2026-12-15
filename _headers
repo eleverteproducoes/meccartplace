@@ -15,3 +15,11 @@
 /assets/team*
   Cache-Control: public, max-age=0, must-revalidate
 
+
+/assets/admin-app-sw.js
+  Service-Worker-Allowed: /admin
+  Cache-Control: no-store
+
+/assets/admin-app.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: public, max-age=0, must-revalidate

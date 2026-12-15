@@ -18,8 +18,7 @@ export function onRequestGet() {
     <p>Veja todos os Stories e Reels em 9:16 ao vivo, dê Play e aprove em 1 clique.</p>
   </div>
   <div class="actions">
-    <a href="/admin/criativos" class="btn btn-primary">+ Pedir à Maya</a>
-    <a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação</a>
+    <a href="/admin/criativos#cr-requests-panel" class="btn btn-primary">Pedir um criativo à Maya</a>
   </div>
 </header>
 <p id="vit-status" role="status"></p>

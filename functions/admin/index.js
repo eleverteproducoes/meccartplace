@@ -1,5 +1,7 @@
+import { operationRail } from '../../lib/operation-nav.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
   return new Response(`<!doctype html>
 <html lang="pt-BR" data-bs-theme="light">
 <head>
@@ -11,12 +13,13 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/executive.css">
 <link rel="stylesheet" href="/assets/dashboard.css">
+${preview ? '<script type="module" src="/assets/admin-workdesk.js"></script>' : ''}
 <script src="/assets/operation-audit.js" type="module"></script>
 <script src="/assets/admin.js" defer></script>
 <script src="/assets/operator-queue.js" type="module"></script>
 <script src="/assets/admin-funnel.js" defer></script><script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
-${sidebar('/admin')}
+${sidebar('/admin',{appPreview:preview})}
 <main id="visao-geral">
   <header class="page-header dashboard-header">
     <div class="dashboard-title">
@@ -32,9 +35,21 @@ ${sidebar('/admin')}
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
-${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
+${preview?operationRail(''):''}
+${workspaceLinks([...(preview ? [['acoes','O que fazer agora']] : []),['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
-    <section class="card panel funnel-card" id="funil-operacional" aria-label="Funil guiado de operação">
+${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title">
+  <header class="desk-heading"><div><p class="dashboard-eyebrow">CENTRAL DE AÇÕES</p><h2 id="desk-title">O que fazer agora</h2>
+  <p id="desk-status" role="status" class="hint">Buscando evidências e revisões…</p></div>
+  <button type="button" id="desk-refresh" class="btn btn-outline-secondary">Atualizar fila</button></header>
+  <div class="desk-grid">
+   <section class="card panel desk-section"><h3>O que revisar</h3><div id="desk-review"><p class="hint">Carregando…</p></div></section>
+   <section class="card panel desk-section"><h3>O que está bloqueado</h3><div id="desk-blocked"><p class="hint">Carregando…</p></div></section>
+   <section class="card panel desk-section"><h3>O que mudou</h3><div id="desk-changes"><p class="hint">Carregando…</p></div></section>
+  </div>
+  <p class="hint"><a class="desk-link" href="/admin/sala#fila-de-decisoes">Ver todas as decisões no Conselho</a></p>
+ </section>` : ''}
+    <section class="card panel funnel-card" ${preview ? 'data-workspace-for="comando"' : ''} id="funil-operacional" aria-label="Funil guiado de operação">
     <div class="panel-header">
       <div>
         <h2>Funil guiado · Da coleta à publicação</h2>
@@ -65,7 +80,7 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
         <div class="funnel-step-top"><span class="funnel-num">ETAPA 04</span><span class="funnel-badge status-badge status-badge--insufficient">Aguardando 1–3</span></div>
         <h3>Criativo &amp; Publicação</h3>
         <p class="funnel-detail">Libera material da Maya e Sala de Publicação após aprovação das etapas anteriores.</p>
-        <a class="btn btn-primary btn-sm" href="/admin/publicacao">Ir para publicação</a>
+        ${preview?'':'<a class="btn btn-primary btn-sm" href="/admin/publicacao">Ir para publicação</a>'}
       </article>
     </div>
   </section>
@@ -73,12 +88,12 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
     <div class="exec-top dashboard-command-head">
       <div><h2>Resumo da operação</h2><p id="exec-status" class="hint" role="status">Consolidando indicadores…</p></div>
       <div class="dashboard-command-actions">
-        <a class="btn btn-outline-danger" href="#piloto-automatico">Freio de emergência</a>
+        <a class="btn btn-outline-danger" data-intent="critical" href="#piloto-automatico">⚠ Freio de emergência</a>
         <button id="exec-refresh" type="button" class="btn btn-outline-secondary">Atualizar resumo</button>
       </div>
     </div>
     <nav class="dashboard-shortcuts" aria-label="Atalhos de análise">
-      <a class="btn btn-outline-secondary" href="#auditoria" id="audit-link">Auditoria interna</a>
+
       <a class="btn btn-outline-secondary" href="/admin/inteligencia#previsoes">Previsões de cliques</a>
       <a class="btn btn-outline-secondary" href="/admin/inteligencia#simulador">Simular cenários</a>
     </nav>
@@ -90,7 +105,7 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
     <p class="hint mt-3">O período do topo controla apenas os dados de tráfego e produtos. As comissões e despesas seguem o mês de caixa em São Paulo.</p>
   </section>
   <section id="auditoria">
-    <div class="exec-top"><div><h2>Auditoria interna</h2><p class="hint" role="status" id="audit-status">Consultando verificações…</p></div><button type="button" id="audit-refresh" class="btn btn-outline-secondary">Verificar agora</button></div>
+    <div class="exec-top"><div><h2>Auditoria interna</h2><p class="hint" role="status" id="audit-status">Consultando verificações…</p><p class="hint" id="audit-summary"></p></div><button type="button" id="audit-refresh" class="btn btn-outline-secondary">Verificar agora</button></div>
     <div class="exec-columns">
      <section class="card panel"><h2>Diagnóstico</h2><div id="audit-results"></div></section>
      <section class="card panel">
@@ -111,7 +126,7 @@ ${workspaceLinks([['comando','Comando'],['auditoria','Auditoria'],['visao-operac
     <a href="/admin/criativos#criar-criativo"><small>04</small>Criar conteúdo</a>
     <a href="/admin/publicacao#editar-criativo"><small>05</small>Preparar publicação</a>
   </nav>
-  <div class="quick-actions dashboard-quick-actions" role="group" aria-label="Ações rápidas"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
+  <div class="quick-actions dashboard-quick-actions" ${preview ? 'data-workspace-for="trafego"' : ''} role="group" aria-label="Ações rápidas"><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
   <section data-workspace-for="visao-operacional" id="piloto-automatico" class="card panel" style="margin-bottom:18px">
     <div class="panel-header">
       <div><h2>Piloto automático</h2><p id="autopilot-status" class="hint" role="status">Carregando configuração…</p></div>

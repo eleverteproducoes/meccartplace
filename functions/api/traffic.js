@@ -17,6 +17,8 @@ export async function onRequestPost({ request, env }) {
   if (extra.length || !event || (campaign !== undefined && !isCampaign && !isSource)) {
     return new Response(null, { status: 400 });
   }
+  if (url.origin==='https://feature-control-theme.meccartplace.pages.dev'&&['utm_qa','utm_teste','utm_smoke'].includes(campaign))
+    return new Response(null,{status:204});
   if (event !== 'view') {
     const site = await readSite(env.TRAFFIC_DB);
     if (!site.products.some(item => item.id === event && item.visible)) return new Response(null, { status: 400 });

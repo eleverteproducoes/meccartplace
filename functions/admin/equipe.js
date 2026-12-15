@@ -1,6 +1,8 @@
+import { MARKET_PREVIEW } from '../../lib/market-radar.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const marketPreview=Boolean(request&&new URL(request.url).origin===MARKET_PREVIEW);
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ecossistema de IA | MECCARTPLACE</title>
@@ -10,10 +12,11 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
 <script type="module" src="/assets/commercial-trials.js"></script><script type="module" src="/assets/performance.js"></script><script src="/assets/team.js" defer></script>
-</head><body>${sidebar('/admin/equipe')}<main id="admin-content" class="team-page" tabindex="-1">
+</head><body>${sidebar('/admin/equipe',{marketPreview})}<main id="admin-content" class="team-page" ${marketPreview?'data-role-radars':''} tabindex="-1">
 <header class="page-header">
   <div><h1>Agentes de IA</h1><p>Acompanhe as entregas, ajuste as rotinas e abra as ferramentas de cada especialista.</p></div>
   <div class="actions">
+    ${marketPreview?'<a href="/admin/radares-agentes" class="btn btn-outline-primary">Radares por função</a> <a href="/admin/bases-agentes" class="btn btn-outline-primary">Bases dos Agentes</a>':''}
     <button id="team-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button>
     <button id="team-run-all" type="button" class="btn btn-primary" disabled>Executar rodada</button>
   </div>

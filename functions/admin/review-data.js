@@ -1,4 +1,11 @@
-﻿import { reviewAgentUpdate, teamStatus } from '../../lib/ai-team.js';
+import { EDITORIAL_WAITING } from '../../lib/organic-editorial.js';
+import { tickAutomaticVitrine } from '../../lib/automatic-publication.js';
+import { ensureCampaignPace, paceError } from '../../lib/campaign-pace.js';
+import { ensurePublicationTimeline } from '../../lib/publication-timeline.js';
+﻿import { archiveOlderReview, reviewViews } from '../../lib/review-versions.js';
+import { claimReview, ensureReviewDedupe, releaseReview, reviewHandle, REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
+import { reviewRepresentative } from '../../lib/review-preview.js';
+import { reviewAgentUpdate, teamStatus, ensureTeam } from '../../lib/ai-team.js';
 
 const headers={'Cache-Control':'no-store'};
 const json=(data,status=200)=>Response.json(data,{status,headers});
@@ -12,7 +19,8 @@ export async function onRequestGet({env,request}){
     return json({alerts});
   }
   const id=searchParams.get('id');
-  return json(await teamStatus(db,'reviews',{selected:id && id.length<=128?id:''}));
+  const dedupe=new URL(request.url).origin===REVIEW_PREVIEW,view=searchParams.get('view');
+  return json(await teamStatus(db,'reviews',{selected:id&&id.length<=128?id:'',dedupe,reviewView:dedupe&&reviewViews.has(view)?view:'legacy'}));
  }catch{return json({error:'Fila de revisão indisponível.'},503);}
 }
 
@@ -20,6 +28,19 @@ export async function onRequestPost({request,env}){
  if(request.headers.get('Origin')!==new URL(request.url).origin||request.headers.get('Content-Type')!=='application/json')
   return json({error:'Origem ou formato inválido.'},403);
  const body=await request.json().catch(()=>null);
+ if(body?.action==='archive_version'){
+  if(new URL(request.url).origin!==REVIEW_PREVIEW)return json({error:'Disponível apenas no Preview.'},404);
+  if(typeof body.id!=='string'||body.id.length>128||!body.id)return json({error:'Proposta inválida.'},400);
+  try{
+   await ensureTeam(env.TRAFFIC_DB);
+   await ensurePublicationTimeline(env.TRAFFIC_DB);
+   const original=await reviewRepresentative(env.TRAFFIC_DB,body.id);
+   if(!original||original.id!==body.id||!['approved','awaiting_review'].includes(original.status))
+    return json({error:'Não é possível arquivar esta ocorrência. Atualize e abra a versão principal pendente.'},409);
+   const {status,...result}=await archiveOlderReview(env.TRAFFIC_DB,body);
+   return json(result,status);
+  }catch{return json({error:'Não foi possível arquivar a versão.'},503);}
+ }
  if (body?.action === 'record_reply_sent') {
   if (typeof body.id !== 'string' || !/^ig-reply-\d{1,30}$/.test(body.id)) return json({error:'Resposta inválida.'},400);
   try {
@@ -31,13 +52,40 @@ export async function onRequestPost({request,env}){
  }
  if(typeof body?.id!=='string'||body.id.length>128||typeof body.approve!=='boolean'||(body.revision!==undefined&&(!Number.isSafeInteger(body.revision)||body.revision<0)))
   return json({error:'Decisão inválida.'},400);
+ const db=env.TRAFFIC_DB;
+ let attempt, key, done=false, expectedProposal;
  try{
-  if(!await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision}))return json({error:'Item já revisado ou indisponível.'},409);
+  if(new URL(request.url).origin===REVIEW_PREVIEW){
+   await ensureTeam(db);
+   if(body.approve)await ensureCampaignPace(db);
+   await ensurePublicationTimeline(db);
+   const entry=await reviewRepresentative(db,body.id);
+   if(!entry || entry.id!==body.id)return json({error:'Esta ocorrência não pode ser revisada separadamente. Atualize e abra o cartão principal.'},409);
+   if(entry.reviewFingerprint && entry.reviewFingerprint!==body.reviewFingerprint)
+    return json({error:'A proposta mudou ou o cartão ficou desatualizado. Atualize antes de decidir.'},409);
+   expectedProposal=entry;
+   if(entry.reviewFingerprint){
+    key=(await db.prepare('SELECT exact_key FROM review_exact_index WHERE proposal_id=?').bind(body.id).first())?.exact_key;
+    if(!key || await reviewHandle(key)!==entry.reviewFingerprint || !(attempt=await claimReview(db,body.id,key)))
+     return json({error:'Uma proposta idêntica já está sendo revisada ou já foi decidida. Atualize a fila.'},409);
+   }
+  }
+  const preview=new URL(request.url).origin===REVIEW_PREVIEW;
+  const autoVitrine=preview&&body.approve&&body.autoVitrine===true&&['organic_editorial','campaign_draft'].includes(expectedProposal?.kind);
+  done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine,feedback:body.mayaFeedback});
+  if(!done)return json({error:'Item já revisado ou indisponível.'},409);
   const item=await env.TRAFFIC_DB.prepare('SELECT status, detail FROM ai_proposals WHERE id=?').bind(body.id).first();
-  return json({ok:true,status:item?.status,detail:item?.detail});
+  const waiting=item?.detail===EDITORIAL_WAITING;
+  const published=autoVitrine&&!waiting&&await tickAutomaticVitrine(db,{id:body.id}).catch(()=>0);
+  return json({ok:true,status:item?.status,detail:autoVitrine&&!waiting?
+   published?'Publicada na vitrine Preview. Nada saiu no Instagram.':'Aprovada. A publicação na vitrine Preview aguarda as conferências e o limite de campanhas; veja a Sala.'
+   :item?.detail});
  }catch(error){
+  const paced=paceError(error);if(paced)return json({error:paced},409);
   if(error?.message?.startsWith('A oferta mudou ou expirou.')||error?.message?.startsWith('A proposta ainda precisa')||error?.message?.startsWith('A vitrine mudou')||error?.message?.startsWith('A proposta contém'))return json({error:error.message},409);
   return json({error:'Não foi possível concluir a revisão.'},503);
+ }finally{
+  if(attempt)await releaseReview(db,key,attempt,done).catch(()=>{});
  }
 }
 
@@ -47,7 +95,19 @@ export async function onRequestDelete({request,env}){
  const body=await request.json().catch(()=>null);
  if(typeof body?.id!=='string'||!body.id||body.id.length>128)return json({error:'Proposta inválida.'},400);
  try{
-  const result=await env.TRAFFIC_DB.prepare('DELETE FROM ai_proposals WHERE id=?').bind(body.id).run();
+  const db=env.TRAFFIC_DB;
+  if(new URL(request.url).origin===REVIEW_PREVIEW){
+   await ensureTeam(db);
+   await ensureReviewDedupe(db);
+   const kept=await db.prepare(`DELETE FROM ai_proposals WHERE id=? AND NOT EXISTS (
+     SELECT 1 FROM review_exact_index a JOIN review_exact_index b ON a.exact_key=b.exact_key
+      AND a.proposal_id<>b.proposal_id WHERE a.proposal_id=ai_proposals.id)`).bind(body.id).run();
+   if(kept.meta?.changes)return json({ok:true,id:body.id});
+   if(await db.prepare('SELECT 1 AS found FROM ai_proposals WHERE id=?').bind(body.id).first())
+    return json({error:'O grupo de ocorrências não pode ser excluído. Os votos e o histórico permanecem.'},409);
+   return json({error:'Proposta não encontrada.'},404);
+  }
+  const result=await db.prepare('DELETE FROM ai_proposals WHERE id=?').bind(body.id).run();
   if(!result.meta?.changes)return json({error:'Proposta não encontrada.'},404);
   return json({ok:true,id:body.id});
  }catch{return json({error:'Não foi possível excluir a proposta.'},503);}

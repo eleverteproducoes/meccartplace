@@ -9,3 +9,32 @@
 #experiment-dialog .fields { grid-template-columns:minmax(0,1fr); }
 #experiment-error { color:var(--error); }
 #experiment-list h3 { font-size:16px; }
+
+.campaign-views{gap:.5rem;margin-block:.75rem}
+.campaign-views [aria-pressed="true"]{border-color:var(--tblr-primary,#206bc4);font-weight:700;color:var(--tblr-primary,#206bc4)}
+.campaign-group{border:1px solid var(--tblr-border-color,#dce1e7);border-radius:.75rem;margin-block:.65rem;overflow:hidden;min-width:0}
+.campaign-group-summary{padding:.75rem;cursor:pointer;overflow-wrap:anywhere}
+.campaign-group-heading{display:inline-flex;flex-wrap:wrap;gap:.3rem .7rem}
+.campaign-group-summary small{display:block}
+.campaign-group-items{display:grid;gap:.5rem;padding:0 .55rem .55rem}
+.campaign-highlight{outline:2px solid var(--tblr-primary,#206bc4);outline-offset:-2px}
+@media(max-width:600px){.campaign-views .btn{min-width:0;flex:1 1 auto;white-space:normal}}
+#draft-batch[hidden]{display:none}
+#draft-batch:not([hidden]){margin:.65rem 0}
+#draft-batch-dialog{max-width:min(92vw,38rem);border:1px solid var(--tblr-border-color,#dce1e7);border-radius:.75rem;background:var(--tblr-bg-surface,#fff);color:var(--tblr-body-color,#1b232b)}
+#draft-batch-dialog ul{max-height:36vh;overflow:auto;padding-inline-start:1.3rem;overflow-wrap:anywhere}
+.draft-select{display:inline-flex;align-items:center;gap:.4rem}
+#shopee-manual-fields[hidden]{display:none}
+#flow-filters[hidden],#flow-priority[hidden]{display:none}
+#flow-filters{margin:.35rem 0 .85rem}
+#flow-filters button[aria-pressed=true]{color:var(--text);border-color:var(--text);font-weight:700}
+.flow-priority{border:1px solid var(--border);border-radius:.75rem;padding:1rem;margin:.65rem 0;min-width:0;overflow-wrap:anywhere}
+.flow-priority h3,.flow-row h3{font-size:1.05rem;margin:.25rem 0}
+.flow-eyebrow{font-size:.85rem;font-weight:700;margin-bottom:.2rem}
+.flow-more{margin:.7rem 0}
+.flow-more summary{cursor:pointer;margin-bottom:.65rem;font-weight:600}
+.flow-row{border-top:1px solid var(--border);padding:.8rem 0;overflow-wrap:anywhere}
+#admin-content:has(#fluxo:not([hidden]):not([data-workspace-inactive]))>.quick-actions,
+#admin-content:has(#fluxo:not([hidden]):not([data-workspace-inactive]))>#marketing-metrics,
+#admin-content:has(#fluxo:not([hidden]):not([data-workspace-inactive]))>#marketing-message,
+#admin-content:has(#fluxo:not([hidden]):not([data-workspace-inactive]))>.page-header>.actions{display:none}

@@ -92,7 +92,7 @@
     analyst: { task: 'supervise_team', btn: 'Supervisionar prazos (SLA)', extra: { task: 'daily_digest', btn: 'Gerar resumo diário' }, links: [['Financeiro', '/admin/financeiro'], ['Sala do Conselho', '/admin/sala']] },
     partnerhunter: { task: 'find_partners', btn: 'Mapear novos afiliados', links: [['Redes e Mídias', '/admin/conexoes']] },
   };
-  const names = { ceo:'CEO · Revisão executiva', researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Redatora', publisher: 'Helena · Publicadora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site', partnerhunter: 'Gabriel · Caçador de Parcerias' };
+  const names = { ceo:'CEO · Revisão executiva', researcher: 'Lívia · Pesquisadora', copywriter: 'Maya · Marca e Redes', publisher: 'Helena · Revisora', analyst: 'Rafaela · Analista', producthunter: 'Caio · Product Hunter', priceintel: 'Lucas · Price Intelligence', siteeditor: 'Sofia · Editora do Site', partnerhunter: 'Gabriel · Caçador de Parcerias' };
   let busy = false;
   let workingId = null;
   let activeFilter = 'all';
@@ -355,7 +355,15 @@
       document.querySelector('#team-cards [data-agent="' + agent.id + '"]')?.focus();
       if (!document.activeElement?.matches('#team-cards button')) $('team-search').focus();
     };
-    actions.append(runBtn, closeBtn);
+    actions.append(runBtn);
+    if($('admin-content').hasAttribute('data-role-radars')){
+      const radar=el('a','btn btn-outline-primary','Abrir radar da função');
+      radar.href='/admin/radares-agentes?agente='+encodeURIComponent(agent.id);
+      const base=el('a','btn btn-outline-primary','Abrir base de conhecimento');
+      base.href='/admin/bases-agentes?agente='+encodeURIComponent(agent.id);
+      actions.append(radar,base);
+    }
+    actions.append(closeBtn);
     head.append(profile, actions);
 
     const rt = roleTools[agent.id];

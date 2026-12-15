@@ -1,0 +1,35 @@
+.market-header small{font-weight:800;letter-spacing:.12em;color:var(--accent,#336ca5)}
+.market-header h1{margin:.25rem 0}
+.market-grid,.market-form,.market-kpis{display:grid;gap:.85rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
+.market-panel{margin-block:1rem;padding:1rem}
+.market-form label{display:grid;gap:.28rem}
+.market-span{grid-column:1/-1}
+.market-kpis section,.market-section{border:1px solid var(--border,#8391a455);border-radius:.8rem;padding:.9rem;min-width:0}
+.market-kpis strong{display:block;font-size:1.35rem;margin-bottom:.25rem}
+.market-panel h2,.market-panel h3{margin-top:0}
+.market-panel details{margin-top:.65rem}
+.market-panel details summary{cursor:pointer;font-weight:700}
+.market-panel a{overflow-wrap:anywhere}
+.market-meta{display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:.75rem}
+.market-badge{font-size:.8rem;font-weight:750;border:1px solid currentColor;border-radius:1em;padding:.17em .65em}
+.market-badge[data-state="met"]{color:var(--tblr-green,#168242)}
+.market-badge[data-state="not_met"]{color:var(--tblr-red,#ad3950)}
+.market-badge[data-state="inconclusive"]{color:var(--tblr-yellow,#9a6000)}
+.market-table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+.market-table :is(th,td){border-bottom:1px solid var(--border,#8391a455);padding:.48rem .25rem}
+.market-notes{padding-left:1.25rem}
+.market-notes li{margin:.35em 0}
+.role-menu {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem;margin-block:.8rem}
+.role-menu a {display:flex;flex-direction:column;gap:.2rem;border:1px solid var(--border,#8391a455);padding:.65rem .8rem;border-radius:.7rem;text-decoration:none;color:inherit;min-width:0}
+.role-menu a[aria-current=page] {border-color:currentColor;background:var(--hover,#5295ca16);box-shadow:inset .2rem 0 currentColor}
+.role-menu small {color:var(--muted,#687182)}
+.role-header {display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:.7rem}
+.role-forecast p,.role-menu span {overflow-wrap:anywhere}
+.role-forecast form button {justify-self:start}
+.role-forecast summary{cursor:pointer}
+.kb-record{padding:.85rem 0;border-bottom:1px solid var(--border,#8694aa50);overflow-wrap:anywhere}
+.kb-details summary{font-weight:750;cursor:pointer}
+.kb-state{font-size:.78rem;font-weight:720;padding:.15rem .55rem;border:1px solid currentColor;border-radius:1em;display:inline-block}
+.kb-state[data-state="ok"],.kb-state[data-state="approved"]{color:#168242}
+.kb-state[data-state="stale"],.kb-state[data-state="unavailable"],.kb-state[data-state="expired"]{color:#ad3950}
+.kb-source .actions{margin-top:.7rem}

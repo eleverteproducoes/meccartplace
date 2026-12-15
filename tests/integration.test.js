@@ -2155,3 +2155,774 @@ test('web citations reject unsafe or non-HTTPS URLs',()=>{
  ]}]}]});
  assert.deepEqual(sources.map(source=>source.url),['https://reviews.example/item']);
 });
+
+test('scheduled Worker compares matching offers in admin without Gemini or publishing', async t => {
+ const { default: worker }=await import('../automation-worker/index.js');
+ const { onRequestGet: health }=await import('../functions/admin/offer-health.js');
+ const d=db();
+ try {
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=0 WHERE id<>'priceintel'").run();
+  const {products}=await readSite(d);
+  const product=products.find(p=>p.visible);
+  const magalu='https://www.magazineluiza.com.br/exemplo';
+  const meli='https://produto.mercadolivre.com.br/exemplo';
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:18000,source:'magalu',referenceUrl:magalu});
+  await recordPrice(d,product,{id:crypto.randomUUID(),amount:17000,source:'mercadolivre',referenceUrl:meli});
+  t.mock.method(globalThis,'fetch',async url=>{
+   const price = new Map([[magalu,149.90],[meli,159.90]]).get(new URL(url).href);
+   assert.ok(price, 'only the registered public references, no paid search');
+   const data={'@type':'Product',name:product.name,gtin13:'4006381333931',offers:{
+    '@type':'Offer',priceCurrency:'BRL',price,availability:'https://schema.org/InStock',
+    priceSpecification:{priceCurrency:'BRL',price,paymentMethod:'Pix'},
+   }};
+   return new Response('<script type="application/ld+json">'+JSON.stringify(data)+'</script>',{headers:{'Content-Type':'text/html'}});
+  });
+  const waiting=[],env={TRAFFIC_DB:d,AI_TEAM_SCHEDULED:'1'};
+  await worker.scheduled({},env,{waitUntil(promise){waiting.push(promise)}});
+  await Promise.all(waiting);
+  const response=await health({env});
+  assert.equal(response.status,200);
+  const review=(await response.json()).offers.find(row=>row.id===product.id).cloudReview;
+  assert.equal(review.status,'cross_store');
+  assert.equal(review.current.amount,14990);
+  assert.equal(review.current.referenceUrl,magalu);
+  assert.equal(review.current.payment,'Pix');
+  assert.ok(review.current.checkedAt>0);
+  assert.equal(review.offers.length,2);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS count FROM ai_creatives WHERE status='published'").first()).count,0);
+  await d.prepare("UPDATE offer_reference_checks SET result='gone' WHERE reference_url=?").bind(magalu).run();
+  const after=await health({env});
+  assert.equal((await after.json()).offers.find(row=>row.id===product.id).cloudReview.status,'insufficient');
+ } finally { d.close(); }
+});
+
+test('cloud price review rejects stale, incompatible, and ambiguous cross-store evidence', async()=>{
+ const {evaluateCloudPrices,comparisonIdentity}=await import('../lib/cloud-price-review.js');
+ const now=Date.now(), t=now-1000, DAY=86400000;
+ const a={checked_at:t,last_checked:t,last_result:'available',provider:'magalu',
+  amount:10000,gtin:'04006381333931',payment:'Pix',reference_url:'https://magazineluiza.com.br/a'};
+ const b={...a,provider:'mercadolivre',amount:9000,reference_url:'https://mercadolivre.com.br/a'};
+ assert.equal(evaluateCloudPrices([a,b],now).status,'cross_store');
+ for(const ineligible of [
+  {...b,payment:'Boleto'}, {...b,payment:''}, {...b,gtin:''}, {...b,gtin:'00000000000017'},
+  {...b,checked_at:now-DAY-1,last_checked:now-DAY-1}, {...b,last_result:'unavailable'},
+  {...b,checked_at:now+1,last_checked:now+1}, {...b,provider:'magalu'},
+ ]) assert.equal(evaluateCloudPrices([a,ineligible],now).status,'insufficient');
+ const history=evaluateCloudPrices([a,{...a,checked_at:t-DAY,amount:12000}],now);
+ assert.equal(history.status,'history_only');
+ assert.equal(history.deltaCents,-2000);
+ assert.equal(comparisonIdentity({gtin13:'4006381333932'},{price:100,acceptedPaymentMethod:'Pix'}).gtin,'');
+ assert.equal(comparisonIdentity({gtin13:'4006381333931'},{price:100,acceptedPaymentMethod:'Pix'}).payment,'');
+ assert.equal(comparisonIdentity({gtin13:'4006381333931'},{price:100,priceSpecification:{
+  paymentMethod:'Pix',price:100,priceCurrency:'BRL',eligibleQuantity:{minValue:2}
+ }}).payment,'');
+});
+
+test('Preview sync script rejects any other API host before asking for a key', async()=>{
+ const {spawnSync}=await import('node:child_process');
+ for(const target of ['https://meccartplace.pages.dev','https://feature-control-theme.meccartplace.pages.dev.example.net','', 'https://feature-control-theme.meccartplace.pages.dev@meccartplace.pages.dev']){
+  const run=spawnSync(process.execPath,['sync-precos.mjs','--url='+target],{encoding:'utf8',timeout:2000});
+  assert.equal(run.status,2);
+  assert.match(run.stderr,/aceita somente/);
+ }
+});
+
+test('Preview panels are absent from production and reconciliation CSV is portable', async()=>{
+ const preview='https://feature-control-theme.meccartplace.pages.dev', prod='https://meccartplace.pages.dev';
+ const panels=[['marketing','conciliacao'],['ofertas','fontes-alternativas'],['sala','fila-de-decisoes']];
+ for(const [page,id] of panels){
+  const {onRequestGet}=await import('../functions/admin/'+page+'.js');
+  assert.match(await onRequestGet({request:new Request(preview+'/admin/'+page)}).text(),new RegExp('id="'+id+'"'));
+  assert.doesNotMatch(await onRequestGet({request:new Request(prod+'/admin/'+page)}).text(),new RegExp('id="'+id+'"'));
+ }
+ const {readManualRows}=await import('../assets/affiliate-reconciliation-ui.js');
+ const text='parceiro;etiqueta;referencia;situacao;centavos;data\nmercadolivre;asad-a;linha-01;aprovada;1200;2026-12-14';
+ assert.deepEqual(readManualRows(text),[{partner:'mercadolivre',label:'asad-a',reference:'linha-01',status:'approved',amountCents:1200,reportedOn:'2026-12-14'}]);
+ assert.throws(()=>readManualRows(text.replace('1200','12,00')));
+ assert.throws(()=>readManualRows(text.replace('mercadolivre','offsite')));
+});
+
+test('affiliate reconciliation links actual reports and drives human-only Council queue', async()=>{
+ const {PREVIEW,onRequestGet:get,onRequestPost:post,ensureAffiliateReconciliation}=await import('../functions/admin/affiliate-reconciliation.js');
+ const {onRequestGet:council}=await import('../functions/admin/council-action-data.js');
+ const {ensureCloudPriceReview}=await import('../lib/cloud-price-review.js');
+ const {ensureReferenceAudit}=await import('../lib/offer-reference-audit.js');
+ const d=db(),env={TRAFFIC_DB:d,ADMIN_PASSWORD:'x'.repeat(40)},path='/admin/affiliate-reconciliation';
+ const id1='c-'+'b'.repeat(24),id2='c-'+'c'.repeat(24),day=new Date().toISOString().slice(0,10);
+ const req=(body,origin=PREVIEW,host=PREVIEW)=>new Request(host+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const send=body=>post({env,request:req(body)});
+ const read=async()=>await (await get({env,request:new Request(PREVIEW+path)})).json();
+ try{
+  const site=await readSite(d),product=site.products.find(x=>x.visible);
+  const councilStates=async()=>{const response=await council({env,request:new Request(PREVIEW+'/admin/council-action-data')});assert.equal(response.status,200);return (await response.json()).items.find(x=>x.productId===product.id).actions.map(x=>x.status);};
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+  assert.equal((await council({env,request:new Request('https://meccartplace.pages.dev/admin/council-action-data')})).status,404);
+  await ensureAffiliateReconciliation(d);
+  await ensureFinance(d);
+  const ledgerBefore=(await d.prepare("SELECT COUNT(*) AS n FROM finance_entries").first()).n;
+  for(const id of [id1,id2])await d.prepare(`INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated)
+   VALUES(?,'Asad Reel','instagram','social','active',?,'',?,1,1)`).bind(id,day,product.id).run();
+  assert.equal((await adminAuth({request:new Request(PREVIEW+path,{headers:{Accept:'application/json'}}),env,next:()=>get({env,request:new Request(PREVIEW+path)})})).status,401);
+  const map={action:'link',partner:'mercadolivre',label:'asad-a',campaignId:id1};
+  assert.equal((await post({env,request:req(map,PREVIEW,'https://meccartplace.pages.dev')})).status,404);
+  assert.equal((await post({env,request:req(map,'https://outside.example')})).status,403);
+  assert.equal((await send(map)).status,200);
+  assert.equal((await send({...map,campaignId:id2})).status,409);
+  assert.equal((await send({...map,label:'asad-b',campaignId:id2})).status,200);
+  const row={partner:map.partner,label:map.label,reference:'stable-01',status:'pending',amountCents:1200,reportedOn:day};
+  const imp=(...rows)=>send({action:'import',rows});
+  assert.equal((await imp(row,{...row,reference:'unknown',label:'not-mapped'})).status,409);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM affiliate_commissions').first()).n,0);
+  assert.deepEqual(await (await imp(row)).json(),{applied:1,ignored:0});
+  assert.deepEqual(await (await imp(row)).json(),{applied:0,ignored:1});
+  const approve={...row,status:'approved'};
+  assert.deepEqual(await (await imp(approve)).json(),{applied:1,ignored:0});
+  assert.deepEqual(await (await imp(row)).json(),{applied:0,ignored:1});
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+  const second={...approve,label:'asad-b',reference:'stable-02'};
+  await imp(second);
+  assert.equal((await read()).totals.approvedCents,2400);
+  const {affiliateEvidence,evidenceBrief}=await import('../lib/affiliate-evidence.js');
+  const rollup=await affiliateEvidence(d);
+  assert.equal(rollup.length,2);
+  assert.equal(rollup.reduce((n,x)=>n+x.approvedCents,0),2400);
+  assert.match(evidenceBrief(rollup),/2 aprovada/);
+  assert.deepEqual(await councilStates(),['review','hold','review']);
+  await imp({...second,status:'reversed'});
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+  assert.equal((await read()).totals.reversedCents,1200);
+  assert.match((await d.prepare('SELECT reference_hash FROM affiliate_commissions').first()).reference_hash,/^[a-f0-9]{64}$/);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM finance_entries').first()).n,ledgerBefore);
+  await Promise.all([ensureCloudPriceReview(d),ensureReferenceAudit(d)]);
+  const asOf=Date.now()-1000;
+  const observe=async(link,at)=>{
+   await d.prepare('INSERT INTO offer_cloud_comparisons VALUES(?,?,?,?,?,?,?,?,?)').bind(product.id,product.link,product.name,link,'mercadolivre',at,15990,'04006381333931','Pix').run();
+   await d.prepare('INSERT OR REPLACE INTO offer_reference_checks(product_id,reference_url,observation_id,checked_at,result,amount,streak) VALUES(?,?,?,?,?,?,?)')
+    .bind(product.id,link,'test',at,'available',15990,1).run();
+  };
+  await observe('https://www.mercadolivre.com.br/alternate',asOf);
+  await observe(product.link,asOf-86400000);
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+  await observe(product.link,asOf);
+  assert.deepEqual(await councilStates(),['review','review','hold']);
+  await d.prepare("UPDATE offer_reference_checks SET result='unavailable' WHERE reference_url=?").bind(product.link).run();
+  assert.deepEqual(await councilStates(),['review','hold','hold']);
+ }finally{d.close();}
+});
+
+test('Preview fallback waits for checkpoint, keeps original links, and invalidates disabled evidence',async t=>{
+ const {onRequestPost, onRequestGet}=await import('../functions/admin/offer-fallback-data.js');
+ const {FALLBACK_AFTER,PREVIEW_ORIGIN}=await import('../lib/offer-fallback.js');
+ const {auditOfferReferences}=await import('../lib/offer-reference-audit.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  const site=await readSite(d), product=site.products.find(p=>p.visible);
+  const url='https://www.magazineluiza.com.br/asad-100ml/p/ac3d8d250a/pf/ppfm/';
+  const post=body=>onRequestPost({env,request:new Request(PREVIEW_ORIGIN+'/admin/offer-fallback-data',{method:'POST',headers:{Origin:PREVIEW_ORIGIN,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+  const data={productId:product.id,url,authorized:true};
+  assert.equal((await post({...data,authorized:false})).status,400);
+  assert.equal((await post({...data,url:'https://meli.la/example'})).status,400);
+  assert.equal((await onRequestGet({env,request:new Request('https://meccartplace.pages.dev/admin/offer-fallback-data')})).status,404);
+  assert.equal((await post(data)).status,200);
+  const fetch=t.mock.method(globalThis,'fetch',async target=>{
+   assert.equal(String(target),url);
+   const item={'@type':'Product',name:product.name,offers:{'@type':'Offer',priceCurrency:'BRL',price:'149.90',availability:'https://schema.org/InStock'}};
+   return new Response('<script type="application/ld+json">'+JSON.stringify(item)+'</script>',{headers:{'Content-Type':'text/html'}});
+  });
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER-1,{fallback:true})).checked,0);
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER)).checked,0);
+  assert.equal(fetch.mock.callCount(),0);
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER,{fallback:true})).collected,1);
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER+300000,{fallback:true})).checked,0);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM offer_price_history').first()).n,0);
+  assert.equal((await d.prepare('SELECT amount FROM offer_cloud_comparisons').first()).amount,14990);
+  assert.equal((await readSite(d)).products.find(p=>p.id===product.id).link,product.link);
+  assert.equal((await post({productId:product.id,url,action:'disable'})).status,200);
+  assert.equal((await d.prepare('SELECT result FROM offer_reference_checks WHERE reference_url=?').bind(url).first()).result,'unsupported');
+  assert.equal((await auditOfferReferences(d,site,FALLBACK_AFTER+86400000,{fallback:true})).checked,0);
+ }finally{d.close();}
+});
+
+test('Preview action desk opens the Asad evidence and keeps visual/action widgets off bare production',async()=>{
+ const {buildDesk}=await import('../assets/admin-workdesk.js');
+ const {onRequestGet:panel}=await import('../functions/admin/index.js');
+ const {onRequestGet:offers}=await import('../functions/admin/ofertas.js');
+ const {onRequestGet:data}=await import('../functions/admin/workdesk-data.js');
+ const preview='https://feature-control-theme.meccartplace.pages.dev',prod='https://meccartplace.pages.dev';
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  const view=buildDesk({reviews:{items:[{title:'Revisar Story'}]}},{items:[
+   {productId:'lattafa-yara',productName:'Yara',actions:[{kind:'price_claim',status:'hold',reason:'Vencida.'}]},
+   {productId:'lattafa-asad',productName:'Asad',actions:[{kind:'price_claim',status:'hold',reason:'Inconclusiva.'}]}]},{entries:[]});
+  assert.equal(view.review[0].title,'Revisar Story');
+  assert.equal(view.blocked[0].path,'/admin/ofertas?produto=lattafa-asad&origem=acoes#comparativo');
+  const markup=await panel({request:new Request(preview+'/admin')}).text();
+  assert.ok(markup.indexOf('id="acoes"')<markup.indexOf('id="comando"'));
+  assert.match(markup,/O que está bloqueado/);
+  assert.doesNotMatch(await panel({request:new Request(prod+'/admin')}).text(),/id="acoes"/);
+  assert.match(await offers({request:new Request(preview+'/admin/ofertas')}).text(),/Voltar à fila de ações/);
+  assert.equal((await data({env,request:new Request(prod+'/admin/workdesk-data')})).status,404);
+  const utc=Date.now()-4000;
+  await ensureAudit(d);
+  await ensureTeam(d);
+  await d.prepare('INSERT INTO publication_audit(revision,published_at) VALUES(?,?)').bind(24,utc).run();
+  await d.prepare("INSERT INTO ai_logs(id,agent_id,created_at,status,title,detail) VALUES('recent','priceintel',?,'ok','4/4 ofertas com preço conferido','Referências: 0 verificadas, 0 inconclusivas, 0 pausas, 0 preços coletados.')").bind(utc+1).run();
+  const response=await data({env,request:new Request(preview+'/admin/workdesk-data')});
+  const {entries}=await response.json();
+  assert.deepEqual(entries,[{kind:'revision',title:'Revisão 24 da vitrine',time:utc}]);
+ }finally{d.close();}
+});
+
+test('Preview groups exact review occurrences at entry and fences stale or repeated decisions',async()=>{
+ const {REVIEW_PREVIEW,ensureReviewDedupe,claimReview,releaseReview}=await import('../lib/review-dedupe.js');
+ const {onRequestGet:get,onRequestPost:post,onRequestDelete:del}=await import('../functions/admin/review-data.js');
+ const {onRequestGet:operator}=await import('../functions/admin/operator-data.js');
+ const d=db(),env={TRAFFIC_DB:d},path='/admin/review-data',t=Date.now()-10000;
+ const votes=JSON.stringify({ceo:{approve:false,reason:'Pedir conferência.'}});
+ const insert=(id,time,payload,kind='campaign_draft',name='Asad Story',agent='copywriter',v='{}')=>
+  d.prepare("INSERT INTO ai_proposals(id,created_at,kind,title,payload_json,author_id,votes_json,status) VALUES(?,?,?,?,?,?,?,'awaiting_review')")
+   .bind(id,t+time,kind,name,typeof payload==='string'?payload:JSON.stringify(payload),agent,v).run();
+ const read=async id=>{
+  const response=await get({env,request:new Request(REVIEW_PREVIEW+path+(id?'?id='+encodeURIComponent(id):''))});
+  assert.equal(response.status,200,await response.clone().text());
+  return (await response.json()).items;
+ };
+ const req=(method,data)=>new Request(REVIEW_PREVIEW+path,{method,headers:{Origin:REVIEW_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const review=(id,reviewFingerprint)=>post({env,request:req('POST',{id,approve:false,reviewFingerprint})});
+ const payload={productId:'lattafa-asad',link:'https://meli.la/direct',amount:15990,caption:'Texto A',day:'2026-12-14'};
+ try{
+  await ensureTeam(d);
+  await insert('a-primary',1,payload);
+  await insert('b-legacy-copy',2,{day:payload.day,caption:payload.caption,amount:payload.amount,link:payload.link,productId:payload.productId},'campaign_draft','Asad Story','analyst',votes);
+  let items=await read('b-legacy-copy');
+  assert.equal(items.length,1);
+  assert.equal(items[0].id,'a-primary');
+  assert.equal(items[0].selected_match,1);
+  assert.equal(items[0].duplicateCount,1);
+  assert.equal(items[0].occurrences[0].votes.ceo.reason,'Pedir conferência.');
+  await insert('c-new-copy',3,payload);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM review_exact_index').first()).n,3);
+  items=await read();
+  assert.equal(items[0].duplicateCount,2);
+  const status=await operator({env,request:new Request(REVIEW_PREVIEW+'/admin/operator-data')});
+  assert.equal((await status.json()).reviews.total,1);
+  assert.equal((await del({env,request:req('DELETE',{id:'b-legacy-copy'})})).status,409);
+  const token=items[0].reviewFingerprint;
+  assert.equal((await review('b-legacy-copy',token)).status,409);
+  assert.equal((await review('a-primary','stale')).status,409);
+  const key=(await d.prepare('SELECT exact_key FROM review_exact_index WHERE proposal_id=?').bind('a-primary').first()).exact_key;
+  const lock=await claimReview(d,'a-primary',key);
+  assert.ok(lock);
+  assert.equal((await review('a-primary',token)).status,409);
+  await releaseReview(d,key,lock,false);
+  assert.equal((await review('a-primary',token)).status,200);
+  assert.equal((await read()).length,0);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM ai_proposals').first()).n,3);
+  assert.equal((await d.prepare('SELECT votes_json FROM ai_proposals WHERE id=?').bind('b-legacy-copy').first()).votes_json,votes);
+  await insert('d-repeat-after',4,payload);
+  assert.equal((await read()).length,0);
+  await insert('e-price-change',5,{...payload,amount:14990});
+  items=await read();
+  assert.equal(items.length,1);
+  assert.equal(items[0].id,'e-price-change');
+  assert.ok(items[0].versionChanges.includes('Preço'));
+  assert.notEqual(items[0].reviewFingerprint,token);
+  await d.prepare('UPDATE ai_proposals SET payload_json=? WHERE id=?').bind(JSON.stringify({...payload,amount:14500,caption:'Texto B'}),'e-price-change').run();
+  assert.equal((await review('e-price-change',items[0].reviewFingerprint)).status,409);
+  items=await read();
+  assert.ok(items[0].versionChanges.includes('Legenda'));
+ }finally{d.close();}
+});
+
+test('review exact key preserves different reply destinations, source, image and array order',async()=>{
+ const {ensureReviewDedupe}=await import('../lib/review-dedupe.js');
+ const d=db();
+ try{
+  await ensureTeam(d);await ensureReviewDedupe(d);
+  const base={productId:'lattafa-asad',imageUrls:['photo-a','photo-b'],sourceLink:'https://meli.la/source',target:'product'};
+  const entries=[
+   ['one','update_image',base],['two','update_image',{...base,imageUrls:['photo-b','photo-a']}],
+   ['three','update_image',{...base,sourceLink:'https://meli.la/other'}],
+   ['four','update_image',{...base,target:'banner'}],
+   ['ig-reply-101','social_reply',{reply:'Obrigado!',url:'https://instagram.com/p/post'}],
+   ['ig-reply-102','social_reply',{reply:'Obrigado!',url:'https://instagram.com/p/post'}],
+  ];
+  for(const [id,kind,payload] of entries) await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'copywriter',?,'Mesmo título',?,'awaiting_review')")
+   .bind(id,kind,JSON.stringify(payload)).run();
+  assert.equal((await d.prepare('SELECT COUNT(DISTINCT exact_key) AS n FROM review_exact_index').first()).n,6);
+ }finally{d.close();}
+});
+
+test('Preview review board separates pending and history, exposes version diffs, and audits explicit archiving',async()=>{
+ const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
+ const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/review-data.js');
+ const {onRequestGet:page}=await import('../functions/admin/revisoes.js');
+ const d=db(),env={TRAFFIC_DB:d},path='/admin/review-data',now=Date.now()-12000;
+ const vote=JSON.stringify({ceo:{approve:true,reason:'Mantenha o texto.'}});
+ const payload={productId:'lattafa-asad',link:'https://meli.la/original',amount:15990,caption:'Leg A',day:'2026-12-14'};
+ const put=(id,delta,p,status='awaiting_review')=>d.prepare("INSERT INTO ai_proposals(id,kind,title,author_id,created_at,status,payload_json,votes_json,detail) VALUES(?,'campaign_draft','Asad Story','copywriter',?,?,?,?,?)")
+  .bind(id,now+delta,status,JSON.stringify(p),vote,'Contexto original preservado.').run();
+ const view=async name=>{
+  const response=await get({env,request:new Request(REVIEW_PREVIEW+path+'?view='+name)});
+  assert.equal(response.status,200,await response.clone().text());
+  return (await response.json()).items;
+ };
+ const send=(body,origin=REVIEW_PREVIEW)=>post({env,request:new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ try{
+  await ensureTeam(d);
+  await put('done-before',1,payload,'applied');
+  await put('old-before',2,{...payload,amount:14990});
+  await put('latest-after',3,{...payload,amount:13990,caption:'Leg B',link:'https://meli.la/alternate'});
+  await put('no-prior-review',4,{...payload,productId:'lattafa-yara'});
+  await put('unreviewed-yara',5,{...payload,productId:'lattafa-yara',amount:9500});
+  const pending=await view('pending'),history=await view('history'),changed=await view('changes');
+  assert.equal(pending.length,4);
+  assert.deepEqual(history.map(x=>x.id),['done-before']);
+  assert.deepEqual(changed.map(x=>x.id),['latest-after','old-before']);
+  const old=pending.find(x=>x.id==='old-before'),latest=pending.find(x=>x.id==='latest-after');
+  assert.equal(old.versionGroup,latest.versionGroup);
+  assert.equal(old.replacement.id,'latest-after');
+  assert.equal(latest.replacement,null);
+  assert.deepEqual(latest.previousVersion.differences.find(x=>x.label==='Preço'),{label:'Preço',before:'R$ 149,90',after:'R$ 139,90'});
+  assert.ok(latest.previousVersion.differences.some(x=>x.label==='Link da oferta'));
+  assert.equal(changed[0].previousVersion.id,'done-before');
+  const action={action:'archive_version',id:old.id,replacementId:latest.id,reason:'Nova oferta com preço e link atualizados.',reviewFingerprint:old.reviewFingerprint,replacementFingerprint:latest.reviewFingerprint};
+  assert.equal((await send({...action,reason:'  '})).status,400);
+  assert.equal((await send(action,'https://meccartplace.pages.dev')).status,404);
+  assert.equal((await send({...action,replacementFingerprint:'a'.repeat(64)})).status,409);
+  assert.equal((await send({...action,replacementId:'unreviewed-yara',replacementFingerprint:pending.find(x=>x.id==='unreviewed-yara').reviewFingerprint})).status,409);
+  assert.equal((await send({...action,id:latest.id,replacementId:old.id,reviewFingerprint:latest.reviewFingerprint,replacementFingerprint:old.reviewFingerprint})).status,409);
+  assert.equal((await send(action)).status,200);
+  assert.equal((await send(action)).status,409);
+  assert.equal((await view('pending')).some(x=>x.id===old.id),false);
+  const archived=(await view('history')).find(x=>x.id===old.id);
+  assert.equal(archived.status,'archived');
+  assert.equal(archived.actionable,false);
+  assert.equal(archived.archive_reason,action.reason);
+  assert.equal(archived.replacement_id,latest.id);
+  const written=await d.prepare('SELECT status,votes_json,detail FROM ai_proposals WHERE id=?').bind(old.id).first();
+  assert.deepEqual({...written},{status:'archived',votes_json:vote,detail:'Contexto original preservado.'});
+  const substitute=await d.prepare('SELECT status FROM ai_proposals WHERE id=?').bind(latest.id).first();
+  assert.equal(substitute.status,'awaiting_review');
+  assert.match(await page({request:new Request(REVIEW_PREVIEW+'/admin/revisoes')}).text(),/data-review-view="changes"/);
+  assert.doesNotMatch(await page({request:new Request('https://meccartplace.pages.dev/admin/revisoes')}).text(),/data-review-view/);
+ }finally{d.close();}
+});
+
+test('organic Asad flow stages without network or price; human review creates one inactive campaign',async t=>{
+ const { stageOrganicEditorial }=await import('../lib/ai-team.js');
+ const {ORGANIC_PREVIEW,affiliateNotice}=await import('../lib/organic-editorial.js');
+ const {onRequestGet:marketingPage}=await import('../functions/admin/marketing.js');
+ const {onRequestGet:state,onRequestPost:editorial}=await import('../functions/admin/editorial-data.js');
+ const {onRequestGet:reviews,onRequestPost:decide}=await import('../functions/admin/review-data.js');
+ const d=db(),env={TRAFFIC_DB:d,ORGANIC_EDITORIAL_PREVIEW:'1'};
+ const {ensureBrandSelection}=await import('../lib/brand-selection.js');
+ await ensureBrandSelection(d);
+ await d.prepare("UPDATE catalog_brand_selection SET status='approved' WHERE id='lattafa'").run();
+ await d.prepare("UPDATE catalog_product_selection SET status='approved',brand_version=1 WHERE id='lattafa-asad'").run();
+ const req=(path,body,base=ORGANIC_PREVIEW,origin=base)=>new Request(base+path,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const payload=async()=> (await (await state({env,request:req('/admin/editorial-data')})).json()).products?.find(x=>x.id==='lattafa-asad');
+ try{
+  t.mock.method(globalThis,'fetch',()=>{throw Error('Não deve usar rede para preparar o piloto');});
+  assert.match(await marketingPage({request:req('/admin/marketing')}).text(),/id="editorial"/);
+  assert.doesNotMatch(await marketingPage({request:req('/admin/marketing',null,'https://meccartplace.pages.dev')}).text(),/id="editorial"/);
+  assert.equal((await state({env,request:req('/admin/editorial-data',null,'https://meccartplace.pages.dev')})).status,404);
+  assert.equal((await editorial({env,request:req('/admin/editorial-data',{action:'queue',productId:'lattafa-asad'},ORGANIC_PREVIEW,'https://example.com')})).status,403);
+  assert.equal((await payload()).status,'ready');
+  const before=await readSite(d), product=before.products.find(x=>x.id==='lattafa-asad');
+  const seed=await stageOrganicEditorial(env);assert.equal(seed.created,true);
+  assert.equal(await stageOrganicEditorial(env),null);
+  assert.equal((await payload()).status,'awaiting_review');
+  const queue=await (await reviews({env,request:req('/admin/review-data?view=pending&id='+seed.id)})).json();
+  const p=queue.items.find(x=>x.id===seed.id);assert.ok(p?.reviewFingerprint);
+  assert.equal(p.payload.link,product.link);assert.equal(p.payload.commissionStatus,'unconfirmed');
+  assert.ok(p.payload.caption.startsWith(affiliateNotice));
+  assert.doesNotMatch(p.payload.caption,/R\$|desconto|estoque|melhor oferta/);
+  assert.equal(p.preview.impact,'marketing');
+  const staged=await d.prepare("SELECT status FROM ai_proposals WHERE id=?").bind(seed.id).first();assert.equal(staged.status,'awaiting_review');
+  const approval={id:seed.id,approve:true,reviewFingerprint:p.reviewFingerprint};
+  assert.equal((await decide({env,request:req('/admin/review-data',approval,'https://meccartplace.pages.dev')})).status,409);
+  assert.equal((await decide({env,request:req('/admin/review-data',{...approval,reviewFingerprint:'stale'})})).status,409);
+  assert.equal((await decide({env,request:req('/admin/review-data',approval)})).status,200);
+  assert.equal((await decide({env,request:req('/admin/review-data',approval)})).status,409);
+  const campaign=await d.prepare('SELECT * FROM marketing_campaigns').first();
+  assert.equal(campaign.target,product.id);assert.equal(campaign.status,'planned');assert.equal(campaign.caption,p.payload.caption);
+  assert.equal((await payload()).status,'applied');
+  await recordCampaign(d,campaign.id,product.id);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM marketing_metrics').first()).n,0);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS n FROM ai_creatives WHERE status='published'").first()).n,0);
+  assert.deepEqual(await readSite(d),before);
+ }finally{d.close();}
+});
+
+test('organic evidence needs an exact eligible product, attestation, and no commercial claims',async()=>{
+ const {ORGANIC_PREVIEW,pilotEditorial}=await import('../lib/organic-editorial.js');
+ const {onRequestPost:post}=await import('../functions/admin/editorial-data.js');
+ const {stageOrganicEditorial}=await import('../lib/ai-team.js');
+ const {onRequestGet:review,onRequestPost:decide}=await import('../functions/admin/review-data.js');
+ const d=db(),env={TRAFFIC_DB:d,ORGANIC_EDITORIAL_PREVIEW:'1'};
+ const {ensureBrandSelection}=await import('../lib/brand-selection.js');
+ await ensureBrandSelection(d);
+ await d.prepare("UPDATE catalog_brand_selection SET status='approved' WHERE id='lattafa'").run();
+ await d.prepare("UPDATE catalog_product_selection SET status='approved',brand_version=1 WHERE id='lattafa-asad'").run();
+ const data={...pilotEditorial,action:'register',sourceType:'manufacturer',attested:true};
+ const request=(path,body)=>new Request(ORGANIC_PREVIEW+path,body?{method:'POST',headers:{Origin:ORGANIC_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const send=body=>post({env,request:request('/admin/editorial-data',body)});
+ try{
+  for(const invalid of [{attested:false},{facts:'Coloque desconto de 20%'},{facts:'Este está em estoque hoje'},{sources:[{title:'Fabricante',url:'javascript:alert(1)'}]},{productId:'not-listed'}]){
+   assert.equal((await send({...data,...invalid})).status,400);
+  }
+  const old=await stageOrganicEditorial(env);
+  const out=await send({...data,facts:'Além de café e pimenta-preta, a marca inclui tabaco na abertura.'});
+  assert.equal(out.status,200);
+  const next=await out.json();assert.notEqual(next.id,old.id);
+  const q=await (await review({env,request:request('/admin/review-data?view=pending&id='+old.id)})).json();
+  const proposal=q.items.find(x=>x.id===old.id);assert.ok(proposal?.reviewFingerprint);
+  const refused=await decide({env,request:request('/admin/review-data',{id:old.id,approve:true,reviewFingerprint:proposal.reviewFingerprint})});
+  assert.equal(refused.status,409);
+ }finally{d.close();}
+});
+
+test('Open Beauty Facts goes only to declared read endpoint; never uses missing evidence',async()=>{
+ const {publicBeautyCandidate}=await import('../lib/organic-editorial.js');
+ const code='6291108735411';let calls=0;
+ const mocked=async(url,opts)=>{
+  calls++;
+  assert.equal(new URL(url).origin,'https://world.openbeautyfacts.org');
+  assert.equal(new URL(url).pathname,'/api/v2/product/'+code+'.json');
+  assert.equal(opts.redirect,'error');
+  return Response.json({status:1,product:{code,product_name:'Asad',brands:'Lattafa',quantity:'100 ml'}});
+ };
+ assert.equal((await publicBeautyCandidate(code,{fetchImpl:mocked})).status,'candidate');
+ assert.equal((await publicBeautyCandidate('6291108735412',{fetchImpl:mocked})).status,'invalid');
+ assert.equal(calls,1);
+ assert.equal((await publicBeautyCandidate(code,{fetchImpl:async()=>new Response(null,{status:404})})).status,'missing');
+ assert.equal((await publicBeautyCandidate(code,{fetchImpl:async()=>new Response(null,{status:429})})).status,'unavailable');
+});
+
+test('Preview bulk closes only the reviewed draft selection; stale or active entries change nothing',async()=>{
+ const {onRequestPost:post}=await import('../functions/admin/marketing-data.js');
+ const {onRequestGet:page}=await import('../functions/admin/marketing.js');
+ const PREVIEW='https://feature-control-theme.meccartplace.pages.dev',PROD='https://meccartplace.pages.dev';
+ const d=db(),env={TRAFFIC_DB:d};
+ const first='c-'+'a'.repeat(24),second='c-'+'b'.repeat(24),active='c-'+'c'.repeat(24);
+ const req=(rows,origin=PREVIEW)=>{
+  const body=JSON.stringify({action:'finish_drafts',rows});
+  return new Request(origin+'/admin/marketing-data',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(body))},body});
+ };
+ const store=id=>d.prepare('SELECT id,name,caption,date,channel,medium,target,status,version FROM marketing_campaigns WHERE id=?').bind(id).first();
+ try{
+  await ensureMarketing(d);
+  for(const id of [first,second,active]){
+   assert.equal(await saveCampaign(d,{id,name:'Preservada',caption:'Texto original',date:'2026-12-14',channel:'instagram',medium:'social',target:'lattafa-asad',status:id===active?'active':'planned'},0),true);
+  }
+  const before=await store(first), other=await store(second);
+  assert.match(await page({request:new Request(PREVIEW+'/admin/marketing')}).text(),/draft-batch-dialog/);
+  assert.doesNotMatch(await page({request:new Request(PROD+'/admin/marketing')}).text(),/draft-batch-dialog/);
+  assert.equal((await post({request:req([{id:first,version:1}],PROD),env})).status,404);
+  assert.equal((await post({request:req([{id:first,version:1},{id:second,version:4}]),env})).status,409);
+  assert.equal((await post({request:req([{id:first,version:1},{id:active,version:1}]),env})).status,409);
+  assert.equal((await post({request:req([{id:first,version:1},{id:first,version:1}]),env})).status,400);
+  assert.deepEqual(await store(first),before);assert.deepEqual(await store(second),other);
+  assert.equal((await post({request:req([{id:first,version:1},{id:second,version:1}]),env})).status,200);
+  assert.deepEqual({...await store(first)},{...before,status:'finished',version:2});
+  assert.deepEqual({...await store(second)},{...other,status:'finished',version:2});
+  assert.equal((await store(active)).status,'active');
+ }finally{d.close();}
+});
+
+test('Maya’s Redmi pilot offers two verified angles, queues one revision and learns from the human decision',async t=>{
+ const {ORGANIC_PREVIEW}=await import('../lib/organic-editorial.js');
+ const {mayaPreference}=await import('../lib/maya-learning.js');
+ const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/maya-organic.js');
+ const {onRequestGet:review,onRequestPost:decide}=await import('../functions/admin/review-data.js');
+ const {onRequestGet:studio}=await import('../functions/admin/criativos.js');
+ const d=db(),env={TRAFFIC_DB:d},productId='redmi-buds-6-play',path='/admin/maya-organic';
+ const req=(route,body,base=ORGANIC_PREVIEW,origin=base)=>new Request(base+route,body?{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const view=async()=>{
+  const response=await get({env,request:req(path+'?produto='+productId)});
+  assert.equal(response.status,200,await response.clone().text());
+  return response.json();
+ };
+ const queue=async angle=>post({env,request:req(path,{action:'queue',productId,angle})});
+ const decision=async(id,approve,mayaFeedback)=>{
+  const result=await review({env,request:req('/admin/review-data?view=pending&id='+id)});
+  const p=(await result.json()).items.find(x=>x.id===id);
+  assert.ok(p.reviewFingerprint);
+  return decide({env,request:req('/admin/review-data',{id,approve,reviewFingerprint:p.reviewFingerprint,mayaFeedback})});
+ };
+ try{
+  t.mock.method(globalThis,'fetch',()=>{throw Error('No external call needed');});
+  const initial=await view();
+  assert.equal(initial.product.id,productId);
+  assert.ok(initial.brief.sources.every(s=>s.url.startsWith('https://www.mi.com/br/')));
+  assert.equal(initial.art.kind,'text');
+  assert.equal(initial.drafts.length,2);
+  assert.notEqual(initial.drafts[0].caption,initial.drafts[1].caption);
+  assert.match(initial.drafts[0].caption,/3,6 g/);
+  assert.match(initial.drafts[1].caption,/Xiaomi Earbuds/);
+  assert.equal(initial.learning.preferred,'');
+  assert.deepEqual(initial.outcomes,[]);
+  assert.match(await studio({request:req('/admin/criativos')}).text(),/Ficha criativa da Maya/);
+  assert.doesNotMatch(await studio({request:req('/admin/criativos',null,'https://meccartplace.pages.dev')}).text(),/Ficha criativa da Maya/);
+  assert.equal((await get({env,request:req(path,null,'https://meccartplace.pages.dev')})).status,404);
+  assert.equal((await post({env,request:req(path,{action:'queue',productId,angle:'rotina'},ORGANIC_PREVIEW,'https://other.example')})).status,403);
+  const first=await queue('rotina');assert.equal(first.status,200,await first.clone().text());
+  const started=await first.json();
+  const duplicate=await(await queue('escolha')).json();
+  assert.equal(duplicate.created,false);assert.equal(duplicate.id,started.id);
+  assert.equal((await decision(started.id,false,'contexto')).status,200);
+  const second=await queue('escolha');assert.equal(second.status,200,await second.clone().text());
+  const picked=await second.json();assert.notEqual(picked.id,started.id);
+  assert.equal((await decision(picked.id,true,'abertura')).status,200);
+  const learned=await view();
+  assert.deepEqual(learned.learning.angles,{rotina:{approved:0,rejected:1},escolha:{approved:1,rejected:0}});
+  assert.equal(learned.learning.preferred,'');
+  assert.equal(learned.learning.notes[0].key,'contexto');
+  assert.deepEqual(learned.outcomes,[]);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS n FROM marketing_campaigns WHERE status='active'").first()).n,0);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM maya_organic_feedback').first()).n,2);
+  assert.equal(mayaPreference([{angle:'escolha',outcome:'applied'},{angle:'escolha',outcome:'applied'}]).preferred,'escolha');
+  assert.equal(mayaPreference([{angle:'escolha',outcome:'applied'},{angle:'escolha',outcome:'applied'},{angle:'rotina',outcome:'applied'}]).preferred,'');
+ }finally{d.close();}
+});
+
+test('Maya uses only the specific approved feed photo and loses it when rights or destination change',async()=>{
+ const {mayaArt,mayaArtStillValid}=await import('../lib/maya-learning.js');
+ const {ensureShopeeReference,sanitizeFeedReference,saveFeedReference,recordFeedMedia,activeFeedRef}=await import('../lib/shopee-reference.js');
+ const d=db();
+ try{
+  await ensureTeam(d);
+  await ensureShopeeReference(d);
+  const {ensureMedia}=await import('../lib/media.js');await ensureMedia(d);
+  const original=(await readSite(d)).products.find(p=>p.id==='redmi-buds-6-play');
+  const mediaId='a'.repeat(64),media='/media/'+mediaId+'.webp';
+  const product={...original,images:[media]};
+  const listing='https://shopee.com.br/product/829660812/23194926424';
+  const image='https://cf.shopee.com.br/file/br-example01';
+  const ref=sanitizeFeedReference({listing,source:listing,itemId:'23194926424',title:'Redmi Buds 6 Play',seller:'Loja do teste',images:[image]},product);
+  await saveFeedReference(d,product,ref);
+  assert.deepEqual(await mayaArt(d,product),{kind:'text'});
+  await d.prepare("INSERT INTO media_library VALUES (?,?,?, ?,x'0001')").bind(mediaId,'teste',2,1).run();
+  assert.ok(await recordFeedMedia(d,product,await activeFeedRef(d,product),{image,rights:'Permissão registrada neste teste isolado.'},mediaId));
+  assert.deepEqual(await mayaArt(d,product),{kind:'text'});
+  const current=await activeFeedRef(d,product);
+  await d.prepare(`INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status)
+   VALUES ('maya-photo-test',1,'producthunter','add_gallery_images','Foto aprovada',?,'applied')`)
+   .bind(JSON.stringify({productId:product.id,feedVersion:current.version,feedListing:listing,imageUrl:media})).run();
+  const art=await mayaArt(d,product);
+  assert.equal(art.kind,'photo');
+  assert.equal(await mayaArtStillValid(d,product,art,{listing}),true);
+  assert.equal(await mayaArtStillValid(d,product,art,{listing:'https://shopee.com.br/product/1/2'}),false);
+  await d.prepare("UPDATE shopee_photo_reference SET rights='' WHERE product_id=?").bind(product.id).run();
+  assert.equal(await mayaArtStillValid(d,product,art,{listing}),false);
+  assert.deepEqual(await mayaArt(d,product),{kind:'text'});
+ }finally{d.close();}
+});
+
+test('Maya separates attributed clicks from partner commissions for an exact recorded publication',async()=>{
+ const {mayaOutcomes}=await import('../lib/maya-learning.js');
+ const {publicationFingerprint}=await import('../lib/review-publication.js');
+ const {reviewCampaignId}=await import('../lib/review-publication-choice.js');
+ const {ensureMarketing}=await import('../lib/marketing.js');
+ const d=db(),now=Date.now(),recordedAt=now-72*3600000;
+ const productId='redmi-buds-6-play';
+ const row={id:'og-'+'c'.repeat(32),kind:'organic_editorial',created_at:recordedAt-1000,title:'Ficha Redmi',
+  payload_json:JSON.stringify({productId,maya:{angle:'rotina'}}),status:'applied',outcome:'applied',angle:'rotina'};
+ try{
+  await ensureMarketing(d);
+  await d.prepare(`CREATE TABLE publication_review_receipts (proposal_id,fingerprint,campaign_id,recorded_at)`).run();
+  await d.prepare(`CREATE TABLE affiliate_campaign_labels (partner,label,campaign_id)`).run();
+  await d.prepare(`CREATE TABLE affiliate_commissions (partner,label,reported_on,status,amount_cents)`).run();
+  const campaign=await reviewCampaignId(row),day=new Date(now).toISOString().slice(0,10);
+  const write=d.prepare('INSERT INTO publication_review_receipts VALUES(?,?,?,?)');
+  await write.bind(row.id,await publicationFingerprint(row),campaign,recordedAt).run();
+  await d.prepare('INSERT INTO marketing_metrics VALUES(?,?,?,?)').bind(day,campaign,productId,17).run();
+  let results=await mayaOutcomes(d,[row],now);
+  assert.equal(results[0].clicks,17);
+  assert.equal(results[0].commission,null);
+  await d.prepare('INSERT INTO affiliate_campaign_labels VALUES(?,?,?)').bind('shopee','redmi05',campaign).run();
+  for(const [status,value] of [['approved',500],['pending',200],['reversed',300]])
+   await d.prepare('INSERT INTO affiliate_commissions VALUES(?,?,?,?,?)').bind('shopee','redmi05',day,status,value).run();
+  results=await mayaOutcomes(d,[row],now);
+  assert.deepEqual({...results[0].commission},{reports:3,approved:1,pending:1,reversed:1});
+  await write.bind('another-version','not-the-same',campaign,recordedAt+1000).run();
+  assert.deepEqual(await mayaOutcomes(d,[row],now),[]);
+ }finally{d.close();}
+});
+
+test('Preview saves the Redmi editorial decision under a full campaign queue and later creates only a planned draft',async()=>{
+ const {ORGANIC_PREVIEW,EDITORIAL_WAITING,flushEditorialWaitlist}=await import('../lib/organic-editorial.js');
+ const {ensureCampaignPace}=await import('../lib/campaign-pace.js');
+ const {ensureMarketing}=await import('../lib/marketing.js');
+ const {onRequestPost:queue}=await import('../functions/admin/maya-organic.js');
+ const {onRequestGet:read,onRequestPost:decide}=await import('../functions/admin/review-data.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ const req=(path,body)=>new Request(ORGANIC_PREVIEW+path,body?{method:'POST',headers:{Origin:ORGANIC_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ try{
+  await ensureTeam(d);await ensureMarketing(d);
+  for(const c of ['a','b','c','d']){
+   await d.prepare(`INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated)
+    VALUES (?,?,'instagram','social','planned','2026-12-14','','lattafa-asad',1,1)`).bind('c-'+c.repeat(24),c).run();
+  }
+  await ensureCampaignPace(d);
+  const saved=await queue({env,request:req('/admin/maya-organic',{action:'queue',productId:'redmi-buds-6-play',angle:'rotina'})});
+  const {id}=await saved.json();assert.ok(id);
+  const rr=await read({env,request:req('/admin/review-data?id='+id+'&view=pending')});
+  const found=(await rr.json()).items.find(p=>p.id===id);
+  const answer=await decide({env,request:req('/admin/review-data',{id,approve:true,reviewFingerprint:found.reviewFingerprint,autoVitrine:true,mayaFeedback:'abertura'})});
+  assert.equal(answer.status,200,await answer.clone().text());
+  assert.equal((await answer.json()).detail,EDITORIAL_WAITING);
+  assert.equal((await d.prepare("SELECT count(*) AS n FROM marketing_campaigns WHERE status='planned'").first()).n,4);
+  assert.equal((await d.prepare('SELECT count(*) AS n FROM maya_organic_feedback').first()).n,1);
+  assert.equal(await flushEditorialWaitlist(d),false);
+  await d.prepare("UPDATE marketing_campaigns SET status='finished' WHERE name IN ('a','b')").run();
+  assert.equal(await flushEditorialWaitlist(d,Date.now(),{proposalId:'og-'+ 'f'.repeat(32)}),false);
+  const {onRequestPost:prepare}=await import('../functions/admin/organic-funnel.js');
+  const prepared=await prepare({env,request:req('/admin/organic-funnel',{action:'prepare_redmi'})});
+  assert.equal(prepared.status,200,await prepared.clone().text());
+  assert.equal((await prepared.json()).pilot.state,'needs-shopee');
+  assert.equal(await flushEditorialWaitlist(d),false);
+  assert.equal((await d.prepare("SELECT status FROM marketing_campaigns WHERE target='redmi-buds-6-play'").first()).status,'planned');
+  assert.equal((await d.prepare('SELECT count(*) AS n FROM automatic_vitrine_reviews').first()).n,0);
+ }finally{d.close();}
+});
+
+test('a previously confirmed Redmi Shopee listing is held if assigned to the Asad campaign',async()=>{
+ const {releaseLinkDecision,saveReleaseLinkProof,releaseSettings}=await import('../lib/affiliate-link-guard.js');
+ const {ensureShopeeLinks,saveShopeeLinkJob}=await import('../lib/shopee-links.js');
+ const {ensureMarketing}=await import('../lib/marketing.js');
+ const d=db();
+ try{
+  await ensureTeam(d);await ensureMarketing(d);await ensureShopeeLinks(d);
+  const id='c-'+'a'.repeat(24),p=(await readSite(d)).products.find(x=>x.id==='lattafa-asad'), t=Date.now();
+  const origin='https://shopee.com.br/product/829660812/23194926424',url='https://s.shopee.com.br/FakeRedmi1';
+  await d.prepare(`INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated)
+    VALUES (?,'Asad','instagram','social','planned','2026-12-14','',?,1,1)`).bind(id,p.id).run();
+  assert.equal(await saveShopeeLinkJob(d,{campaignId:id,origin,manualLink:url,manualLabel:'redmi01'}),false);
+  await d.prepare("INSERT INTO shopee_link_jobs VALUES (?,?,?,?,?,'manual',?,?)").bind(id,p.id,origin,'redmi01',url,t,t).run();
+  assert.equal(await saveReleaseLinkProof(d,{scope:'shopee',campaignId:id,productId:p.id,confirmed:true,link:url,listing:origin},{now:t}),'wrong_product');
+  await d.prepare('INSERT INTO affiliate_release_links VALUES (?,?,?,?,?,?,?)')
+   .bind('shopee',id,p.id,JSON.stringify([p.name,p.category,p.description,p.link]),url,origin,t).run();
+  let {shopee}=await releaseSettings(d,t);
+  assert.equal(shopee[0].confirmed,false);assert.equal(shopee[0].blocked,true);
+  const job=await d.prepare('SELECT * FROM shopee_link_jobs WHERE campaign_id=?').bind(id).first();
+  assert.equal(releaseLinkDecision(p,job,null,t).reason,'shopee_wrong_product');
+ }finally{d.close();}
+});
+
+test('organic funnel starts clean, keeps human counts separate, and refuses impossible send counts',async()=>{
+ const {FUNNEL_PREVIEW,readOrganicFunnel,saveOrganicFunnelCounts}=await import('../lib/organic-funnel.js');
+ const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/organic-funnel.js');
+ const {onRequestGet:marketing}=await import('../functions/admin/marketing.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ const prod='https://meccartplace.pages.dev';
+ const request=(path,body,base=FUNNEL_PREVIEW)=>new Request(base+path,body?{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ try{
+  const first=await readOrganicFunnel(d);
+  assert.equal(first.requests,0);assert.equal(first.nextSite,false);assert.equal(first.commission,null);
+  assert.equal(first.pilot.state,'needs-review');
+  assert.equal(await saveOrganicFunnelCounts(d,{date:first.date,requests:3,links:5}),false);
+  const saved=await post({env,request:request('/admin/organic-funnel',{date:first.date,requests:5,links:2})});
+  assert.equal(saved.status,200,await saved.clone().text());
+  assert.equal((await saved.json()).nextSite,true);
+  assert.equal(await saveOrganicFunnelCounts(d,{date:first.date,requests:3,links:1}),true);
+  assert.equal((await readOrganicFunnel(d)).requests,3);
+  assert.equal((await get({env,request:request('/admin/organic-funnel',null,prod)})).status,404);
+  assert.doesNotMatch(await marketing({request:request('/admin/marketing',null,prod)}).text(),/funil-organico/);
+ }finally{d.close();}
+});
+
+test('explicit Preview QA click is discarded without changing historical evidence',async()=>{
+ const {onRequestPost:post}=await import('../functions/api/traffic.js');
+ const base='https://feature-control-theme.meccartplace.pages.dev';
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  await d.prepare('CREATE TABLE IF NOT EXISTS traffic(minute,event,total,PRIMARY KEY(minute,event))').run();
+  const min=Math.floor(Date.now()/60000);
+  await d.prepare('INSERT INTO traffic VALUES(?,?,?)').bind(min,'redmi-buds-6-play',7).run();
+  const payload='redmi-buds-6-play|utm_qa';
+  const request=new Request(base+'/api/traffic',{method:'POST',headers:{Origin:base,'Content-Length':String(payload.length),'Sec-Fetch-Site':'same-origin'},body:payload});
+  assert.equal((await post({request,env})).status,204);
+  assert.equal((await d.prepare('SELECT SUM(total) AS n FROM traffic').first()).n,7);
+ }finally{d.close();}
+});
+
+test('the archived Asad–Redmi link can be repaired only to the approved Redmi draft without carrying its old confirmation',async()=>{
+ const {ensureShopeeLinks,moveMisboundShopeeLink,recoverableShopeeLink}=await import('../lib/shopee-links.js');
+ const {ensureMarketing}=await import('../lib/marketing.js');
+ const {releaseSettings,saveReleaseLinkProof}=await import('../lib/affiliate-link-guard.js');
+ const {onRequestGet:links,onRequestPost:post}=await import('../functions/admin/shopee-links.js');
+ const {ORGANIC_PREVIEW}=await import('../lib/organic-editorial.js');
+ const d=db(),env={TRAFFIC_DB:d},now=Date.now(),from='c-'+'a'.repeat(24),to='c-'+'b'.repeat(24);
+ const origin='https://shopee.com.br/product/829660812/23194926424', link='https://s.shopee.com.br/FakeRedmi2';
+ const listing='meccartplaceredmi01',product='redmi-buds-6-play',caption='Confira o Redmi Buds 6 Play. Publicidade: link de afiliado.';
+ const request=(body,base=ORGANIC_PREVIEW)=>new Request(base+'/admin/shopee-links?campanha='+to,body?
+ {method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ try{
+  await ensureTeam(d);await ensureMarketing(d);await ensureShopeeLinks(d);
+  await releaseSettings(d,now);
+  const camp=d.prepare(`INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated)
+   VALUES (?,?,'instagram','social',?,'2026-12-14',?,?,?,?)`);
+  await camp.bind(from,'Editorial Asad','finished','','lattafa-asad',now-10,now).run();
+  await camp.bind(to,'Editorial Redmi','planned',caption,product,now,now).run();
+  await d.prepare(`INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status)
+     VALUES (?,?,'copywriter','organic_editorial','Editorial Redmi',?,'applied')`)
+   .bind('og-'+'b'.repeat(32),now,JSON.stringify({productId:product,caption})).run();
+  await d.prepare("INSERT INTO shopee_link_jobs VALUES (?,?,?,?,?,'manual',?,?)")
+   .bind(from,'lattafa-asad',origin,listing,link,now-10,now-10).run();
+  await d.prepare('INSERT INTO affiliate_release_links VALUES (?,?,?,?,?,?,?)')
+   .bind('shopee',from,'lattafa-asad','legacy',link,origin,now-1).run();
+  assert.equal((await recoverableShopeeLink(d,to,now)).from,from);
+  await d.prepare('INSERT INTO marketing_metrics VALUES (?,?,?,?)').bind('2026-12-14',from,'view',1).run();
+  assert.equal(await recoverableShopeeLink(d,to,now),null);
+  assert.equal(await moveMisboundShopeeLink(d,{from,campaignId:to,now}),false);
+  await d.prepare('DELETE FROM marketing_metrics WHERE campaign=?').bind(from).run();
+  const rendered=await (await links({env,request:request()})).json();
+  assert.equal(rendered.recoverable.to,to);assert.equal(Object.hasOwn(rendered.recoverable,'short_url'),false);
+  const registration={campaignId:to,origin,action:'manual',confirmed:true,label:listing,link};
+  assert.match((await (await post({env,request:request(registration)})).json()).error,/Sub ID está preso/);
+  assert.equal((await post({env,request:request({action:'move',campaignId:to,from,confirmed:true},'https://meccartplace.pages.dev')})).status,404);
+  assert.equal((await post({env,request:request({action:'move',campaignId:to,from,confirmed:false})})).status,400);
+  const fixed=await post({env,request:request({action:'move',campaignId:to,from,confirmed:true})});
+  assert.equal(fixed.status,200,await fixed.clone().text());
+  const moved=await fixed.json();
+  assert.equal(moved.moved[0].sourceId,from);
+  assert.equal(moved.jobs[0].blocked,false);
+  assert.equal(moved.jobs[0].productId,product);
+  const record=(await releaseSettings(d,now+2000)).shopee[0];
+  assert.equal(record.id,to);assert.equal(record.confirmed,false);
+  assert.equal(await saveReleaseLinkProof(d,{scope:'shopee',campaignId:to,productId:product,link,listing:origin,confirmed:true},{now:now+3000}),'saved');
+  assert.equal((await releaseSettings(d,now+3100)).shopee[0].confirmed,true);
+  assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(to).first()).status,'planned');
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM affiliate_release_links WHERE key=?').bind(from).first()).n,1);
+ }finally{d.close();}
+});
+
+test('Maya e Pesquisa recebem referências auditáveis pelas entradas reais sem disparar publicação', async t=>{
+ const d=db(), base='https://feature-control-theme.meccartplace.pages.dev';
+ const env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture',MAYA_ORGANIC_PREVIEW:'1',MELI_OAUTH_ORIGIN:base};
+ const captured=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  if(new URL(url).hostname!=='generativelanguage.googleapis.com')return new Response(null,{status:503});
+  const data=JSON.parse(options.body);
+  try{captured.push(JSON.parse(data.contents[0].parts[0].text));}catch{}
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({title:'Referência consultada',summary:'Somente fatos com fonte.'})}]}}]});
+ });
+ try{
+  const {onRequestGet}=await import('../functions/admin/maya-organic.js');
+  const res=await onRequestGet({request:new Request(base+'/admin/maya-organic?produto=redmi-buds-6-play'),env});
+  assert.equal(res.status,200);
+  const visible=(await res.json()).reference;
+  assert.match(visible.facts.find(r=>r.key==='ruido').source,/KA-309446/);
+  const {createCreativeDemand}=await import('../lib/ai-team.js');
+  await createCreativeDemand(env,{productId:'redmi-buds-6-play',requesterId:'owner'});
+  await runAgent(env,'researcher');
+  const maya=captured.find(p=>p.fichaVerificada)?.referenciasDoPiloto.entries;
+  const research=captured.find(p=>Array.isArray(p.products)&&p.referenciasDoPiloto)?.referenciasDoPiloto.entries;
+  assert.deepEqual(maya,[visible]);
+  assert.deepEqual(research?.map(x=>x.productId),['lattafa-asad','redmi-buds-6-play']);
+  assert.equal((await d.prepare("SELECT COUNT(*) AS n FROM marketing_campaigns WHERE status='active'").first()).n,0);
+ }finally{d.close();}
+});

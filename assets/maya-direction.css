@@ -1,0 +1,9 @@
+#direcao-maya .direction-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1rem;margin-block:1rem}
+#direcao-maya .direction-card {border:1px solid var(--tblr-border-color,#7777);padding:1rem;border-radius:.75rem;min-width:0}
+#direcao-maya .direction-card.chosen {border:2px solid var(--tblr-primary,#206bc4)}
+#direcao-maya ol {padding-inline-start:1.5rem}
+#direcao-maya li {margin-block:.5rem}
+#direcao-maya details {margin-block:.75rem}
+#direcao-maya .direction-actions {display:flex;flex-wrap:wrap;gap:.75rem;margin-block:.75rem}
+#direcao-maya .direction-caption {white-space:pre-line}
+#direcao-maya canvas {display:block;width:min(100%,310px);height:auto;aspect-ratio:9/16;border-radius:1rem;background:#171319}

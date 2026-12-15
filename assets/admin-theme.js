@@ -72,6 +72,8 @@
     function activate(entry) {
       if (selected === entry) return;
       selected = entry;
+      const overflow=entry.link.closest('[data-workspace-more]');
+      if(overflow)overflow.open=true;
       for (const { link, panels } of entries) {
         const active = link === entry.link;
         if (active) link.setAttribute('aria-current', 'location');
@@ -118,13 +120,14 @@
       show(entry.section.id);
     });
     nav.addEventListener('keydown', event => {
-      const index = entries.findIndex(entry => entry.link === event.target);
+      const visible=entries.filter(entry=>!entry.link.closest('details:not([open])'));
+      const index = visible.findIndex(entry => entry.link === event.target);
       if (index < 0) return;
-      const next = { ArrowLeft: (index + entries.length - 1) % entries.length, ArrowRight: (index + 1) % entries.length,
-        Home: 0, End: entries.length - 1 }[event.key];
+      const next = { ArrowLeft: (index + visible.length - 1) % visible.length, ArrowRight: (index + 1) % visible.length,
+        Home: 0, End: visible.length - 1 }[event.key];
       if (next === undefined) return;
       event.preventDefault();
-      const entry = entries[next];
+      const entry = visible[next];
       show(entry.section.id);
       entry.link.focus();
     });

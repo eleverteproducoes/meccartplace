@@ -1,6 +1,10 @@
+import { channelDesk } from '../../lib/publication-channels.js';
+import { editorialRoute,editorialStyles } from '../../lib/editorial-route.js';
+import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const modern=request&&new URL(request.url).origin===REVIEW_PREVIEW;
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sala de Publicação (Story &amp; Reel) | MECCARTPLACE</title>
@@ -8,26 +12,61 @@ export function onRequestGet() {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/team.css">
-<link rel="stylesheet" href="/assets/publish-room.css">
+<link rel="stylesheet" href="/assets/publish-room.css">${modern?'<link rel="stylesheet" href="/assets/publication-channels.css"><script type="module" src="/assets/publication-channels.js"></script>':''}
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/publish-room.js" defer></script>
-</head><body>${sidebar('/admin/publicacao')}<main>
+<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script>':''}
+${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPreview:modern})}<main>
 <header class="page-header">
   <div>
-    <h1>Sala de Teste &amp; Publicação (Story &amp; Reel)</h1>
-    <p>Edite em 9:16, simule e exporte a versão aprovada para envio manual.</p>
+    <h1>${modern?'Sala de Publicação':'Sala de Teste &amp; Publicação (Story &amp; Reel)'}</h1>
+    <p>${modern?'Confira o material revisado, resolva o que falta e veja o que está liberado.':'Edite em 9:16, simule e exporte a versão aprovada para envio manual.'}</p>
   </div>
-  <div class="actions">
+  ${modern?'':`<div class="actions">
     <a href="/admin/criativos" class="btn btn-outline-secondary">Estúdio da Maya</a>
     <a id="pub-bio-link" href="/links" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Link na Bio (Afiliado) ↗</a>
     <a href="/admin/conexoes" class="btn btn-outline-secondary">Redes e Mídias</a>
-  </div>
+  </div>`}
 </header>
-${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']])}
+${modern?editorialRoute('publication'):''}
+${workspaceLinks([...(modern?[['decisoes-publicacao','Materiais para liberar'],['canais-publicacao','Publicar por canal'],['historico-publicacao','Histórico de versões']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']],modern?{primary:3}:{})}
 
-<p id="pub-status" role="status"></p>
+${modern?`<section class="card panel" id="decisoes-publicacao">
+ <div class="panel-header"><div><h2>Decisões de revisão</h2><p class="hint">Use apenas a versão que continua aprovada. Se a revisão mudar, a liberação também muda.</p></div>
+  <button type="button" id="pub-decisions-refresh" class="btn btn-outline-secondary">Atualizar decisões</button></div>
+ <details class="pub-decision-row route-options">
+  <summary>Status da vitrine Preview</summary>
+  <p class="hint">A vitrine recebe apenas a versão aprovada, com o link conferido.</p>
+  <ul id="pub-auto-status" class="hint"></ul>
+ </details>
+ <p role="status" class="hint" id="pub-decisions-status">Carregando decisões…</p>
+ <div class="actions" id="pub-decisions-filters" role="group" aria-label="Situação da publicação" hidden>
+  <button class="btn btn-outline-secondary" type="button" data-decision="ready">Liberadas</button>
+  <button class="btn btn-outline-secondary" type="button" data-decision="hold">Com pendência</button>
+  <button class="btn btn-outline-secondary" type="button" data-decision="review">Em revisão</button>
+  <button class="btn btn-outline-secondary" type="button" data-decision="closed">Não liberadas</button>
+  <button class="btn btn-outline-secondary" type="button" data-decision="recorded">Envios registrados</button>
+ </div>
+ <div id="pub-focused-version" class="route-context" hidden></div>
+ <div id="pub-decisions-list"></div>
+ </section>`:''}
+${modern?channelDesk(request):''}
+${modern?`<section class="card panel" id="historico-publicacao">
+ <div class="pt-hero"><div class="pt-kicker">Sala de publicação · histórico</div><h2>O que mudou</h2>
+  <p>Compare a legenda, o link, o preço e o roteiro das versões guardadas. Uma aprovação no painel não significa que a peça foi publicada na rede.</p>
+  <button type="button" id="pt-refresh" class="btn btn-outline-secondary">Atualizar histórico</button>
+ </div>
+ <p id="pt-status" class="pt-muted" role="status">Buscando versões registradas…</p>
+ <div class="pt-shell">
+  <aside class="pt-library" aria-label="Escolher publicação"><div class="pt-filters">
+   <label>Buscar publicação<input id="pt-search" type="search" class="form-control" placeholder="Ex.: Asad"></label>
+   <label>Tipo<select id="pt-filter" class="form-select"><option value="">Todos os materiais</option><option value="organic_editorial">Editorial</option><option value="campaign_draft">Oferta</option><option value="social_creative">Story / Reel</option><option value="studio">Estúdio 9:16</option></select></label>
+  </div><div id="pt-list" class="pt-list" role="group" aria-label="Publicações"></div></aside>
+  <div id="pt-stage" class="pt-stage"></div>
+ </div>
+</section>`:''}
+<p id="pub-status" role="status"${modern?' data-workspace-for="editar-criativo"':''}></p>
 
-<section class="card panel" style="margin-bottom:18px">
+<section class="card panel" style="margin-bottom:18px"${modern?' data-workspace-for="editar-criativo"':''}>
   <div class="pub-top-bar">
     <div class="pub-field" style="flex:1;min-width:220px">
       <label for="pub-creative-select">Carregar criativo da Maya</label>
@@ -151,12 +190,12 @@ ${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicaca
       <button id="pub-test-btn" type="button" class="btn btn-primary">Simular / Testar Publicação</button>
       <button id="pub-dl-story" type="button" class="btn btn-outline-primary">Baixar Story PNG</button>
       <button id="pub-dl-reel" type="button" class="btn btn-outline-primary">Baixar Vídeo Reel</button>
-      <button id="pub-copy-caption" type="button" class="btn btn-outline-secondary">Copiar legenda aprovada</button>
-      <button id="pub-copy-whatsapp" type="button" class="btn btn-outline-success">Copiar disparo WhatsApp</button>
+      <button ${modern?'aria-hidden="true" tabindex="-1"':''} id="pub-copy-caption" type="button" class="btn btn-outline-secondary">Copiar legenda aprovada</button>
+      <button ${modern?'aria-hidden="true" tabindex="-1"':''} id="pub-copy-whatsapp" type="button" class="btn btn-outline-success">${modern?'Copiar versão aprovada p/ WhatsApp':'Copiar disparo WhatsApp'}</button>
     </div>
     <p class="hint">Salvar uma edição exige nova aprovação no Estúdio da Maya. A exportação usa a versão salva.</p>
-    <section class="card panel mt-3" aria-labelledby="pub-handoff-title">
-      <h2 id="pub-handoff-title">Publicação assistida</h2>
+    <details class="card panel mt-3" aria-labelledby="pub-handoff-title">
+      <summary id="pub-handoff-title">Exportação manual do criativo 9:16</summary>
       <button id="pub-handoff-prepare" type="button" class="btn btn-outline-primary">Preparar versão aprovada</button>
       <p id="pub-handoff-status" role="status" class="hint"></p>
       <div id="pub-handoff-packet" hidden>
@@ -172,7 +211,7 @@ ${workspaceLinks([['editar-criativo', 'Editor e prévia'], ['resultado-publicaca
           <button id="pub-handoff-record" type="button" class="btn btn-outline-secondary">Registrar publicação manual</button>
         </div>
       </div>
-    </section>
+    </details>
   </section>
 
   <aside class="phone-stage">

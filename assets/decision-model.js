@@ -9,10 +9,24 @@ export const impactNames = {
   seo: 'SEO & Textos', marketing: 'Marketing & Criativos', audit: 'Auditoria Geral',
 };
 
+export const decisionAreas={
+ product:'Produto e imagens',marketing:'Marketing',social:'Respostas em redes',price:'Preços e estoque',
+ site:'Site e SEO',operation:'Operação e Conselho',
+};
+export function decisionArea(item){
+ if(['update_image','add_gallery_images','create_product'].includes(item.kind))return 'product';
+ if(item.kind==='update_product')return decisionImpact(item)==='price'?'price':'product';
+ if(['organic_editorial','campaign_draft','social_creative'].includes(item.kind))return 'marketing';
+ if(item.kind==='social_reply')return 'social';
+ if(['seo_guide','update_seo'].includes(item.kind))return 'site';
+ if(item.kind==='council_decision')return 'operation';
+ return 'operation';
+}
+
 export const decisionNames = {
   update_image: 'Foto principal', add_gallery_images: 'Galeria', create_product: 'Novo produto',
   seo_guide: 'Guia SEO', update_seo: 'SEO global', update_product: 'Edição de produto',
-  campaign_draft: 'Rascunho de campanha', social_reply: 'Resposta de Instagram',
+  organic_editorial: 'Recomendação editorial', campaign_draft: 'Rascunho de campanha', social_reply: 'Resposta de Instagram',
   social_creative: 'Story e Reel da Maya', council_decision: 'Deliberação estratégica',
 };
 
@@ -26,7 +40,7 @@ export function decisionImpact(item) {
     return 'catalog';
   }
   if (item.kind === 'create_product') return 'catalog';
-  if (['campaign_draft', 'social_reply', 'social_creative'].includes(item.kind)) return 'marketing';
+  if (['campaign_draft', 'social_reply', 'social_creative','organic_editorial'].includes(item.kind)) return 'marketing';
 
   if (item.payload?.fullAudit || /auditoria completa da operação/i.test(item.topic || '')) return 'audit';
   const subject = item.payload?.topic || item.topic || '';
@@ -43,7 +57,7 @@ export function decisionResult(item) {
     return { group: 'applied', label: 'Aplicada no site' };
   if (item.kind === 'council_decision')
     return { group: 'debate', label: { vetoed: 'Debate vetado pelo CEO', rejected: 'Debate sem maioria' }[item.status] || 'Apenas debate' };
-  if (item.status === 'applied' && item.kind === 'campaign_draft')
+  if (item.status === 'applied' && ['campaign_draft','organic_editorial'].includes(item.kind))
     return { group: 'draft', label: 'Rascunho de campanha criado' };
   if (item.status === 'voting') return { group: 'voting', label: 'Em votação' };
   if (item.status === 'executive_review') return { group: 'voting', label: 'Aguarda decisão do CEO' };
@@ -52,6 +66,7 @@ export function decisionResult(item) {
   if (['approved', 'awaiting_review'].includes(item.status))
     return { group: 'review', label: 'Aguarda revisão administrativa' };
   if (item.status === 'sent') return { group: 'closed', label: 'Envio registrado pela administração' };
+  if (item.status === 'archived') return { group: 'closed', label: 'Arquivada sem exclusão' };
   if (item.status === 'rejected') return { group: 'closed', label: 'Rejeitada' };
   if (item.status === 'vetoed') return { group: 'closed', label: 'Vetada pelo CEO' };
   if (item.status === 'unchanged') return { group: 'closed', label: 'Sem alteração no site' };

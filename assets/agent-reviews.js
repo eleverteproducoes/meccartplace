@@ -1,5 +1,6 @@
-﻿import { creativeReview } from './social-creative.js';
-import { agentNames, impactNames, decisionNames, matchesDecision, catalogChangeKinds } from './decision-model.js';
+import { editorialKinds,publicationHref,reviewHref } from './editorial-paths.js';
+import { creativeReview } from './social-creative.js';
+import { agentNames, impactNames, decisionNames, matchesDecision, catalogChangeKinds, decisionAreas, decisionArea } from './decision-model.js';
 
 const $ = id => document.getElementById(id);
 const requested = new URLSearchParams(location.search).get('id');
@@ -11,6 +12,21 @@ let loading = false;
 const normalize = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 let queue = [];
 let reviewing = false;
+const viewSwitch=$('review-view-switch');
+const modern=Boolean(viewSwitch);
+const viewButtons=modern?[...viewSwitch.querySelectorAll('[data-review-view]')]:[];
+const query=new URLSearchParams(location.search);
+const areaFilters=$('review-area-filters');
+const areas=areaFilters?[...areaFilters.querySelectorAll('[data-area]')]:[];
+let selectedArea=!requested&&modern&&Object.hasOwn(decisionAreas,query.get('area'))?query.get('area'):'';
+let view=modern&&['pending','history','changes'].includes(query.get('view'))?query.get('view'):'pending';
+let subject=modern&&view==='history'&&/^[a-f0-9]{64}$/.test(query.get('assunto')||'')?query.get('assunto'):'';
+
+const expandedSubjects=new Set();
+const historyStatuses=new Set(['reviewed','sent','applied','unchanged','rejected','vetoed','archived']);
+function updateViewButtons(){
+ for(const button of viewButtons) button.setAttribute('aria-pressed',String(button.dataset.reviewView===view));
+}
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -143,7 +159,9 @@ async function removeProposal(item, button) {
   }
 }
 
-async function submit(item, approve, actions) {
+const autoVitrineKinds=['campaign_draft','organic_editorial'];
+
+async function submit(item, approve, actions, autoVitrine=false) {
   if (reviewing || loading) return;
   reviewing = true;
   $('review-refresh').disabled = true;
@@ -154,7 +172,7 @@ async function submit(item, approve, actions) {
     const response = await fetch('/admin/review-data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined }),
+      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined, ...(approve && autoVitrine?{autoVitrine:true}:{}), mayaFeedback:actions.closest('article,section')?.querySelector('[data-maya-feedback]')?.value||undefined }),
     });
     const result = await response.json();
     if (!response.ok) {
@@ -162,6 +180,14 @@ async function submit(item, approve, actions) {
       throw Error(result.error || 'Falha na revisão.');
     }
     const label = result.detail || (approve ? 'Aprovação registrada.' : 'Proposta rejeitada.');
+    if(modern&&approve&&editorialKinds.includes(item.kind)&&['applied','reviewed'].includes(result.status)){
+      const next=$('review-next-action');
+      if(next){
+       next.hidden=false;
+       const action=link('Abrir este material na Sala de Publicação',publicationHref(item.id));action.className='btn btn-primary';
+       next.replaceChildren(element('p','Decisão registrada: '+item.title),action);
+      }
+    }
     await load(label, approve && result.status === 'rejected' ? 'error' : 'success');
   } catch (error) {
     window.adminFeedback.set('review-status', error.message, 'error');
@@ -172,24 +198,115 @@ async function submit(item, approve, actions) {
   }
 }
 
+function versionDiff(differences){
+ const result=element('dl',undefined,'review-version-diff');
+ for(const d of differences||[]){
+  const row=element('div');
+  row.append(element('dt',d.label),element('dd','Antes: '+d.before,'review-version-before'),element('dd','Agora: '+d.after,'review-version-after'));
+  result.append(row);
+ }
+ return result;
+}
+
+function archiveForm(item){
+ const next=item.replacement;
+ if(!modern||!item.reviewFingerprint||!next?.fingerprint||!['awaiting_review','approved'].includes(item.status))return null;
+ const box=element('details',undefined,'review-archive');
+ box.append(element('summary','Arquivar esta versão anterior'));
+ const form=element('form',undefined,'review-archive-form');
+ form.append(element('p','Substituta: '+next.title+' · '+clock.format(next.createdAt)+'. Os votos ficam no histórico; a substituta não será aprovada.','hint'));
+ if(next.differences?.length)form.append(versionDiff(next.differences));
+ const label=element('label','Motivo do arquivamento','form-label');
+ const input=element('textarea',undefined,'form-control');
+ input.rows=2;input.minLength=5;input.maxLength=240;input.required=true;
+ label.append(input);form.append(label);
+ const btn=element('button','Arquivar e manter no histórico','btn btn-outline-secondary');btn.type='submit';
+ const status=element('p',undefined,'hint');status.setAttribute('role','status');form.append(btn,status);box.append(form);
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();const reason=input.value.trim();
+  if(reason.length<5){status.textContent='Informe um motivo com pelo menos 5 caracteres.';return;}
+  if(reviewing||loading)return;
+  btn.disabled=true;reviewing=true;$('review-refresh').disabled=true;status.textContent='Arquivando…';
+  try{
+   const res=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    action:'archive_version',id:item.id,replacementId:next.id,reason,reviewFingerprint:item.reviewFingerprint,replacementFingerprint:next.fingerprint,
+   })});
+   const result=await res.json();
+   if(!res.ok)throw Error(result.error||'Não foi possível arquivar.');
+   selectedId=next.id;
+   await load('Versão arquivada. O histórico e os votos foram preservados.','success');
+  }catch(err){status.textContent=err.message;}
+  finally{reviewing=false;btn.disabled=false;$('review-refresh').disabled=false;}
+ });
+ return box;
+}
+
 function render(item) {
   const preview = item.preview;
   const section = element('article', undefined, 'review-entry decision-card');
   section.tabIndex = -1;
-  section.dataset.focused = String(item.id === requested);
+  section.dataset.focused = String(item.id === requested || Boolean(requested && item.selected_match));
   const meta = element('div', undefined, 'decision-meta');
+  if(modern){
+   const area=decisionArea(item),badge=element('span',decisionAreas[area],'decision-pill ops-state');
+   badge.dataset.intent=area==='marketing'?'decision':area==='product'?'ready':'audit';
+   meta.append(badge);
+  }
   meta.append(element('span', agentNames[item.author_id] || item.author_id, 'decision-pill'),
     element('span', impactNames[preview.impact], 'decision-pill'),
     element('span', preview.result.label, 'decision-pill decision-status'));
   if (item.created_at > 0) meta.append(element('time', clock.format(item.created_at)));
   section.append(meta, element('h3', item.title));
+  const compact=modern&&view==='pending'&&!historyStatuses.has(item.status);
+  const extra=compact?element('details',undefined,'review-comparison review-extra'):section;
+  if(compact){
+    extra.append(element('summary','Ver detalhes, histórico e votos'));
+    const effect=catalogChangeKinds.includes(item.kind)?'Aplica a alteração na vitrine após a conferência da versão.':
+      autoVitrineKinds.includes(item.kind)?(modern?'Publica na vitrine Preview quando o link, a revisão e o ritmo estiverem em dia. Não envia ao Instagram.':'Cria apenas um rascunho.'):
+      item.kind==='seo_guide'?'Publica o guia na vitrine, não nas redes sociais.':'Libera o material para uso manual. Nada é enviado automaticamente.';
+    section.append(element('p',item.actionable?'Se aprovar: '+effect:'Aprovação indisponível nesta etapa.','review-decision-summary'));
+  }
+  if (item.versionChanges?.length)
+    section.append(element('p','Nova versão · Alterado: '+item.versionChanges.join(', ')+'. A revisão anterior não é transferida.','review-alert'));
+  if(item.previousVersion?.differences.length) {
+    section.append(element('h4',modern&&view==='changes'?'Diferenças desde a última revisão':'Diferenças em relação à versão anterior'));
+    section.append(versionDiff(item.previousVersion.differences));
+  }
+  if(item.archive_reason){
+    const recorded=element('div',undefined,'review-alert');
+    recorded.append(element('strong','Versão arquivada'),element('p','Motivo: '+item.archive_reason));
+    if(item.archived_at)recorded.append(element('p','Registrado em '+clock.format(item.archived_at)+'. Os votos permanecem nesta versão.'));
+    if(item.replacement_id)recorded.append(link('Abrir versão substituta',reviewHref(item.replacement_id)));
+    section.append(recorded);
+  }
+  if(item.duplicateCount){
+    const history=element('details',undefined,'decision-votes');
+    history.append(element('summary',item.duplicateCount+' ocorrência(s) idêntica(s) agrupada(s)'));
+    const list=element('ul');
+    for(const entry of item.occurrences||[]){
+      const actors=Object.entries(entry.votes||{}).map(([id,vote])=>(agentNames[id]||id)+': '+(vote.approve?'a favor':'contra')+(vote.reason?' · '+vote.reason:''));
+      const status={voting:'Em votação',approved:'Aprovada pelo conselho',awaiting_review:'Aguardando revisão',reviewed:'Revisada',rejected:'Recusada',applied:'Aplicada',sent:'Envio registrado',unchanged:'Sem mudança'};
+      const title=[agentNames[entry.author_id]||entry.author_id, clock.format(entry.created_at),status[entry.status]||entry.status].join(' · ');
+      const row=element('li',title);
+      if(actors.length){
+        const votes=element('ul');
+        for(const actor of actors) votes.append(element('li',actor));
+        row.append(votes);
+      }
+      list.append(row);
+    }
+    history.append(list);
+    if(item.duplicateCount>12)history.append(element('p','Mostrando as 12 ocorrências mais recentes. O total mantém todo o histórico.','hint'));
+    extra.append(history);
+  }
+
   if (preview.product) section.append(productPreview(preview.product));
-  section.append(element('p', [decisionNames[item.kind], item.detail].filter(Boolean).join(' · '), 'feed-detail'));
+  extra.append(element('p', [decisionNames[item.kind], item.detail].filter(Boolean).join(' · '), 'feed-detail'));
 
   const path = element('ol', undefined, 'review-path');
   path.setAttribute('aria-label', 'Caminho da alteração');
   for (const part of preview.path) path.append(element('li', part));
-  section.append(path);
+  extra.append(path);
 
   const links = element('div', undefined, 'actions');
   if (preview.siteUrl) links.append(link('Ver na vitrine', preview.siteUrl));
@@ -203,7 +320,14 @@ function render(item) {
       links.append(external);
     }
   }
-  section.append(links);
+  if(modern&&editorialKinds.includes(item.kind)){
+   const fromSala=query.get('origem')==='publicacao'&&(requested===item.id||item.selected_match);
+   if(fromSala||['applied','reviewed'].includes(item.status))
+    section.append(link(fromSala?'Voltar a este material na Sala':'Abrir este material na Sala',publicationHref(item.id)));
+  }
+  if(modern&&view!=='history'&&item.versionGroup)
+    links.append(link('Histórico deste assunto','/admin/revisoes?view=history&assunto='+encodeURIComponent(item.versionGroup)+'#propostas'));
+  extra.append(links);
   for (const alert of preview.alerts) section.append(element('p', alert, 'review-alert'));
   if (item.kind === 'social_reply' && item.payload.comment) section.append(element('p', 'Comentário original: ' + item.payload.comment));
   if (preview.changes.length && (item.kind !== 'create_product' || !preview.product)) {
@@ -213,10 +337,58 @@ function render(item) {
     for (const change of preview.changes) compare.append(comparison(change, catalogChangeKinds.includes(item.kind)));
     section.append(compare);
   }
-  if (item.kind === 'social_creative' && Array.isArray(item.payload.scenes)) section.append(creativeReview(item));
+  if(item.kind==='organic_editorial'){
+    const material=element('div',undefined,'review-comparison');
+    material.append(element('h3','Legenda para revisão'));
+    const caption=element('textarea',undefined,'form-control');
+    caption.value=item.payload.caption||'';caption.rows=compact?5:8;caption.readOnly=true;
+    caption.setAttribute('aria-label','Legenda editorial');
+    material.append(caption,element('p','Evidência conferida em '+(item.payload.verifiedOn||'data não registrada')+'.','hint'));
+    if(modern&&item.payload.maya){
+      const art=item.payload.maya.art;
+      material.append(element('p','Ângulo: '+(item.payload.maya.angle==='escolha'?'O que conferir antes de escolher':'Uso no dia a dia')+'.','hint'));
+      if(art?.kind==='photo'&&/^\/media\/[a-f0-9]{64}\.webp$/.test(art.image||'')&&item.actionable){
+       const img=previewImage(art.image,'Foto da variante para revisão');material.append(img);
+      }
+      material.append(link('Ver a ficha criativa da Maya','/admin/criativos?produto='+encodeURIComponent(item.payload.productId)+'#ficha-criativa'));
+      if(item.actionable){
+       const field=element('label','O que a Maya pode aprender desta decisão? (opcional)');
+       const input=element('select',undefined,'form-select');input.dataset.mayaFeedback='';
+       for(const [key,word] of [['','Sem observação'],['abertura','Manter a abertura'],['direto','Deixar a legenda mais direta'],['contexto','Explicar melhor para quem serve'],['fonte','Reforçar a fonte ou o fato'],['foto','Trocar imagem ou conferir autorização']]){
+        const option=element('option',word);option.value=key;input.append(option);
+       }
+       field.append(input);material.append(field);
+      }
+    }
+
+    const sources=element('ul');
+    for(const source of item.payload.sources||[]){
+      const url=URL.parse(source.url||'');
+      if(!url||url.protocol!=='https:'||url.username||url.password)continue;
+      const reference=link(source.title,url.href);reference.target='_blank';reference.rel='noopener noreferrer';
+      const li=element('li');li.append(reference);sources.append(li);
+    }
+    if(compact)extra.append(sources);else material.append(sources);
+    if(item.status==='applied'){
+      const copy=element('button','Copiar legenda aprovada','btn btn-outline-secondary');copy.type='button';
+      copy.onclick=async()=>{try{await navigator.clipboard.writeText(caption.value);copy.textContent='Legenda copiada';}catch{caption.select();}};
+      if(location.hostname!=='feature-control-theme.meccartplace.pages.dev')material.append(copy);
+      if(item.detail?.startsWith('Legenda aprovada. Aguardando vaga')){
+       material.append(element('p',item.detail,'hint'),link('Ver limite e fila de campanhas','/admin/marketing#fluxo'));
+      }else material.append(link('Abrir campanha planejada','/admin/marketing?campanha='+encodeURIComponent('c-'+item.id.slice(3,27))+'#campanhas'));
+    }
+    section.append(material);
+  }
+  if (item.kind === 'social_creative' && Array.isArray(item.payload.scenes)){
+    if(compact){
+      section.append(element('h4','Legenda proposta'),element('p',item.payload.caption,'creative-caption'));
+      const piece=element('details',undefined,'review-comparison');
+      piece.append(element('summary','Ver peça e roteiro'),creativeReview(item));section.append(piece);
+    }else section.append(creativeReview(item));
+  }
   const votes = votesBlock(item);
-  if (votes) section.append(votes);
-  if (item.executive_rationale) section.append(element('p', 'Parecer do CEO: ' + item.executive_rationale, 'decision-rationale'));
+  if (votes) extra.append(votes);
+  if (item.executive_rationale) extra.append(element('p', 'Parecer do CEO: ' + item.executive_rationale, 'decision-rationale'));
   if (item.kind === 'social_reply' && item.status === 'reviewed') {
     const actions = element('div', undefined, 'actions');
     const text = element('textarea', undefined, 'form-control');
@@ -250,12 +422,12 @@ function render(item) {
     actions.append(copy,record);
     section.append(text,actions,message);
   }
-  if (['reviewed','sent'].includes(item.status)) {
+  if (historyStatuses.has(item.status)) {
     const doneActions = element('div', undefined, 'actions review-actions');
     const delBtn = element('button', 'Excluir da fila', 'btn btn-outline-danger');
     delBtn.type = 'button';
     delBtn.onclick = () => removeProposal(item, delBtn);
-    doneActions.append(delBtn);
+    if (!modern&&!item.duplicateCount) doneActions.append(delBtn);
     section.append(doneActions);
     return section;
   }
@@ -265,41 +437,69 @@ function render(item) {
   const actions = element('div', undefined, 'actions review-actions');
   const appliesToSite = catalogChangeKinds.includes(item.kind);
   const approveLabel = appliesToSite ? 'Aprovar e aplicar no site' :
-    item.kind === 'campaign_draft' ? 'Aprovar e criar rascunho' : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
+    autoVitrineKinds.includes(item.kind) ? (modern?'Aprovar para vitrine Preview':'Aprovar e criar rascunho') : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
   for (const approve of item.actionable ? [true,false] : [false]) {
     const button = element('button', approve ? approveLabel : 'Rejeitar', approve ? 'btn btn-primary' : 'btn btn-outline-secondary');
     button.type = 'button';
+    if(modern)button.dataset.intent='decision';
     button.disabled = approve && appliesToSite && preview.revision === null;
-    button.onclick = () => submit(item, approve, actions);
+    button.onclick = () => submit(item, approve, actions, Boolean(approve&&modern&&autoVitrineKinds.includes(item.kind)));
     actions.append(button);
+  }
+  if(modern&&item.actionable&&autoVitrineKinds.includes(item.kind)){
+    const draft=element('button','Aprovar só o rascunho','btn btn-outline-secondary');
+    draft.type='button';draft.dataset.intent='decision';
+    draft.onclick=()=>submit(item,true,actions);
+    actions.append(draft);
   }
   const delPending = element('button', 'Excluir', 'btn btn-outline-danger');
   delPending.type = 'button';
   delPending.onclick = () => removeProposal(item, delPending);
-  actions.append(delPending);
+  if (!modern&&!item.duplicateCount) actions.append(delPending);
   section.append(actions);
+  const archive=archiveForm(item);
+  if(archive)section.append(archive);
+  if(compact)section.append(extra);
   return section;
 }
 
 function renderFiltered() {
   const [agent, impact, status] = filters.map(id => $(id).value);
   const term = normalize($('review-search').value.trim());
-  const visible = queue.filter(item => matchesDecision(item, { agent, impact, status }) &&
+  const matches = queue.filter(item => (!subject || item.versionGroup===subject) && (matchesDecision(item, { agent, impact, status }) || (agent && item.occurrences?.some(x=>x.author_id===agent) && matchesDecision(item, { agent:'', impact, status }))) &&
     normalize([item.title, item.preview.product?.title, item.preview.product?.category].join(' ')).includes(term));
-  $('review-count').textContent = `${visible.length} de ${queue.length} propostas`;
+  const visible=selectedArea?matches.filter(item=>decisionArea(item)===selectedArea):matches;
+  const topics=new Map();
+  for(const item of matches){
+   const area=decisionArea(item);
+   if(!topics.has(area))topics.set(area,new Set());
+   topics.get(area).add(item.versionGroup||item.id);
+  }
+  for(const b of areas){
+   const key=b.dataset.area,count=key?(topics.get(key)?.size||0):new Set(matches.map(i=>i.versionGroup||i.id)).size;
+   b.textContent=(decisionAreas[key]||'Todas as áreas')+' · '+count;
+   b.setAttribute('aria-pressed',String(key===selectedArea));
+  }
+  const groups=new Map();
+  for(const item of visible){
+    const key=modern&&item.versionGroup?item.versionGroup:item.id;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(item);
+  }
+  $('review-count').textContent = modern?`${groups.size} assunto(s) · ${visible.length} versão(ões)`:`${visible.length} de ${queue.length} propostas`;
 
   const list = $('review-list');
   const detail = $('review-detail');
   list.replaceChildren();
   detail.hidden = !visible.length;
   if (!visible.length) {
-    list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : 'Nenhuma proposta pendente.', 'admin-empty'));
+    list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : (modern&&view==='history'?'Nenhuma decisão no histórico.':modern&&view==='changes'?'Nenhuma versão pendente difere da última revisão registrada.':'Nenhuma proposta pendente.'), 'admin-empty'));
     detail.replaceChildren();
     return;
   }
   const buttons = new Map();
   function select(item, reveal = false) {
-    selectedId = item.id;
+    selectedId = item.id;detail.hidden=false;
     for (const [id, button] of buttons) button.setAttribute('aria-pressed', String(id === selectedId));
     const card = render(item);
     detail.replaceChildren(card);
@@ -308,17 +508,37 @@ function renderFiltered() {
       card.scrollIntoView({ block: 'start' });
     }
   }
-  for (const item of visible) {
-    const button = element('button', undefined, 'team-entry');
-    button.type = 'button';
-    button.setAttribute('aria-controls', 'review-detail');
-    button.append(element('strong', item.preview.product?.title || item.title),
-      element('span', [decisionNames[item.kind], item.preview.result.label].filter(Boolean).join(' · ')));
-    button.onclick = () => select(item, true);
-    buttons.set(item.id, button);
-    list.append(button);
+  function entry(item,label){
+    const button=element('button',undefined,'team-entry');
+    button.type='button';button.setAttribute('aria-controls','review-detail');
+    button.append(element('strong',label || item.preview.product?.title || item.title),
+      element('span',[modern?decisionAreas[decisionArea(item)]:'',decisionNames[item.kind],item.preview.result.label,item.duplicateCount?'+'+item.duplicateCount+' idêntica(s)':'',
+        item.versionChanges?.length?'Nova versão':'',modern?clock.format(item.created_at):''].filter(Boolean).join(' · ')));
+    button.onclick=()=>select(item,true);buttons.set(item.id,button);
+    return button;
   }
-  select(visible.find(item => item.id === selectedId) || visible[0]);
+  for(const [key,items] of groups){
+    if(!modern||items.length===1){list.append(entry(items[0]));continue;}
+    items.sort((a,b)=>b.created_at-a.created_at||b.id.localeCompare(a.id));
+    const latest=items[0],topic=element('section',undefined,'review-topic');
+    topic.setAttribute('aria-label',latest.preview.product?.title||latest.title);
+    topic.append(entry(latest));
+    const other=items.slice(1);
+    const pending=other.filter(x=>!historyStatuses.has(x.status)).length;
+    const versions=element('details',undefined,'review-version-list');
+    versions.open=expandedSubjects.has(key)||other.some(x=>x.id===selectedId);
+    versions.addEventListener('toggle',()=>versions.open?expandedSubjects.add(key):expandedSubjects.delete(key));
+    const suffix=pending?` · ${pending} pendente(s)`:'';
+    versions.append(element('summary',`Ver ${other.length} versão(ões) anterior(es)${suffix}`));
+    for(const old of other)versions.append(entry(old,old.title));
+    topic.append(versions);list.append(topic);
+  }
+  const exact=visible.find(item=>item.id===selectedId)||visible.find(item=>focusPending&&item.selected_match);
+  if(modern&&focusPending&&requested&&!exact){
+   list.prepend(element('p','A versão pedida não está nesta fila. Nenhuma outra proposta foi aberta.', 'review-alert'));
+   detail.replaceChildren();detail.hidden=true;
+   for(const button of buttons.values())button.setAttribute('aria-pressed','false');
+  }else select(exact||[...groups.values()][0][0]);
 }
 
 async function load(message, tone) {
@@ -327,12 +547,22 @@ async function load(message, tone) {
   $('review-refresh').disabled = true;
   window.adminFeedback.set('review-status', 'Buscando propostas…', 'loading');
   try {
-    const params = new URLSearchParams({ scope: 'reviews' });
-    if (selectedId) params.set('id', selectedId);
-    const response = await fetch('/admin/team-data?' + params, { cache: 'no-store' });
-    if (!response.ok) throw Error('Fila de revisão indisponível.');
-    const data = await response.json();
+    async function fetchView(selectedView){
+      const params=new URLSearchParams({scope:'reviews'});
+      if(selectedId)params.set('id',selectedId);
+      if(modern)params.set('view',selectedView);
+      const response=await fetch('/admin/team-data?'+params,{cache:'no-store'});
+      if(!response.ok)throw Error('Fila de revisão indisponível.');
+      return response.json();
+    }
+    let data=await fetchView(view);
+    if(modern&&focusPending&&requested&&view==='pending'&&!data.items.some(x=>x.id===requested||x.selected_match)){
+      const history=await fetchView('history');
+      if(history.items.some(x=>x.id===requested||x.selected_match)){view='history';data=history;}
+    }
+    updateViewButtons();
     queue = data.items;
+    if(selectedId && !queue.some(item=>item.id===selectedId)) selectedId=queue.find(item=>item.selected_match)?.id || selectedId;
     $('review-alerts').replaceChildren(...(data.alerts.length ? data.alerts.map(agent =>
       element('li', agent.name + ' · ' + (agent.status === 'blocked' ? 'Execução bloqueada' : 'Falha na execução'))) :
       [element('li', 'Nenhuma falha urgente no momento.')]));
@@ -352,8 +582,18 @@ async function load(message, tone) {
   }
 }
 
+for(const b of areas)b.addEventListener('click',()=>{
+ if(loading||reviewing)return;
+ selectedArea=b.dataset.area;selectedId=null;renderFiltered();
+});
 for (const id of filters) $(id).addEventListener('change', renderFiltered);
 $('review-search').addEventListener('input', renderFiltered);
 $('review-refresh').onclick = () => load();
+updateViewButtons();
+for(const button of viewButtons)button.addEventListener('click',()=>{
+ if(loading||reviewing||view===button.dataset.reviewView)return;
+ view=button.dataset.reviewView;selectedId=null;focusPending=false;
+ $('review-state').value='';updateViewButtons();load();
+});
 load();
 

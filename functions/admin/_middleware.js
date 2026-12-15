@@ -268,6 +268,15 @@ export async function onRequest({ request, env, next }) {
     if (path === '/admin/revisoes') headers.set('Referrer-Policy', 'same-origin');
     headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   }
+  if (path === '/admin/previews-redes' && headers.has('Content-Security-Policy')) {
+    headers.set('Content-Security-Policy', headers.get('Content-Security-Policy')
+      .replace("data: blob:; connect-src", "data: blob: https://*.cdninstagram.com https://*.fbcdn.net; connect-src")
+      + "; media-src 'self' blob: https://*.cdninstagram.com https://*.fbcdn.net; frame-src 'self' https://www.youtube-nocookie.com");
+    headers.set('Referrer-Policy','strict-origin-when-cross-origin');
+  }
+  if (path === '/admin/social-profile-embed' && url.origin === 'https://feature-control-theme.meccartplace.pages.dev' && response.ok) {
+    headers.set('Content-Security-Policy', "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src https://www.tiktok.com/embed.js; frame-src https://www.tiktok.com; style-src 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+  }
   for (const [name, value] of headers) response.headers.set(name, value);
   return response;
 }

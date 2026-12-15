@@ -1,6 +1,9 @@
+import { editorialRoute,editorialStyles } from '../../lib/editorial-route.js';
+import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
-export function onRequestGet() {
+export function onRequestGet({request}={}) {
+  const modern=request&&new URL(request.url).origin===REVIEW_PREVIEW;
   return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Estúdio da Maya (Marketing &amp; Produção Visual) | MECCARTPLACE</title>
@@ -12,18 +15,35 @@ export function onRequestGet() {
 <link rel="stylesheet" href="/assets/maya-video.css">
 <script src="/assets/creatives.js" defer></script>
 <script type="module" src="/assets/maya-video-editor.js"></script>
+${modern?'<script type="module" src="/assets/maya-organic-ui.js"></script><link rel="stylesheet" href="/assets/maya-organic.css"><script type="module" src="/assets/maya-direction-ui.js"></script><link rel="stylesheet" href="/assets/maya-direction.css">':''}
+${modern?editorialStyles:''}
 </head><body>${sidebar('/admin/criativos')}<main>
 <header class="page-header">
   <div><h1>Estúdio da Maya · Marketing &amp; Produção Visual</h1><p>Crie Stories e Reels com duração, gatilho e memória do que mais converte.</p></div>
-  <div class="actions">
-    <button id="cr-pilot" type="button" class="btn btn-primary">Piloto Lattafa Asad (Reel + Story)</button>
-    <a href="/admin/vitrine-criativos" class="btn btn-outline-primary">Vitrine 9:16</a>
+  ${modern?'<details class="route-options"><summary>Ferramentas extras</summary>':''}<div class="actions">
+    <button id="cr-pilot" type="button" class="btn ${modern?'btn-outline-secondary':'btn-primary'}">Piloto Lattafa Asad (Reel + Story)</button>
+    <a href="/admin/vitrine-criativos" class="btn btn-outline-secondary">Vitrine 9:16</a>
     <button id="cr-seo-btn" type="button" class="btn btn-outline-secondary">Gerar Guia SEO (/guia)</button>
-    <a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação</a>
-  </div>
+    ${modern?'':'<a href="/admin/publicacao" class="btn btn-outline-primary">Sala de Publicação</a>'}
+  </div>${modern?'</details>':''}
 </header>
-${workspaceLinks([['editor-video', 'Editor 9:16'], ['criar-criativo', 'Criar'], ['cr-requests-panel', 'Pedidos dos agentes'], ['criativos-salvos', 'Criativos'], ['referencias', 'Referências']])}
+${modern?editorialRoute('studio'):''}
+${workspaceLinks(modern?[['direcao-maya','Direção de Reel'],['ficha-criativa','Ficha e legenda'],['editor-video','Editor 9:16'],['criativos-salvos','Criativos salvos'],['criar-criativo','Ferramentas de criação'],['cr-requests-panel','Pedidos dos agentes'],['referencias','Referências']]:
+ [['editor-video', 'Editor 9:16'], ['criar-criativo', 'Criar'], ['cr-requests-panel', 'Pedidos dos agentes'], ['criativos-salvos', 'Criativos'], ['referencias', 'Referências']],modern?{primary:4}:{})}
 
+ ${modern?`<section class="card panel" id="ficha-criativa">
+   <div class="panel-header"><div><h2>Ficha criativa da Maya</h2>
+   <p class="hint">Melhore arte e legenda com fontes conferidas, revisão humana e resultados atribuídos.</p></div></div>
+   <label for="maya-organic-product">Produto</label>
+   <select class="form-select" id="maya-organic-product"></select>
+   <p id="maya-organic-status" role="status" class="hint">Carregando ficha…</p>
+   <div id="maya-organic-body"></div>
+ </section>`:''}
+${modern?`<section class="card panel" id="direcao-maya">
+  <div class="panel-header"><div><h2>Direção de Reel · Maya</h2><p class="hint">Piloto do Redmi. Compare os roteiros, registre seu motivo e só então gere a prévia da direção escolhida.</p></div></div>
+  <p id="maya-direction-status" class="hint" role="status"></p>
+  <div id="maya-direction-body"></div>
+ </section>`:''}
 <p id="cr-status" role="status"></p>
 <div id="cr-epc-bar" class="agent-actions" style="flex-wrap:wrap;gap:8px;margin-bottom:14px"></div>
 
