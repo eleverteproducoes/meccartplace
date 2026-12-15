@@ -2926,3 +2926,59 @@ test('Maya e Pesquisa recebem referências auditáveis pelas entradas reais sem 
   assert.equal((await d.prepare("SELECT COUNT(*) AS n FROM marketing_campaigns WHERE status='active'").first()).n,0);
  }finally{d.close();}
 });
+
+test('Preview cron runs Lívia with the duplicate guard and recovers from Gemini 503', async t => {
+ const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture',REVIEW_DEDUP_PREVIEW:'1',MELI_OAUTH_ORIGIN:REVIEW_PREVIEW};
+ const calls=[];
+ const payload={candidates:[{content:{parts:[{text:'{"title":"Pesquisa retomada","summary":"Dados observados, sem inferir vendas."}'}]}}]};
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  if(new URL(url).hostname!=='generativelanguage.googleapis.com' || !String(url).endsWith(':generateContent'))return new Response(null,{status:404});
+  const input=JSON.parse(opts.body);
+  if(!input.systemInstruction.parts[0].text.includes('Pesquisadora de curadoria'))return Response.json(payload);
+  calls.push({model:/models\/([^:]+)/.exec(url)[1],input});
+  if(calls.length<3)return new Response(null,{status:404});
+  if(calls.length===3)return new Response(null,{status:503});
+  return Response.json(payload);
+ });
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=CASE WHEN id='researcher' THEN 1 ELSE 0 END").run();
+  const out=await runTeamRound(env,'scheduled');
+  assert.equal(out.find(x=>x.id==='researcher')?.title,'Pesquisa retomada');
+  assert.equal(calls.length,4);
+  assert.equal(calls[2].model,calls[3].model);
+  assert.match(calls[3].input.systemInstruction.parts[0].text,/não novas recomendações/);
+  assert.equal((await d.prepare("SELECT status FROM ai_worker_runs WHERE source='scheduled'").first()).status,'ok');
+ }finally{d.close();}
+});
+
+test('Lívia records Gemini overload as deferred, honors Retry-After, and does not retry 403', async t => {
+ const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
+ const d=db(),env={TRAFFIC_DB:d,GEMINI_API_KEY:'fixture',REVIEW_DEDUP_PREVIEW:'1',MELI_OAUTH_ORIGIN:REVIEW_PREVIEW};
+ const calls=[];
+ let status=503, retryAfter=null;
+ t.mock.method(globalThis,'fetch',async(url)=>{
+  if(new URL(url).hostname!=='generativelanguage.googleapis.com' || !String(url).endsWith(':generateContent'))return new Response(null,{status:404});
+  calls.push(url);
+  return new Response(null,{status,headers:retryAfter?{'Retry-After':retryAfter}:{}});
+ });
+ try{
+  await ensureTeam(d);
+  await d.prepare("UPDATE ai_agents SET enabled=CASE WHEN id='researcher' THEN 1 ELSE 0 END").run();
+  const out=await runTeamRound(env,'scheduled');
+  const deferred=out.find(x=>x.id==='researcher');
+  assert.equal(calls.length,4);
+  assert.equal(deferred.status,'warning');assert.equal(deferred.deferred,true);
+  assert.match(deferred.detail,/Etapa de análise não concluída/);
+  assert.equal((await d.prepare("SELECT status FROM ai_worker_runs WHERE source='scheduled'").first()).status,'warning');
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM ai_proposals').first()).n,0);
+  calls.length=0;retryAfter='60';
+  assert.equal((await runAgent(env,'researcher')).deferred,true);
+  assert.equal(calls.length,3);
+  calls.length=0;status=403;
+  const denied=await runAgent(env,'researcher');
+  assert.equal(denied.status,'error');assert.match(denied.detail,/HTTP 403/);
+  assert.equal(calls.length,1);
+ }finally{d.close();}
+});
