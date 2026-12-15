@@ -123,7 +123,6 @@ function render(key){
  const fmt=$('format');fmt.replaceChildren(...n.formats.map(([id,label])=>new Option(label,id)));
  fmt.value=formatByChannel[key]||n.formats[0][0];renderFormat();
  if(!fromPanel)$('mode').textContent=linked?'Perfil disponível em nova aba · A peça abaixo é uma simulação.':'Moldura de simulação · Nenhum perfil foi confirmado aqui.';
- $('campaign').hidden=key!=='instagram';
  renderLive();
  if(view==='live'&&status==='ok'&&!live[key]&&['instagram','facebook','youtube','whatsapp'].includes(key))loadLive(key);
 }

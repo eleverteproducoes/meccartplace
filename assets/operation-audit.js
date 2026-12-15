@@ -5,7 +5,7 @@ let data,busy=false;
 function render(d){
  const c=d.config,blocked=c.emergency_stop!==0;
  const issues=d.results.filter(r=>r.count>0).length,unknown=d.results.filter(r=>r.count===null).length;
- $('link').textContent='Auditoria · '+issues+' com alerta · '+unknown+' indisponíveis';
+ $('summary').textContent='Auditoria · '+issues+' com alerta · '+unknown+' indisponíveis';
  $('status').textContent=fmt(d.now)+' · São Paulo · '+d.results.length+' verificações';
  $('results').replaceChildren(...d.results.sort((a,b)=>(b.count??0)-(a.count??0)).map(r=>{
  const link=node('a','');link.href=r.href;
@@ -33,7 +33,7 @@ async function load(action){
  data=await r.json();render(data);
  }catch{
  $('status').textContent='Não foi possível confirmar o estado. Verifique novamente antes de agir.';
- $('link').textContent='Auditoria · Atualização indisponível';
+ $('summary').textContent='Auditoria · Atualização indisponível';
  $('state').textContent='Estado não confirmado';$('results').replaceChildren();
  }finally{busy=false;$('refresh').disabled=false}
 }
