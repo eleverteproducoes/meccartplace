@@ -195,5 +195,9 @@ test('Windows can diagnose Storage without an admin cookie or exposing secret va
   const connected=await onRequestGet({env:config,request:req(preview,key)});
   assert.equal(connected.status,200);
   assert.deepEqual(await connected.json(),{enabled:true,storage:'connected',bucket:{private:true,limitBytes:6000000}});
+  globalThis.fetch=async()=>new Response('private response body',{status:403});
+  const forbidden=await onRequestGet({env:config,request:req(preview,key)});
+  assert.equal(forbidden.status,503);
+  assert.deepEqual(await forbidden.json(),{enabled:false,storage:'provider_response',upstreamStatus:403});
  }finally{globalThis.fetch=original;}
 });

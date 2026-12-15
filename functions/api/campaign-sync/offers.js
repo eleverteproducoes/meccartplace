@@ -15,6 +15,11 @@ export const onRequestGet=async context=>{
   const bucket=await campaignStorage(env).checkBucket();
   return packageReply({enabled:true,storage:'connected',bucket});
  }catch(error){
-  return packageReply({enabled:false,storage:error.code==='storage_bucket_policy'?'bucket_policy':'unavailable'},503);
+  const reason=error.code==='storage_bucket_policy'?'bucket_policy':
+   error.code==='storage_network'?'network_or_timeout':
+   error.code==='storage_bucket_unreachable'?'provider_response':'unavailable';
+  const upstreamStatus=error.upstreamStatus;
+  return packageReply({enabled:false,storage:reason,
+   ...(Number.isSafeInteger(upstreamStatus)&&upstreamStatus>=400&&upstreamStatus<=599?{upstreamStatus}:{})},503);
  }
 };
