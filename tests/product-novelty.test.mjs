@@ -98,3 +98,15 @@ test('Descoberta registra um representante e uma consulta posterior não o conta
  assert.equal(sql.prepare('SELECT count(*) AS n FROM opportunity_radar_items').get().n,1);
  assert.equal(sql.prepare('SELECT count(*) AS n FROM opportunity_radar_observations').get().n,2);
 });
+
+test('Fluxo sinaliza oferta repetida já existente, mantendo o link para sua decisão',async()=>{
+ const {flowBoard}=await import('../lib/marketing-flow.js');
+ const now=Date.parse('2026-12-15T14:00:00-03:00');
+ const product={id:'redmi',name:'Redmi Buds 6 Play',visible:true};
+ const board=flowBoard({campaigns:[{id:'existing',target:product.id,channel:'instagram',status:'active',name:'Campanha existente'}],
+  proposals:[{id:'ig-draft-2026-12-15-redmi',kind:'campaign_draft',status:'awaiting_review',title:'Redmi novamente',payload_json:JSON.stringify({productId:'redmi',day:'2026-12-15'})}],
+  products:[product],jobs:[],proofs:[],now,groupRepeat:true});
+ assert.equal(board.review.count,0);
+ assert.equal(board.blocked.items[0].label,'Oferta repetida ou vencida');
+ assert.match(board.blocked.items[0].href,/ig-draft-2026-12-15-redmi/);
+});
