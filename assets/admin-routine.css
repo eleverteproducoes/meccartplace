@@ -29,3 +29,36 @@
  .routine-copy-status{margin:8px 0 0}
  .routine-copy-text{margin-top:8px}
 }
+/* Preview: concise price cards and unboxed price provenance. */
+.mc-admin-preview :is(#cmp-list,#offer-compare-list) .clean-card p{margin:0}
+.mc-admin-preview :is(#cmp-list,#offer-compare-list) .clean-card .clean-card-details p{margin-block:6px}
+.mc-admin-preview :is(#cmp-list,#offer-compare-list) .clean-card .routine-evidence{margin:0}
+.mc-admin-preview :is(#cmp-list,#offer-compare-list) .clean-card :is([data-evidence=origin] dd,dd[data-state=unknown]){
+ padding:0;border:0;border-radius:0;background:transparent;color:var(--muted);font-weight:550;
+}
+.mc-admin-preview #ofertas-vitrine .routine-offer-table{display:block;width:100%;margin:0}
+.mc-admin-preview #ofertas-vitrine .routine-offer-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.mc-admin-preview #offer-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.mc-admin-preview #offer-rows .clean-offer-row{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;align-items:start;gap:12px;
+ min-width:0;padding:clamp(12px,2vw,18px);border:1px solid var(--line);border-radius:12px;background:var(--surface);
+}
+.mc-admin-preview #offer-rows .clean-offer-row td{display:block;padding:0!important;border:0!important;min-width:0;overflow-wrap:anywhere}
+.mc-admin-preview #offer-rows .clean-offer-row td:first-child{grid-column:1/-1;font-size:1rem;font-weight:750}
+.mc-admin-preview #offer-rows .clean-offer-row td:nth-child(2){grid-column:1/-1}
+.mc-admin-preview #offer-rows .clean-offer-row td:nth-child(5){grid-column:1/-1}
+.mc-admin-preview #offer-rows .clean-offer-row td:last-child{grid-column:1/-1;display:flex!important;flex-wrap:wrap}
+.mc-admin-preview #offer-rows .clean-offer-row :is(td:nth-child(2),td:nth-child(5)) .routine-card-label{display:none!important}
+.mc-admin-preview #offer-rows .clean-offer-row :is(td:nth-child(3),td:nth-child(4)) .routine-card-label{
+ display:block!important;color:var(--muted);font-weight:650;font-size:.75rem;margin:0 0 4px;
+}
+@media(max-width:760px){
+ .mc-admin-preview #offer-rows{grid-template-columns:minmax(0,1fr)}
+ .mc-admin-preview :is(#cmp-list,#offer-compare-list,#offer-rows) .clean-card-actions{display:grid!important;grid-template-columns:minmax(0,1fr)}
+ .mc-admin-preview #offer-rows .clean-offer-row td:last-child{display:grid!important}
+}
+
+/* Reserve the second badge for trust. The origin stays readable as text before the actions. */
+.mc-admin-preview .routine-evidence :is([data-evidence=origin] dd,dd[data-state=unknown]) {
+ padding:0;border:0;border-radius:0;background:transparent;color:var(--muted);font-weight:550;
+}

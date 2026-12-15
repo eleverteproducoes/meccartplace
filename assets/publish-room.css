@@ -283,3 +283,21 @@
 .pub-decision-row{padding:.85rem 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
 .pub-decision-row h3{font-size:1.05rem;margin-bottom:.3rem}
 .pub-decision-row .actions{flex-wrap:wrap}
+
+/* Preview: rotina e histórico preservam os seletores e registros existentes. */
+#pub-decisions-list{display:grid;gap:.65rem}
+#pub-decisions-list .pub-decision-row.clean-card{padding:clamp(.85rem,2vw,1.15rem)}
+#pub-decisions-list .pub-decision-row .clean-card-value{font-size:clamp(1.1rem,2.15vw,1.5rem);margin:0}
+#pub-decisions-list .clean-card-actions > .clean-card-details{min-width:0;max-width:100%;margin:0}
+#pub-decisions-filters{align-items:start;margin-block:.65rem}
+#pub-decisions-filters .clean-card-details{margin:0}
+#pub-decisions-status:empty,#pt-status:empty{display:none}
+:is(#decisoes-publicacao,#canais-publicacao) .routine-evidence{gap:.35rem .8rem;margin:0}
+:is(#decisoes-publicacao,#canais-publicacao) .routine-evidence [data-evidence="origin"] dd{background:transparent;border:0;border-radius:0;padding:0;color:var(--text)}
+#historico-publicacao .pt-piece.clean-card{width:100%;margin-block:.35rem}
+#historico-publicacao .pt-track .clean-card-details{flex:0 0 100%}
+#historico-publicacao .pt-track .clean-card-details[open] > .pt-event{margin:.35rem .35rem 0 0}
+#historico-publicacao .pt-status-line{font-variant-numeric:tabular-nums}
+#agendamentos #pub-queue:has(> .clean-card, > .clean-card-details, > .clean-status-line),
+#agendamentos #pub-queue > .clean-card-details[open]{display:grid;gap:.65rem}
+#agendamentos #pub-queue > .clean-card-details[open] > .clean-card{margin-top:.65rem}

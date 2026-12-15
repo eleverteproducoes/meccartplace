@@ -78,3 +78,55 @@
 .desk-table time {font-variant-numeric:tabular-nums}
 @media(max-width:1160px){.desk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.desk-grid .desk-section:last-child{grid-column:1/-1}}
 @media(max-width:760px){.desk-grid{grid-template-columns:minmax(0,1fr)}.desk-grid .desk-section:last-child{grid-column:auto}}
+
+/* The Preview overview leads with decisions and the compact flyover, not diagnostics. */
+.dashboard-clean>.dashboard-header {margin-block:0;padding:6px 0 12px;align-items:center}
+.dashboard-clean .dashboard-title h1 {margin:0;font-size:clamp(1.65rem,3.4vw,2.3rem);line-height:1.16}
+.dashboard-clean .dashboard-eyebrow {margin-bottom:4px}
+.dashboard-clean .command-quick {margin-bottom:12px}
+.dashboard-clean .command-action.clean-card {padding:12px 14px;gap:7px;min-height:0}
+.dashboard-clean .command-count.clean-card-value {display:block;padding:0;text-align:left;background:none;color:var(--text);font-size:1.55rem;border-radius:0}
+.dashboard-clean .command-count.clean-card-value[data-state=unavailable]{background:none;color:var(--muted)}
+.dashboard-clean .command-action[data-quick-empty] .command-count {font-size:1.15rem}
+.dashboard-clean .command-action-detail {font-size:.83rem}
+.dashboard-clean .dashboard-funnel {margin:0 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.dashboard-clean .dashboard-funnel h2 {margin:0;font-size:1rem}
+.dashboard-clean .dashboard-funnel .hint {margin:2px 0;font-size:.78rem}
+.dashboard-clean .dashboard-funnel-strip {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;list-style:none;padding:0;margin:8px 0}
+.dashboard-clean .dashboard-funnel-strip a {
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;padding:6px 8px;
+ border-radius:8px;background:var(--background);color:var(--text);font-size:.83rem;text-decoration:none;
+}
+.dashboard-clean .dashboard-funnel-strip a:hover {text-decoration:underline}
+.dashboard-clean .dashboard-funnel .panel-header {margin:0}
+.dashboard-clean .desk-quiet {background:none;border-color:transparent;box-shadow:none;padding:0}
+.dashboard-clean .desk-quiet h3 {font-size:.9rem;margin:0 0 4px}
+.dashboard-clean .desk-clean-list>li.clean-card {padding:12px 0;gap:8px;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.dashboard-clean .desk-clean-list>li:last-child {border-bottom:0}
+.dashboard-clean .desk-clean-list .clean-card-value {font-size:1.06rem}
+.dashboard-clean .desk-clean-list .clean-card-actions {justify-content:flex-start}
+.dashboard-clean .desk-clean-list .btn-primary {text-decoration:none;color:var(--accent-contrast)}
+.dashboard-clean .desk-changes-details .desk-table-wrap {max-height:18rem}
+.dashboard-clean .dashboard-operation-rail {margin-bottom:12px}
+.dashboard-clean #trafego .dashboard-periods {margin:0 0 10px}
+@media(max-width:760px){
+ .dashboard-clean .command-quick {gap:6px}
+ .dashboard-clean .command-action.clean-card {padding:8px 10px;gap:4px}
+ .dashboard-clean .command-count.clean-card-value {font-size:1.28rem}
+ .dashboard-clean .command-action-label strong {font-size:.88rem}
+ .dashboard-clean .command-action-detail {font-size:.78rem}
+ .dashboard-clean .dashboard-funnel {padding:8px 10px}
+ .dashboard-clean .dashboard-funnel-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dashboard-clean .dashboard-funnel-strip :is(a,.clean-badge) {font-size:.72rem}
+}
+.dashboard-clean .command-quick {align-items:start}
+.dashboard-clean .command-action[data-quick-empty] {grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.dashboard-clean .command-action[data-quick-empty] .command-action-detail {display:none}
+.dashboard-clean .operator-quiet h3 {margin:0;font-size:.9rem;font-weight:650}
+.dashboard-clean .operator-quiet .operator-more {margin:0}
+.dashboard-clean #audit-results {display:grid;gap:8px}
+.dashboard-clean #audit-results .clean-card :is(a,small) {display:inline-flex;text-decoration:none}
+.dashboard-clean #audit-results .audit-resolved li {margin:4px 0}
+.dashboard-clean #audit-results .audit-resolved>summary {display:list-item;width:auto}
+.dashboard-clean #auditoria .panel>.clean-card-actions {margin-bottom:12px}
+.mc-admin-preview .dashboard-clean>.panel-guide {display:none}

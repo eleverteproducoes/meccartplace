@@ -832,12 +832,19 @@
     const qBox = $('pub-queue');
     if (!qBox) return;
     qBox.replaceChildren();
+    const clean=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+    const clear=()=>{const line=el('p','clean-status-line','✓ Sem pendências');line.dataset.cleanTone='ready';qBox.append(line);};
     if (!items.length) {
-      qBox.append(el('p', 'hint', 'Nenhuma publicação agendada na fila.'));
+      if(clean)clear();else qBox.append(el('p', 'hint', 'Nenhuma publicação agendada na fila.'));
       return;
     }
-    for (const item of items) {
-      const row = el('div', 'pub-check-item');
+    const resolved=clean?items.filter(item=>['cancelled','published'].includes(item.status)):[];
+    const active=clean?items.filter(item=>!resolved.includes(item)):items;
+    const history=el('details','route-options clean-card-details');
+    history.append(el('summary','','Resolvidos · '+resolved.length));
+    if(clean&&!active.length)clear();
+    for (const item of [...active,...resolved]) {
+      const row = el('div', clean?'clean-card':'pub-check-item');
       const stClass = item.status === 'published' ? 'ok' : item.status === 'error' ? 'fail' : 'ok';
       const stLabel = item.status === 'published' ? 'PUBLICADO' : item.status === 'error' ? 'ERRO' : item.status === 'cancelled' ? 'CANCELADO' : 'RETIDO';
       const badge = el('span', `pub-check-badge ${stClass}`, stLabel);
@@ -847,7 +854,20 @@
         el('strong', '', `${item.title} · ${item.target}`),
         el('p', 'feed-detail', `${new Date(item.scheduled_at).toLocaleString('pt-BR')}${item.result_note ? ` — ${item.result_note}` : ''}`)
       );
-      row.append(badge, info);
+      const actions=clean?el('div','actions clean-card-actions'):row;
+      if(clean){
+        const top=el('div','clean-card-top');
+        const stateLabels={published:'Publicado',cancelled:'Cancelado',held:'Retido',error:'Erro'};
+        const tones={published:'ready',cancelled:'waiting',held:'pending',error:'blocked'};
+        const stateBadge=el('span','clean-badge',stateLabels[item.status]||'Aguardando');
+        stateBadge.dataset.cleanTone=tones[item.status]||'waiting';
+        top.append(el('span','',item.target),stateBadge);
+        row.append(top,el('strong','clean-card-value',item.title));
+        const detail=el('details','route-options clean-card-details');
+        detail.append(el('summary','','Detalhes do registro'),el('p','hint',new Date(item.scheduled_at).toLocaleString('pt-BR')));
+        if(item.result_note)detail.append(el('p','hint',item.result_note));
+        actions.append(detail);row.append(actions);
+      }else row.append(badge,info);
       if (item.status === 'held') {
         const cancelBtn = el('button', 'btn btn-outline-secondary btn-sm', 'Cancelar');
         cancelBtn.type = 'button';
@@ -863,7 +883,7 @@
             cancelBtn.disabled = false;
           }
         };
-        row.append(cancelBtn);
+        if(clean)actions.prepend(cancelBtn);else actions.append(cancelBtn);
       } else if (['cancelled','published','error'].includes(item.status)) {
         const remove=el('button','btn btn-outline-danger btn-sm','Excluir da fila');
         remove.type='button';
@@ -879,10 +899,11 @@
             window.adminFeedback.set('pub-status',error.message,'error');
           }
         };
-        row.append(remove);
+        actions.append(remove);
       }
-      qBox.append(row);
+      (resolved.includes(item)?history:qBox).append(row);
     }
+    if(resolved.length)qBox.append(history);
   }
 
   document.addEventListener('admin-workspace-change', event => {

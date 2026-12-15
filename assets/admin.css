@@ -1105,3 +1105,54 @@ main > .card.panel::before, .workspace-page .card.panel::before {
 .command-count[data-state="unavailable"] {background:var(--background);color:var(--muted)}
 .command-action-detail {font-size:13px;color:var(--muted)}
 @media(max-width:760px) {.command-quick {grid-template-columns:minmax(0,1fr);gap:8px}.command-action {min-height:56px}}
+
+/* Preview: one semantic palette for status, evidence and movements. Labels never depend on color. */
+.mc-admin-preview {
+ --clean-ready-fg:#155535;--clean-ready-bg:#e9f5ed;--clean-ready-line:#b9dbc6;
+ --clean-pending-fg:#704400;--clean-pending-bg:#fff5dd;--clean-pending-line:#ebce8b;
+ --clean-blocked-fg:#8a1b35;--clean-blocked-bg:#ffedf0;--clean-blocked-line:#e9b8c3;
+ --clean-waiting-fg:#41454f;--clean-waiting-bg:#f0f1f3;--clean-waiting-line:#d7d9df;
+}
+.mc-admin-preview[data-bs-theme="dark"] {
+ --clean-ready-fg:#a9e5bd;--clean-ready-bg:#1d382b;--clean-ready-line:#386747;
+ --clean-pending-fg:#ffda99;--clean-pending-bg:#43331c;--clean-pending-line:#725822;
+ --clean-blocked-fg:#ffb7c6;--clean-blocked-bg:#482934;--clean-blocked-line:#794052;
+ --clean-waiting-fg:#e0e2e9;--clean-waiting-bg:#30313a;--clean-waiting-line:#525461;
+}
+.mc-admin-preview [data-clean-tone="ready"] {--clean-fg:var(--clean-ready-fg);--clean-bg:var(--clean-ready-bg);--clean-line:var(--clean-ready-line)}
+.mc-admin-preview [data-clean-tone="pending"] {--clean-fg:var(--clean-pending-fg);--clean-bg:var(--clean-pending-bg);--clean-line:var(--clean-pending-line)}
+.mc-admin-preview [data-clean-tone="blocked"] {--clean-fg:var(--clean-blocked-fg);--clean-bg:var(--clean-blocked-bg);--clean-line:var(--clean-blocked-line)}
+.mc-admin-preview [data-clean-tone="waiting"] {--clean-fg:var(--clean-waiting-fg);--clean-bg:var(--clean-waiting-bg);--clean-line:var(--clean-waiting-line)}
+.mc-admin-preview .clean-card {
+ display:grid;align-content:start;gap:10px;min-width:0;padding:clamp(12px,2vw,18px);
+ border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:none;
+}
+.mc-admin-preview .clean-card-top {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;min-width:0}
+.mc-admin-preview .clean-card-top :is(h2,h3,h4,strong) {margin:0;font-size:.98rem;line-height:1.35;overflow-wrap:anywhere}
+.mc-admin-preview .clean-card-value {
+ margin:0;color:var(--text);font-weight:700;font-size:clamp(1.15rem,2.3vw,1.65rem);
+ line-height:1.18;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.mc-admin-preview .clean-card-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.mc-admin-preview .clean-card-details {min-width:0;font-size:.88rem;color:var(--muted)}
+.mc-admin-preview .clean-card-details>summary {width:fit-content;max-width:100%;color:var(--text);cursor:pointer;font-weight:590}
+.mc-admin-preview .clean-card-details[open]>summary {margin-bottom:8px}
+.mc-admin-preview :is(.clean-badge,.clean-status-line) {
+ color:var(--clean-fg,var(--text));background:var(--clean-bg,var(--background));border:1px solid var(--clean-line,var(--line));
+}
+.mc-admin-preview .clean-badge {
+ display:inline-flex;align-items:center;max-width:100%;width:fit-content;padding:3px 8px;border-radius:999px;
+ font-size:.76rem;line-height:1.4;font-weight:660;overflow-wrap:anywhere;
+}
+.mc-admin-preview .clean-status-line {
+ display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:5px 12px;
+ min-height:36px;border-radius:8px;padding:6px 10px;font-size:.86rem;box-shadow:none;
+}
+.mc-admin-preview .clean-status-line a {color:inherit}
+.mc-admin-preview .clean-price-change {color:var(--clean-fg,var(--muted));font-size:.88rem;font-weight:650;font-variant-numeric:tabular-nums}
+@media(max-width:760px){
+ .mc-admin-preview .clean-card-actions>.btn {min-height:44px;min-width:0;max-width:100%;white-space:normal;text-align:center}
+ .mc-admin-preview .clean-card-details>summary {min-height:32px;padding-block:4px}
+}
+.mc-admin-preview .clean-value-row {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;min-width:0}
+.mc-admin-preview .clean-value-row .clean-price-change {margin:0}

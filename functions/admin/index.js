@@ -1,61 +1,14 @@
 import { PANEL_PREVIEW, previewQuickActions } from '../../assets/panel-navigation-model.js';
 import { operationRail } from '../../lib/operation-nav.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
-export function onRequestGet({request}={}) {
-  const preview = request?.url && new URL(request.url).origin === PANEL_PREVIEW;
-  return new Response(`<!doctype html>
-<html lang="pt-BR" data-bs-theme="light">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${preview?'Comando':'Painel de controle'} | MECCARTPLACE</title>
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
-<link rel="stylesheet" href="/assets/admin.css">
-<link rel="stylesheet" href="/assets/executive.css">
-<link rel="stylesheet" href="/assets/dashboard.css">
-${preview ? '<script type="module" src="/assets/admin-workdesk.js"></script>' : ''}
-<script src="/assets/operation-audit.js" type="module"></script>
-<script src="/assets/admin.js" defer></script>
-<script src="/assets/operator-queue.js" type="module"></script>
-<script src="/assets/admin-funnel.js" defer></script><script src="/assets/admin-theme.js"></script></head>
-<body class="layout-fluid">
-${sidebar('/admin',{appPreview:preview})}
-<main id="visao-geral">
-  <header class="page-header dashboard-header">
-    <div class="dashboard-title">
-      <p class="dashboard-eyebrow">MECCARTPLACE · CENTRAL DE GESTÃO</p>
-      <h1>${preview?'Comando':'Painel de controle'}</h1>
-      <p class="dashboard-intro">Acompanhe operação, aprovações, tráfego e ações pendentes em um só lugar.</p>
-      <p id="status" class="dashboard-live" role="status">Carregando indicadores…</p>
-    </div>
-    <fieldset class="periods dashboard-periods">
+const trafficPeriods=`<fieldset class="periods dashboard-periods">
       <legend>Período dos indicadores de tráfego</legend>
       <label><input type="radio" name="period" value="1"><span>1 h</span></label>
       <label><input type="radio" name="period" value="6"><span>6 h</span></label>
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
-    </fieldset>
-  </header>
-${preview?`<nav class="command-quick" id="command-quick" aria-label="Ações rápidas do Comando">
- ${previewQuickActions.map(({key,title,href,detail})=>`<a class="command-action" href="${href}" data-quick-action="${key}">
-  <span class="command-action-label"><strong>${title}</strong><span class="command-count" data-quick-count aria-live="polite">…</span></span>
-  <span class="command-action-detail" data-quick-detail>${detail}</span></a>`).join('')}
- </nav>`:''}
-${preview?operationRail(''):''}
-${workspaceLinks([...(preview ? [['acoes','O que fazer agora']] : []),['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
-
-${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title">
-  <header class="desk-heading"><div><p class="dashboard-eyebrow">CENTRAL DE AÇÕES</p><h2 id="desk-title">O que fazer agora</h2>
-  <p id="desk-status" role="status" class="hint">Buscando evidências e revisões…</p></div>
-  <button type="button" id="desk-refresh" class="btn btn-outline-secondary">Atualizar fila</button></header>
-  <div class="desk-grid">
-   <section class="card panel desk-section"><h3>O que revisar</h3><div id="desk-review"><p class="hint">Carregando…</p></div></section>
-   <section class="card panel desk-section"><h3>O que está bloqueado</h3><div id="desk-blocked"><p class="hint">Carregando…</p></div></section>
-   <section class="card panel desk-section"><h3>O que mudou</h3><div id="desk-changes"><p class="hint">Carregando…</p></div></section>
-  </div>
-  <p class="hint"><a class="desk-link" href="/admin/sala#fila-de-decisoes">Ver todas as decisões no Conselho</a></p>
- </section>` : ''}
-    <section class="card panel funnel-card" ${preview ? 'data-workspace-for="comando"' : ''} id="funil-operacional" aria-label="Funil guiado de operação">
+    </fieldset>`;
+const trafficStatus='<p id="status" class="dashboard-live" role="status">Carregando indicadores…</p>';
+const legacyFunnel=`    <section class="card panel funnel-card" id="funil-operacional" aria-label="Funil guiado de operação">
     <div class="panel-header">
       <div>
         <h2>Funil guiado · Da coleta à publicação</h2>
@@ -86,10 +39,77 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
         <div class="funnel-step-top"><span class="funnel-num">ETAPA 04</span><span class="funnel-badge status-badge status-badge--insufficient">Aguardando 1–3</span></div>
         <h3>Criativo &amp; Publicação</h3>
         <p class="funnel-detail">Libera material da Maya e Sala de Publicação após aprovação das etapas anteriores.</p>
-        ${preview?'':'<a class="btn btn-primary btn-sm" href="/admin/publicacao">Ir para publicação</a>'}
+        <a class="btn btn-primary btn-sm" href="/admin/publicacao">Ir para publicação</a>
       </article>
     </div>
   </section>
+`;
+const steps=[
+ ['Coleta','/admin/ofertas#ofertas-vitrine','O histórico registra checagens de ofertas, sem repetir a mesma cotação no mesmo dia.'],
+ ['Análise','/admin/financeiro?aba=inteligencia#prioridades','O parecer usa os registros disponíveis. A busca paga não é usada neste fluxo.'],
+ ['Aprovação','/admin/aprovacoes#propostas','Cada proposta requer revisão e, quando aplicável, dados do anúncio conferidos.'],
+ ['Publicação','/admin/publicacao#decisoes-publicacao','Só versões liberadas seguem para a escolha de canal.'],
+];
+const compactFunnel=()=>`<section class="dashboard-funnel" id="funil-operacional" aria-label="Funil guiado de operação">
+ <div class="panel-header"><div><h2>Funil da operação</h2><p id="funnel-summary" class="hint" role="status">Verificando…</p></div>
+ <button type="button" id="funnel-refresh" class="btn btn-outline-secondary btn-sm">Atualizar funil</button></div>
+ <ol class="dashboard-funnel-strip">${steps.map(([label,href],i)=>`<li data-funnel-step="${i+1}" data-state="idle">
+ <a href="${href}"><strong>${label}</strong><span class="funnel-badge clean-badge" data-clean-tone="waiting">Verificando…</span></a></li>`).join('')}</ol>
+ <details class="clean-card-details"><summary>Como funciona</summary><ul>
+ ${steps.map(([label,,hint],i)=>`<li><strong>${label}:</strong> <span id="funnel-note-${i+1}">${hint}</span></li>`).join('')}</ul></details>
+</section>`;
+
+export function onRequestGet({request}={}) {
+  const preview = request?.url && new URL(request.url).origin === PANEL_PREVIEW;
+  return new Response(`<!doctype html>
+<html lang="pt-BR" data-bs-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${preview?'Comando':'Painel de controle'} | MECCARTPLACE</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
+<link rel="stylesheet" href="/assets/admin.css">
+<link rel="stylesheet" href="/assets/executive.css">
+<link rel="stylesheet" href="/assets/dashboard.css">
+${preview ? '<script type="module" src="/assets/admin-workdesk.js"></script>' : ''}
+<script src="/assets/operation-audit.js" type="module"></script>
+<script src="/assets/admin.js" defer></script>
+<script src="/assets/operator-queue.js" type="module"></script>
+<script src="/assets/admin-funnel.js" defer></script><script src="/assets/admin-theme.js"></script></head>
+<body class="layout-fluid">
+${sidebar('/admin',{appPreview:preview})}
+<main id="visao-geral"${preview?' class="dashboard-clean"':''}>
+  <header class="page-header dashboard-header">
+    <div class="dashboard-title">
+      <p class="dashboard-eyebrow">MECCARTPLACE · CENTRAL DE GESTÃO</p>
+      <h1>${preview?'Comando':'Painel de controle'}</h1>
+${preview?'':'<p class="dashboard-intro">Acompanhe operação, aprovações, tráfego e ações pendentes em um só lugar.</p>'}
+      ${preview?'':trafficStatus}
+    </div>
+    ${preview?'':trafficPeriods}
+  </header>
+${preview?`<nav class="command-quick" id="command-quick" aria-label="Ações rápidas do Comando">
+ ${previewQuickActions.map(({key,title,href,detail})=>`<a class="command-action clean-card" href="${href}" data-quick-action="${key}">
+  <span class="command-action-label clean-card-top"><strong>${title}</strong><span class="clean-badge" data-quick-state data-clean-tone="waiting">Carregando</span></span>
+  <span class="command-count clean-card-value" data-quick-count aria-live="polite">…</span>
+  <span class="command-action-detail" data-quick-detail>${detail}</span></a>`).join('')}
+ </nav>`:''}
+${preview?compactFunnel():''}
+${workspaceLinks([...(preview ? [['acoes','O que fazer agora']] : []),['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
+
+${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title">
+  <header class="desk-heading"><div><p class="dashboard-eyebrow">CENTRAL DE AÇÕES</p><h2 id="desk-title">O que fazer agora</h2>
+  <p id="desk-status" role="status" class="hint">Buscando evidências e revisões…</p></div>
+  <button type="button" id="desk-refresh" class="btn btn-outline-secondary">Atualizar fila</button></header>
+  <div class="desk-grid">
+   <section class="card panel desk-section"><h3>O que revisar</h3><div id="desk-review"><p class="hint">Carregando…</p></div></section>
+   <section class="card panel desk-section"><h3>O que está bloqueado</h3><div id="desk-blocked"><p class="hint">Carregando…</p></div></section>
+   <section class="card panel desk-section"><h3>O que mudou</h3><div id="desk-changes"><p class="hint">Carregando…</p></div></section>
+  </div>
+  <p class="hint"><a class="desk-link" href="/admin/sala#fila-de-decisoes">Ver todas as decisões no Conselho</a></p>
+ </section>` : ''}
+${preview?'':legacyFunnel}
   <section id="comando" aria-label="Centro de comando executivo">
     <div class="exec-top dashboard-command-head">
       <div><h2>Resumo da operação</h2><p id="exec-status" class="hint" role="status">Consolidando indicadores…</p></div>
@@ -108,7 +128,7 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
     <section class="card panel"><h2>O que precisa de atenção</h2><div id="exec-actions"></div></section>
     <section class="card panel"><h2>Oportunidades e decisões</h2><div id="exec-next"></div></section>
     </div>
-    <p class="hint mt-3">O período do topo controla apenas os dados de tráfego e produtos. As comissões e despesas seguem o mês de caixa em São Paulo.</p>
+    <p class="hint mt-3">O período de tráfego não altera o mês de caixa em São Paulo.</p>
   </section>
   <section id="auditoria">
     <div class="exec-top"><div><h2>Auditoria interna</h2><p class="hint" role="status" id="audit-status">Consultando verificações…</p><p class="hint" id="audit-summary"></p></div><button type="button" id="audit-refresh" class="btn btn-outline-secondary">Verificar agora</button></div>
@@ -117,14 +137,19 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
      <section class="card panel">
       <h2>Recuperação de métricas</h2>
       <p id="audit-state" class="mt-2"></p>
-      <p>Recupera até 10 registros ausentes por ciclo a partir do diário de 80 execuções. Preserva avaliações existentes. Uma avaliação perdida ou a orientação usada pelo agente não podem ser reconstruídas pelo diário.</p>
+${preview?`      <div class="clean-card-actions"><button id="audit-toggle" class="btn btn-outline-secondary" disabled>Configurar recuperação</button><button id="audit-repair" class="btn btn-primary" disabled>Recuperar agora</button></div>
+      <details class="clean-card-details"><summary>Como funciona</summary><p>Recupera até 10 registros ausentes por ciclo a partir do diário de 80 execuções. Preserva avaliações existentes. O diário não recupera avaliações nem a orientação usada pelo agente.</p>
+      <p>O freio de emergência bloqueia reparos. As demais ocorrências exigem revisão humana.</p></details>
+      <details class="clean-card-details"><summary>Histórico de ações</summary><div id="audit-history"></div></details>
+`:`      <p>Recupera até 10 registros ausentes por ciclo a partir do diário de 80 execuções. Preserva avaliações existentes. Uma avaliação perdida ou a orientação usada pelo agente não podem ser reconstruídas pelo diário.</p>
       <div class="d-flex flex-wrap gap-2"><button id="audit-toggle" class="btn btn-primary" disabled>Configurar recuperação</button><button id="audit-repair" class="btn btn-outline-secondary" disabled>Recuperar agora</button></div>
       <p class="hint mt-3">O freio de emergência bloqueia reparos. As demais ocorrências exigem revisão humana.</p>
-      
       <h3 class="mt-4">Histórico de ações</h3><div id="audit-history"></div>
-     </section>
+`}
+    </section>
     </div>
   </section>
+  ${preview?`<details class="clean-card-details dashboard-operation-rail" data-workspace-for="visao-operacional"><summary>Etapas da operação</summary>${operationRail('')}</details>`:''}
   <nav class="mc-flow" aria-label="Da oferta à divulgação" data-workspace-for="visao-operacional">
     <a href="/admin/editor#catalogo"><small>01</small>Produtos</a>
     <a href="/admin/ofertas#comparar"><small>02</small>Comparar ofertas</a>
@@ -178,9 +203,10 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
   </div>
   <section class="card panel chart" id="trafego">
     <div class="panel-header">
-      <div><h2>Tráfego ao longo do tempo</h2><p id="chart-period">Horário de São Paulo</p></div>
+      <div><h2>Tráfego ao longo do tempo</h2><p id="chart-period">Horário de São Paulo</p>${preview?trafficStatus:''}</div>
       <p class="legend"><span class="views">●</span> Visualizações <span class="clicks">●</span> Cliques</p>
     </div>
+    ${preview?trafficPeriods:''}
     <div class="chart-frame">
       <svg id="activity" viewBox="0 0 720 252" role="img" aria-label="Evolução de visualizações e cliques"></svg>
     </div>

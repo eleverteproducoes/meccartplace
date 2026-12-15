@@ -29,20 +29,37 @@ if(typeof document!=='undefined'&&get('acoes')){
   const target=get(id);target.replaceChildren();if(message)target.append(mk('p',message,'hint'));
   return target;
  }
- function renderList(id,rows,empty){
-  const target=reset(id,rows.length?'':empty);
-  if(!rows.length)return;
-  const list=mk('ul','','desk-list');
+ function emptyStatus(target,verified,message){
+  target.closest('.desk-section').classList.add('desk-quiet');
+  const line=mk('p',verified?'✓ '+message:message,'clean-status-line');
+  line.dataset.cleanTone=verified?'ready':'blocked';
+  target.append(line);
+ }
+ function renderList(id,rows,verified,error){
+  const target=reset(id);
+  target.closest('.desk-section').classList.remove('desk-quiet');
+  if(!rows.length){emptyStatus(target,verified,verified?'Sem pendências':error);return;}
+  const list=mk('ul','','desk-list desk-clean-list');
   for(const row of rows){
-   const li=mk('li');const a=mk('a',row.cta,'desk-link');a.href=row.path;
-   li.append(mk('span',row.label,'desk-badge'),mk('strong',row.title));
-   if(row.detail)li.append(mk('p',row.detail,'hint'));li.append(a);list.append(li);
+   const li=mk('li','','clean-card'),top=mk('div','','clean-card-top');
+   const badge=mk('span',id==='desk-blocked'?'Bloqueio':'Pendente','clean-badge');
+   badge.dataset.cleanTone=id==='desk-blocked'?'blocked':'pending';
+   top.append(mk('strong',row.label),badge);
+   const a=mk('a',row.cta,'btn btn-primary btn-sm desk-link');a.href=row.path;
+   const actions=mk('div','','clean-card-actions');actions.append(a);
+   if(row.detail){
+    const d=mk('details','','clean-card-details');d.append(mk('summary','Ver motivo'),mk('p',row.detail,'hint'));actions.append(d);
+   }
+   li.append(top,mk('p',row.title,'clean-card-value'),actions);list.append(li);
   }
   target.append(list);
  }
- function renderChanges(rows,empty){
-  const target=reset('desk-changes',rows.length?'':empty);
-  if(!rows.length)return;
+ function renderChanges(rows,verified){
+  const target=reset('desk-changes');
+  target.closest('.desk-section').classList.remove('desk-quiet');
+  if(!rows.length){emptyStatus(target,verified,verified?'Sem mudanças recentes':'Histórico indisponível ou incompleto.');return;}
+  const details=mk('details','','clean-card-details desk-changes-details');
+  details.append(mk('summary','Ver histórico · '+rows.length));
   const wrap=mk('div','','table-responsive desk-table-wrap');
   const table=mk('table','','table table-vcenter desk-table');
   const head=table.createTHead().insertRow();
@@ -54,7 +71,7 @@ if(typeof document!=='undefined'&&get('acoes')){
     const t=mk('time',Number.isFinite(x.time)?date.format(x.time):'—');if(Number.isFinite(x.time))t.dateTime=new Date(x.time).toISOString();
     tr.insertCell().append(t);
   }
-  wrap.append(table);target.append(wrap);
+  wrap.append(table);details.append(wrap);target.append(details);
  }
  async function refresh(){
   request?.abort();const controller=new AbortController();request=controller;
@@ -68,12 +85,12 @@ if(typeof document!=='undefined'&&get('acoes')){
   const [queue,council,changes]=await Promise.all(['/admin/operator-data','/admin/council-action-data','/admin/workdesk-data'].map(fetchJson));
   if(request!==controller)return;
   const view=buildDesk(queue,council,changes);
-  renderList('desk-review',view.review,queue?.reviews?'Nada aguardando revisão agora.':'Não foi possível consultar revisões.');
-  renderList('desk-blocked',view.blocked,council?'Nenhum bloqueio registrado nesta lista.':'Não foi possível consultar o Conselho.');
-  renderChanges(view.changes,changes&&!changes.partial?'Nada registrado nos últimos 7 dias.':'Histórico indisponível ou incompleto.');
+  renderList('desk-review',view.review,Boolean(queue?.reviews&&council),'Consulta de revisões incompleta.');
+  renderList('desk-blocked',view.blocked,Boolean(council&&queue?.agents),'Consulta de bloqueios incompleta.');
+  renderChanges(view.changes,Boolean(changes&&!changes.partial));
   status.textContent=queue?.reviews&&queue?.agents&&council&&changes&&!changes.partial
-    ? 'Fila atualizada. A abertura de um item não aprova nem publica nada.'
-    : 'Algumas evidências não puderam ser consultadas. Os dados exibidos continuam disponíveis.';
+    ? 'Fila atualizada.'
+    : 'Consulta parcial. Confira os avisos abaixo.';
   for(const id of regions)get(id).removeAttribute('aria-busy');button.disabled=false;
  }
  get('desk-refresh').addEventListener('click',refresh);

@@ -24,35 +24,62 @@ function render(){
     :winner?'Melhor custo-benefício entre '+eligible.length+' ofertas elegíveis · '+name(winner)+' · '+money(winner.cost)+
       (savings?' · Economia de '+money(savings)+' sobre a segunda colocada.':winner.total>eligible[1].total?' · Desempate pelo Score.':' · Desempate pelo prazo.')
     :eligible.length+' de 2 ofertas elegíveis necessárias. Confira preço, destino, frete e Score.';
-  el('missing').hidden=!data.unlinked||!data.offers.length;
+  if(routine){
+    const summary = !data.offers.length ? (data.unlinked?'Cotações sem link válido.':'Nenhum anúncio vinculado.')
+      : tied?'Empate entre as melhores ofertas.'
+      : winner?`${eligible.length} ofertas elegíveis. Melhor opção destacada.`
+      : eligible.length+' de 2 ofertas necessárias para recomendar.';
+    status.textContent=summary;
+    status.dataset.cleanTone=winner?'ready':!data.offers.length&&data.unlinked?'pending':'waiting';
+  }
+  el('missing').hidden=!data.unlinked||(!routine&&!data.offers.length);
   list.replaceChildren();
   const sorted=[...eligible,...data.offers.filter(o=>!eligible.includes(o))];
   for(const o of sorted){
-    const card=node('article','','card panel');
+    const card=node('article','','card panel'+(routine?' clean-card':''));
     const fresh=o.fresh && now-o.checked<=86400000;
     const reason=!fresh?'Cotação vencida':o.blocked?'Recomendação bloqueada':o.total!==null&&o.total<75?'Score abaixo de 75':
       o.verdict?.kind==='wait'?'Aguardar':!o.destination?'Informe o destino no Score':o.destination!==place.value?'Outro destino':o.total===null?'Score pendente':
       o===winner?'Recomendada':eligible.length===1?'Elegível':'Posição '+(eligible.indexOf(o)+1);
-    card.append(node('span',reason,'badge align-self-start '+(o===winner?'bg-green-lt':'bg-blue-lt')),
-      node('h3',name(o),'mt-3'),node('strong',money(o.cost),'fs-2'),
-      node('p','Produto '+money(o.amount)+' + frete '+money(o.freight)),
-      node('p','Score '+(o.total===null?'pendente':o.total+'/100')+' · '+(o.delivery==null?'Prazo pendente':o.delivery+' dias')+' · '+(o.destination||'Sem destino')),
-      node('p','Coleta em '+new Date(o.checked).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),'hint'));
-    if(fresh && o.verdict)card.append(node('strong',o.verdict.title),node('p',o.verdict.reason,'hint'));
-    if(o.reasons.length)card.append(node('p',o.reasons.join(' '),'hint'));
+    const details=node('details','','clean-card-details');
+    details.append(node('summary','Ver detalhes da oferta'));
     if(routine){
+      const header=node('div','','clean-card-top');
+      const title=node('h3',name(o));const ranked=eligible.indexOf(o);
+      const concise=!fresh?'Cotação vencida':reason.startsWith('Posição ')&&ranked<0?'Não elegível':reason;
+      const badge=node('span',concise,'clean-badge');
+      badge.dataset.cleanTone=o===winner?'ready':o.blocked?'blocked':!fresh||o.verdict?.kind==='wait'?'pending':'waiting';
+      header.append(title,badge);card.append(header);
+      const hasCost=Number.isSafeInteger(o.cost)&&o.cost>0;
+      const shown=hasCost?o.cost:o.amount;
+      const price=node('strong',money(shown),'clean-card-value');
+      const priceRow=node('div','','clean-value-row');priceRow.append(price);
+      if(o===winner&&Number.isSafeInteger(savings)&&savings>0){
+        const comparison=node('p',money(savings)+' a menos que a segunda colocada (com frete)','clean-price-change');
+        comparison.dataset.cleanTone='ready';priceRow.append(comparison);
+      }
+      card.append(priceRow,node('p',hasCost?'Total com frete':'Preço sem frete','hint'));
       const evidence=matchedErp(erp,{id:product.value,link:o.link,amount:o.amount,source:o.source,observation:o.observation});
       const checkedSeller=o.criteria?.[1]?.points;
-      const trust=evidence?.trustLabel||(o.fresh&&Number.isSafeInteger(checkedSeller)&&checkedSeller>=0&&checkedSeller<=100
+      const trust=evidence?.trustLabel||(fresh&&Number.isSafeInteger(checkedSeller)&&checkedSeller>=0&&checkedSeller<=100
         ?'Reputação avaliada: '+checkedSeller+'%':'');
-      card.append(evidencePanel({trust,origin:sourceText(evidence?.collector||o.source)},{mobileOnly:true}));
+      card.append(evidencePanel({trust,origin:sourceText(evidence?.collector||o.source)}));
+    }else{
+      card.append(node('span',reason,'badge align-self-start '+(o===winner?'bg-green-lt':'bg-blue-lt')),
+        node('h3',name(o),'mt-3'),node('strong',money(o.cost),'fs-2'));
     }
-    const actions=node('div','','quick-actions');
-    const link=node('a','Abrir anúncio ↗','btn btn-outline-secondary');
+    const detailBody=routine?details:card;
+    detailBody.append(node('p','Produto '+money(o.amount)+' + frete '+money(o.freight)),
+      node('p','Score '+(o.total===null?'pendente':o.total+'/100')+' · '+(o.delivery==null?'Prazo pendente':o.delivery+' dias')+' · '+(o.destination||'Sem destino')),
+      node('p','Coleta em '+new Date(o.checked).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}),'hint'));
+    if(fresh && o.verdict)detailBody.append(node('strong',o.verdict.title),node('p',o.verdict.reason,'hint'));
+    if(o.reasons.length)detailBody.append(node('p',o.reasons.join(' '),'hint'));
+    const actions=node('div','',routine?'clean-card-actions':'quick-actions');
+    const link=node('a','Abrir anúncio ↗',routine?'btn btn-primary':'btn btn-outline-secondary');
     link.href=o.link;link.target='_blank';link.rel='noopener noreferrer';
     actions.append(link);
     if(fresh){
-      const review=node('button','Avaliar no Score','btn btn-outline-primary');
+      const review=node('button','Avaliar no Score',routine?'btn btn-outline-secondary':'btn btn-outline-primary');
       review.type='button';
       review.onclick=()=>document.dispatchEvent(new CustomEvent('compare-review',{detail:{
         product:product.value,source:o.source,label:labels[o.source],observation:o.observation
@@ -60,6 +87,7 @@ function render(){
       actions.append(review);
     }
     card.append(actions);
+    if(routine)card.append(details);
     list.append(card);
   }
   const pending=data.offers.map(o=>o.checked+86400001-now).filter(ms=>ms>0);
@@ -78,6 +106,7 @@ async function load(){
   el('missing').hidden=true;
   place.disabled=true;
   status.textContent='Consultando anúncios…';
+  if(routine)status.dataset.cleanTone='waiting';
   try{
     if(!product.value){
       const site=await get('/admin/site');
@@ -100,7 +129,7 @@ async function load(){
     place.disabled=!locations.length;
     render();
   }catch{
-    if(id===requestId)status.textContent='Comparação indisponível. Tente atualizar.';
+    if(id===requestId){status.textContent='Comparação indisponível. Tente atualizar.';if(routine)status.dataset.cleanTone='blocked';}
   }
 }
 document.addEventListener('compare-product',e=>{

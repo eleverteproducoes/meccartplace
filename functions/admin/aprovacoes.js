@@ -5,9 +5,9 @@ import { councilApprovalsAssets,councilApprovalsView } from './sala.js';
 
 const views={
  propostas:context=>revisoes({...context,centralApprovals:true}),
- erp:()=>adminPanelPage({active:'/admin/erp',title:'Central de Aprovações',description:'Decisões do ERP e conferência de preço. Aprovar no ERP não libera uma publicação.',
+ erp:()=>adminPanelPage({active:'/admin/erp',title:'Central de Aprovações',description:'Revise os preços pendentes. Aprovar no ERP não publica.',
   assets:erpDecisionsAssets,content:erpDecisionsView()}),
- conselho:()=>adminPanelPage({active:'/admin/sala',title:'Central de Aprovações',description:'Confira os bloqueios do Conselho e o que ainda aguarda o CEO.',
+ conselho:()=>adminPanelPage({active:'/admin/sala',title:'Central de Aprovações',description:'Alertas do Conselho e pendências do CEO, apenas para consulta.',
   assets:councilApprovalsAssets,tabs:[['fila-de-decisoes','Fila de decisões'],['ceo-pendencias','Pendências do CEO']],content:councilApprovalsView()}),
 };
 export function onRequestGet(context={}){

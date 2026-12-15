@@ -1,4 +1,4 @@
-import { evidencePanel, reviewEvidence } from './routine-evidence.js';
+import { evidencePanel, reviewEvidence, routinePreview } from './routine-evidence.js';
 import { editorialKinds,publicationHref,reviewHref } from './editorial-paths.js';
 import { creativeReview } from './social-creative.js';
 import { agentNames, impactNames, decisionNames, matchesDecision, catalogChangeKinds, decisionAreas, decisionArea } from './decision-model.js';
@@ -15,6 +15,7 @@ let queue = [];
 let reviewing = false;
 const viewSwitch=$('review-view-switch');
 const modern=Boolean(viewSwitch);
+const cleanReview=modern&&routinePreview();
 const viewButtons=modern?[...viewSwitch.querySelectorAll('[data-review-view]')]:[];
 const query=new URLSearchParams(location.search);
 const areaFilters=$('review-area-filters');
@@ -242,9 +243,48 @@ function archiveForm(item){
  return box;
 }
 
+function reviewedPrice(item) {
+  const proof=item.liveEvidence;
+  if(proof?.ready===false)return null;
+  if(proof){
+    const checks=Array.isArray(proof.checks)?proof.checks:[];
+    // Do not combine prices from different listings into a single headline value.
+    return checks.length===1&&Number.isSafeInteger(checks[0]?.amount)&&checks[0].amount>0?checks[0].price:null;
+  }
+  return item.preview.product?.price?.label||null;
+}
+function priceComparison(item, price) {
+  if(!price)return null;
+  const normalizePrice=value=>String(value||'').replace(/\s/g,'');
+  const brl=/^R\$\s*\d{1,3}(?:\.\d{3})*,\d{2}$/;
+  const candidates=(item.previousVersion?.differences||[]).filter(({label,before,after})=>
+    ['Preço','Preço exibido'].includes(label)&&brl.test(before)&&normalizePrice(after)===normalizePrice(price)&&
+    normalizePrice(before)!==normalizePrice(price));
+  if(candidates.length!==1)return null;
+  if(item.previousVersion.differences.some(({label})=>/link|variante|produto|vendedor/i.test(label)))return null;
+  const cents=value=>Number(normalizePrice(value).replace(/[^0-9]/g,''));
+  const old=cents(candidates[0].before),current=cents(price);
+  if(!old||!current||!Number.isSafeInteger(old)||!Number.isSafeInteger(current))return null;
+  const rate=(current-old)/old;
+  const delta=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}).format(rate);
+  const change=element('p',delta+' vs versão anterior','clean-price-change');
+  change.dataset.cleanTone=rate<0?'ready':'blocked';
+  return change;
+}
+function cleanStatus(item) {
+  if(item.liveEvidence?.ready===false){
+    const cause=item.liveEvidence.state;
+    if(['unavailable','error','changed','claim','mismatch'].includes(cause))return ['Bloqueado','blocked'];
+    if(cause==='unmapped')return ['Falta vincular','pending'];
+    return ['Aguarda conferência','waiting'];
+  }
+  if(historyStatuses.has(item.status))return [item.preview.result.label,['rejected','vetoed'].includes(item.status)?'blocked':'ready'];
+  return [item.preview.result.label,item.actionable?'pending':'waiting'];
+}
+
 function render(item) {
   const preview = item.preview;
-  const section = element('article', undefined, 'review-entry decision-card');
+  const section = element('article', undefined, 'review-entry decision-card'+(cleanReview?' clean-card':''));
   section.tabIndex = -1;
   section.dataset.focused = String(item.id === requested || Boolean(requested && item.selected_match));
   const meta = element('div', undefined, 'decision-meta');
@@ -257,22 +297,43 @@ function render(item) {
     element('span', impactNames[preview.impact], 'decision-pill'),
     element('span', item.liveEvidence?.ready===false?'Aguarda conferência':preview.result.label, 'decision-pill decision-status'));
   if (item.created_at > 0) meta.append(element('time', clock.format(item.created_at)));
-  section.append(meta, element('h3', item.title));
-  if(modern&&(preview.product||item.liveEvidence))section.append(evidencePanel(reviewEvidence(item),{mobileOnly:true}));
   const compact=modern&&view==='pending'&&!historyStatuses.has(item.status);
-  const extra=compact?element('details',undefined,'review-comparison review-extra'):section;
+  if(cleanReview){
+    const [status,tone]=cleanStatus(item);
+    const header=element('div',undefined,'clean-card-top'),badge=element('span',status,'clean-badge');
+    badge.dataset.cleanTone=tone;header.append(element('h3',preview.product?.title||item.title),badge);section.append(header);
+    if(preview.product||item.liveEvidence){
+      const price=reviewedPrice(item);
+      const priceRow=element('div',undefined,'clean-value-row');
+      priceRow.append(element('strong',price||(item.liveEvidence?.ready?'Ver preços conferidos':'Preço não confirmado'),'clean-card-value'));
+      const previous=priceComparison(item,price);
+      if(previous)priceRow.append(previous);
+      section.append(priceRow);
+      section.append(evidencePanel(reviewEvidence(item)));
+    }
+  }else {
+    section.append(meta, element('h3', item.title));
+    if(modern&&(preview.product||item.liveEvidence))section.append(evidencePanel(reviewEvidence(item),{mobileOnly:true}));
+  }
+  const disclosure=cleanReview||compact;
+  const extra=disclosure?element('details',undefined,'review-comparison review-extra'+(cleanReview?' clean-card-details':'')):section;
+  if(disclosure)extra.append(element('summary',cleanReview?'Como funciona e mais detalhes':'Ver detalhes, histórico e votos'));
+  if(cleanReview){
+    meta.querySelector('.decision-status')?.remove();
+    extra.append(meta);
+    if(preview.product?.title&&preview.product.title!==item.title)extra.append(element('p',item.title,'feed-detail'));
+  }
   if(compact){
-    extra.append(element('summary','Ver detalhes, histórico e votos'));
     const effect=catalogChangeKinds.includes(item.kind)?'Aplica a alteração na vitrine após a conferência da versão.':
       autoVitrineKinds.includes(item.kind)?(modern?'Publica na vitrine Preview quando o link, a revisão e o ritmo estiverem em dia. Não envia ao Instagram.':'Cria apenas um rascunho.'):
       item.kind==='seo_guide'?'Publica o guia na vitrine, não nas redes sociais.':'Libera o material para uso manual. Nada é enviado automaticamente.';
-    section.append(element('p',item.actionable?'Se aprovar: '+effect:'Aprovação indisponível nesta etapa.','review-decision-summary'));
+    (cleanReview?extra:section).append(element('p',item.actionable?'Se aprovar: '+effect:'Aprovação indisponível nesta etapa.','review-decision-summary'));
   }
   if (item.versionChanges?.length)
-    section.append(element('p','Nova versão · Alterado: '+item.versionChanges.join(', ')+'. A revisão anterior não é transferida.','review-alert'));
+    (cleanReview&&view!=='changes'?extra:section).append(element('p','Nova versão · Alterado: '+item.versionChanges.join(', ')+'. A revisão anterior não é transferida.','review-alert'));
   if(item.previousVersion?.differences.length) {
-    section.append(element('h4',modern&&view==='changes'?'Diferenças desde a última revisão':'Diferenças em relação à versão anterior'));
-    section.append(versionDiff(item.previousVersion.differences));
+    const target=cleanReview&&view!=='changes'?extra:section;
+    target.append(element('h4',modern&&view==='changes'?'Diferenças desde a última revisão':'Diferenças em relação à versão anterior'),versionDiff(item.previousVersion.differences));
   }
   if(item.archive_reason){
     const recorded=element('div',undefined,'review-alert');
@@ -307,11 +368,12 @@ function render(item) {
     const block=element('section',undefined,proof.ready?'review-source':'review-alert');
     block.append(element('h4',proof.ready?'Conferido na fonte oficial':'Fora da fila de aprovação'));
     if(proof.reason)block.append(element('p',proof.reason));
+    const checksTarget=cleanReview&&!proof.ready?extra:block;
     for(const check of proof.checks){
       const url=URL.parse(check.listing||'');
-      block.append(element('p',check.price+' · '+check.title+' · '+clock.format(check.checkedAt)));
+      checksTarget.append(element('p',check.price+' · '+check.title+' · '+clock.format(check.checkedAt)));
       if(url?.origin==='https://produto.mercadolivre.com.br'){
-        const a=link('Ver anúncio conferido',url.href);a.target='_blank';a.rel='noopener noreferrer';block.append(a);
+        const a=link('Ver anúncio conferido',url.href);a.target='_blank';a.rel='noopener noreferrer';checksTarget.append(a);
       }
     }
     if(!proof.ready){
@@ -335,14 +397,16 @@ function render(item) {
       const refuse=element('button','Recusar rascunho','btn btn-outline-secondary');
       refuse.type='button';
       refuse.onclick=()=>submit(item,false,block);
-      const actions=element('div',undefined,'actions routine-precheck-actions');
+      if(cleanReview)verify.className='btn btn-primary';
+      const actions=element('div',undefined,'actions routine-precheck-actions'+(cleanReview?' clean-card-actions':''));
       actions.append(verify,refuse);block.append(actions);
       section.append(block);
+      if(cleanReview)section.append(extra);
       return section;
     }
-    section.append(block);
+    (cleanReview?extra:section).append(block);
   }
-  if (preview.product) section.append(productPreview(preview.product));
+  if (preview.product) (cleanReview?extra:section).append(productPreview(preview.product));
   extra.append(element('p', [decisionNames[item.kind], item.detail].filter(Boolean).join(' · '), 'feed-detail'));
 
   const path = element('ol', undefined, 'review-path');
@@ -365,7 +429,7 @@ function render(item) {
   if(modern&&editorialKinds.includes(item.kind)){
    const fromSala=query.get('origem')==='publicacao'&&(requested===item.id||item.selected_match);
    if(fromSala||['applied','reviewed'].includes(item.status))
-    section.append(link(fromSala?'Voltar a este material na Sala':'Abrir este material na Sala',publicationHref(item.id)));
+    (cleanReview&&!fromSala?extra:section).append(link(fromSala?'Voltar a este material na Sala':'Abrir este material na Sala',publicationHref(item.id)));
   }
   if(modern&&view!=='history'&&item.versionGroup)
     links.append(link('Histórico deste assunto','/admin/revisoes?view=history&assunto='+encodeURIComponent(item.versionGroup)+'#propostas'));
@@ -377,7 +441,7 @@ function render(item) {
     compare.open = catalogChangeKinds.includes(item.kind);
     compare.append(element('summary', 'Antes e depois'));
     for (const change of preview.changes) compare.append(comparison(change, catalogChangeKinds.includes(item.kind)));
-    section.append(compare);
+    (cleanReview?extra:section).append(compare);
   }
   if(item.kind==='organic_editorial'){
     const material=element('div',undefined,'review-comparison');
@@ -470,29 +534,34 @@ function render(item) {
     delBtn.type = 'button';
     delBtn.onclick = () => removeProposal(item, delBtn);
     if (!modern&&!item.duplicateCount) doneActions.append(delBtn);
-    section.append(doneActions);
+    if(!cleanReview)section.append(doneActions);
+    else section.append(extra);
     return section;
   }
   if (!item.actionable) section.append(element('p', item.ceoSupported
     ? 'Confira a sugestão e faça o ajuste pelo editor ou pelo monitor de ofertas.'
     : 'A alteração ainda precisa de decisão favorável do CEO.', 'hint'));
-  const actions = element('div', undefined, 'actions review-actions');
+  const actions = element('div', undefined, 'actions review-actions'+(cleanReview?' clean-card-actions':''));
   const appliesToSite = catalogChangeKinds.includes(item.kind);
   const approveLabel = appliesToSite ? 'Aprovar e aplicar no site' :
     autoVitrineKinds.includes(item.kind) ? (modern?'Aprovar para vitrine Preview':'Aprovar e criar rascunho') : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
+  const combine=cleanReview&&item.actionable&&autoVitrineKinds.includes(item.kind);
+  const alternatives=combine?element('details',undefined,'clean-card-details'):null;
+  if(alternatives)alternatives.append(element('summary','Mais opções'));
   for (const approve of item.actionable ? [true,false] : [false]) {
     const button = element('button', approve ? approveLabel : 'Rejeitar', approve ? 'btn btn-primary' : 'btn btn-outline-secondary');
     button.type = 'button';
     if(modern)button.dataset.intent='decision';
     button.disabled = approve && appliesToSite && preview.revision === null;
     button.onclick = () => submit(item, approve, actions, Boolean(approve&&modern&&autoVitrineKinds.includes(item.kind)));
-    actions.append(button);
+    (!approve&&alternatives?alternatives:actions).append(button);
   }
   if(modern&&item.actionable&&autoVitrineKinds.includes(item.kind)){
     const draft=element('button','Aprovar só o rascunho','btn btn-outline-secondary');
     draft.type='button';draft.dataset.intent='decision';
     draft.onclick=()=>submit(item,true,actions);
-    actions.append(draft);
+    if(alternatives){alternatives.append(draft);actions.append(alternatives);}
+    else actions.append(draft);
   }
   const delPending = element('button', 'Excluir', 'btn btn-outline-danger');
   delPending.type = 'button';
@@ -500,8 +569,8 @@ function render(item) {
   if (!modern&&!item.duplicateCount) actions.append(delPending);
   section.append(actions);
   const archive=archiveForm(item);
-  if(archive)section.append(archive);
-  if(compact)section.append(extra);
+  if(archive)(cleanReview?extra:section).append(archive);
+  if(disclosure)section.append(extra);
   return section;
 }
 
@@ -535,7 +604,8 @@ function renderFiltered() {
   list.replaceChildren();
   detail.hidden = !visible.length;
   if (!visible.length) {
-    list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : (modern&&view==='history'?'Nenhuma decisão no histórico.':modern&&view==='changes'?'Nenhuma versão pendente difere da última revisão registrada.':view==='precheck'?'Nenhum rascunho aguardando conferência.':'Nenhuma proposta pendente.'), 'admin-empty'));
+    list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : (modern&&view==='history'?'Nenhuma decisão no histórico.':modern&&view==='changes'?'Nenhuma versão pendente difere da última revisão registrada.':view==='precheck'?'Nenhum rascunho aguardando conferência.':'Nenhuma proposta pendente.'), cleanReview&&!queue.length?'clean-status-line':'admin-empty'));
+    if(cleanReview&&!queue.length)list.firstElementChild.dataset.cleanTone='ready';
     detail.replaceChildren();
     return;
   }
@@ -554,8 +624,8 @@ function renderFiltered() {
     const button=element('button',undefined,'team-entry');
     button.type='button';button.setAttribute('aria-controls','review-detail');
     button.append(element('strong',label || item.preview.product?.title || item.title),
-      element('span',[modern?decisionAreas[decisionArea(item)]:'',decisionNames[item.kind],item.preview.result.label,item.duplicateCount?'+'+item.duplicateCount+' idêntica(s)':'',
-        item.versionChanges?.length?'Nova versão':'',modern?clock.format(item.created_at):''].filter(Boolean).join(' · ')));
+      element('span',(cleanReview?[decisionAreas[decisionArea(item)],cleanStatus(item)[0]]:[modern?decisionAreas[decisionArea(item)]:'',decisionNames[item.kind],item.preview.result.label,item.duplicateCount?'+'+item.duplicateCount+' idêntica(s)':'',
+        item.versionChanges?.length?'Nova versão':'',modern?clock.format(item.created_at):'']).filter(Boolean).join(' · ')));
     button.onclick=()=>select(item,true);buttons.set(item.id,button);
     return button;
   }

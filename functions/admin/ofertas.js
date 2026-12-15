@@ -11,8 +11,8 @@ ${workspaceLinks(preview?[['comparar','Comparador inteligente'],['comparativo','
     <label>Produto<select id="cmp-product" class="form-select"></select></label>
     <label>Destino da entrega<select id="cmp-place" class="form-select"></select></label>
   </div>
-  <p class="hint mt-3">Compare a mesma versão do produto e as mesmas condições de pagamento. Cada link identifica um anúncio. Confira se links diferentes levam a ofertas distintas.</p>
-  <div class="p-3 rounded bg-blue-lt mb-3" role="status" id="cmp-status">Carregando ofertas…</div>
+  ${preview?'':'<p class="hint mt-3">Compare a mesma versão do produto e as mesmas condições de pagamento. Cada link identifica um anúncio. Confira se links diferentes levam a ofertas distintas.</p>'}
+  <div class="${preview?'clean-status-line':'p-3 rounded bg-blue-lt mb-3'}" role="status" id="cmp-status">Carregando ofertas…</div>
   <div id="cmp-list" class="grid"></div>
   <p id="cmp-missing" hidden>Há cotações sem link válido. Registre novamente com o endereço HTTPS do anúncio para incluí-las.</p>
   
@@ -39,8 +39,8 @@ ${preview ? `<section class="card panel" id="fontes-alternativas">
     <button id="refresh-compare" class="btn btn-outline-primary" type="button">Atualizar comparativo</button>
   </div>
   ${preview ? '<a id="offer-clear-focus" class="btn btn-outline-secondary" href="/admin/ofertas#comparativo" hidden>Ver todos os produtos</a>' : ''}
-  <p id="offer-compare-status" role="status">Carregando comparativo…</p>
-  <p class="hint">Registre cotações da Magalu, Facebook/Meta ou conferências manuais para comparar preços, liberar criativos da Maya e manter o Lucas em dia sem depender do monitor do Mercado Livre.</p>
+  <p id="offer-compare-status" ${preview?'class="clean-status-line"':''} role="status">Carregando comparativo…</p>
+  ${preview?'<details class="clean-card-details"><summary>Sobre as cotações</summary><p class="hint">Registre preços de outras fontes para comparar as condições. Só o preço conferido no anúncio da vitrine pode entrar nos criativos.</p></details>':'<p class="hint">Registre cotações da Magalu, Facebook/Meta ou conferências manuais para comparar preços, liberar criativos da Maya e manter o Lucas em dia sem depender do monitor do Mercado Livre.</p>'}
   <div id="offer-compare-list" class="grid"></div>
 </section>
 <section class="card panel" id="historico-precos">
@@ -109,7 +109,7 @@ ${preview ? `<section class="card panel" id="fontes-alternativas">
     <h2>Ofertas e links da vitrine</h2>
     <button id="check-offers" class="btn btn-primary" type="button">Consultar agora</button>
   </div>
-  <p id="offer-status" role="status">Carregando…</p>
+  <p id="offer-status" ${preview?'class="clean-status-line"':''} role="status">Carregando…</p>
   <p class="hint">Exibe os links de afiliado cadastrados e os preços conferidos recentemente. Preço sem frete.</p>
   <div class="table-responsive"><table class="table${preview?' routine-offer-table':''}" role="table"><thead role="rowgroup"><tr role="row"><th scope="col">Produto</th><th scope="col">Preço verificado</th><th scope="col">Origem do preço</th>${preview?'<th scope="col">Confiança da loja</th>':''}<th scope="col">Status da coleta</th><th scope="col">Oferta</th></tr></thead><tbody id="offer-rows" role="rowgroup"></tbody></table></div>
 </section>

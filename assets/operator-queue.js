@@ -33,7 +33,38 @@ import {executiveView} from './executive.js';
      (item.last_summary?' · '+item.last_summary:'')+(item.last_run?' · '+date.format(item.last_run):''),
     '/admin/equipe'+param('agent',item.id)+'#especialistas']},
  ];
+ function renderClean(data){
+  list.replaceChildren(...groups.map(group=>{
+   const value=data[group.key],isAgent=group.key==='agents';
+   const card=node('section',undefined,value?.total?'operator-card clean-card':'clean-status-line operator-quiet');
+   const title=node('h3',group.title);
+   const all=node('a','Abrir módulo','operator-more');all.href=group.href;
+   all.setAttribute('aria-label','Abrir módulo: '+group.title);
+   if(!value?.total){
+    card.dataset.cleanTone=value?'ready':'blocked';
+    card.append(title,node('span',value?'✓ Sem pendências':'Consulta indisponível'),all);
+    return card;
+   }
+   const top=node('div',undefined,'clean-card-top');
+   const badge=node('span',isAgent?'Falha':'Pendente','clean-badge');
+   badge.dataset.cleanTone=isAgent?'blocked':'pending';top.append(title,badge);
+   card.append(top,node('p',String(value.total),'clean-card-value'));
+   const details=node('details',undefined,'clean-card-details');
+   const rows=node('ul');
+   details.append(node('summary','Ver pendências'+(value.total>value.items.length?' recentes':'')),rows);
+   for(const item of value.items){
+    const [name,detail,href]=group.row(item,data.now);
+    const row=node('li'),link=node('a',group.action,'btn btn-sm btn-outline-secondary');
+    link.href=href;link.setAttribute('aria-label',group.action+': '+name);
+    row.append(node('strong',name),node('p',detail,'hint'),link);
+    rows.append(row);
+   }
+   const actions=node('div',undefined,'clean-card-actions');actions.append(all,details);card.append(actions);
+   return card;
+  }));
+ }
  function render(data){
+  if(document.querySelector('.dashboard-clean'))return renderClean(data);
   list.replaceChildren(...groups.map(group=>{
    const value=data[group.key];
    const card=node('section',undefined,'operator-card');

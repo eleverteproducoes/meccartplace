@@ -15,14 +15,16 @@ if(desk){
  const mobile=matchMedia('(max-width: 760px)');
  const copy=$('channel-copy'),record=$('channel-record'),status=$('channel-manual-status'),fallback=$('channel-text');
  const manual=$('channel-manual');
- let evidence=evidencePanel({}, {mobileOnly:true});
- desk.querySelector('label')?.before(evidence);
+ let evidence=evidencePanel();
+ $('channel-destination').after(evidence);
  let channelProfile='', lookupDone=false, row, busy=false, ticket=0;
  function display(){
   const r=routes[selector.value],epoch=++ticket;
   if(copy)copy.textContent=mobile.matches&&selector.value==='whatsapp'?'Copiar disparo WhatsApp':'Copiar legenda e link aprovados';
   if(mobile.matches&&selector.value==='whatsapp'&&manual)manual.open=true;
-  $('channel-mode').textContent=r.name?'Envio direto, se liberado':'Envio assistido · não posta pelo painel';
+  $('channel-mode').textContent=r.name?'Requer conferência':'Envio manual';
+  $('channel-mode').dataset.cleanTone=r.name?'pending':'waiting';
+  $('channel-destination').textContent=selector.selectedOptions[0].textContent;
   $('channel-detail').textContent=r.detail;
   direct.hidden=!r.name;native.hidden=true;
   if(r.name){
@@ -50,7 +52,7 @@ if(desk){
   const enable=()=>{copy.disabled=record.disabled=busy||!row;};
   fetch('/admin/review-publication',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(data=>{
    row=data.items?.find(x=>x.id===id&&x.state==='ready');
-   if(row){const next=evidencePanel(publicationEvidence(row),{mobileOnly:true});evidence.replaceWith(next);evidence=next;}
+   if(row){const next=evidencePanel(publicationEvidence(row));evidence.replaceWith(next);evidence=next;}
    if(!row)status.textContent='Não há uma versão liberada para envio manual, ou o envio já foi registrado.';
    enable();
   }).catch(()=>{status.textContent='Não foi possível conferir esta versão.';});

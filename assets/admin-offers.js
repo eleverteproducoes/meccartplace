@@ -50,30 +50,60 @@ function renderCompare(offers,erp=[]) {
 
   for (const item of offers) {
     const card = document.createElement('article');
-    card.className = 'card panel';
+    card.className = 'card panel' + (routine ? ' clean-card' : '');
 
     const head = document.createElement('div');
-    head.className = 'panel-header';
+    head.className = routine ? 'clean-card-top' : 'panel-header';
     const title = document.createElement('h3');
     title.textContent = item.name || item.id;
     head.append(title);
 
     const badge = document.createElement('span');
-    const verified = item.amount || item.price;
-    badge.className = 'badge ' + (verified ? 'bg-success-lt text-success' : 'bg-warning-lt text-warning');
-    badge.textContent = verified ? `${money.format(verified / 100)} (${SOURCE_LABELS[item.source] || item.source || 'Conferido'})` : 'Sem preço recente';
+    const verified = routine?(Number.isSafeInteger(item.amount)&&item.amount>0?item.amount:0):item.amount || item.price;
+    const review = item.cloudReview;
+    if(routine){
+      const states={cross_store:['Comparação disponível','ready'],history_only:['Histórico disponível','ready'],
+        insufficient:['Dados insuficientes','waiting'],unavailable:['Comparação indisponível','blocked']};
+      const [label,tone]=states[review?.status]||(verified?['Preço registrado','ready']:['Sem preço recente','waiting']);
+      badge.className='clean-badge';badge.dataset.cleanTone=tone;badge.textContent=label;
+    }else{
+      badge.className = 'badge ' + (verified ? 'bg-success-lt text-success' : 'bg-warning-lt text-warning');
+      badge.textContent = verified ? `${money.format(verified / 100)} (${SOURCE_LABELS[item.source] || item.source || 'Conferido'})` : 'Sem preço recente';
+    }
     head.append(badge);
     card.append(head);
-    if(routine)card.append(evidencePanel(offerEvidence(item,{amount:verified,link:item.link,source:item.source},erp),{mobileOnly:true}));
+    const details=document.createElement('details');
+    details.className='clean-card-details';
+    const summary=document.createElement('summary');
+    summary.textContent='Ver detalhes da cotação';
+    details.append(summary);
+    const detailBody=routine?details:card;
+    if(routine){
+      const priceRow=document.createElement('div');priceRow.className='clean-value-row';
+      const value=document.createElement('strong');value.className='clean-card-value';
+      value.textContent=verified?money.format(verified/100):'Preço não verificado';priceRow.append(value);
+      // An historical delta may only describe the amount displayed if its exact quote is corroborated.
+      const current=review?.current;
+      const delta=review?.deltaCents;
+      if(verified&&review?.status==='history_only'&&current?.referenceUrl===item.link&&
+        current?.amount===verified&&current?.checkedAt===item.checkedAt&&Number.isSafeInteger(delta)){
+        const change=document.createElement('p');change.className='clean-price-change';
+        change.dataset.cleanTone=delta<0?'ready':delta>0?'blocked':'waiting';
+        change.textContent=delta===0?'Igual à cotação anterior no mesmo anúncio':
+          `${money.format(Math.abs(delta)/100)} ${delta<0?'abaixo':'acima'} da cotação anterior no mesmo anúncio`;
+        priceRow.append(change);
+      }
+      card.append(priceRow);
+      card.append(evidencePanel(offerEvidence(item,{amount:verified,link:item.link,source:item.source},erp)));
+    }
 
-    const review = item.cloudReview;
     if (review) {
       const panel = document.createElement('div');
       panel.className = 'hint';
       const title = document.createElement('strong');
       const labels = { cross_store:'Recomendação para revisão', history_only:'Somente histórico do anúncio',
         insufficient:'Dados insuficientes', unavailable:'Comparador indisponível' };
-      title.textContent = labels[review.status] || 'Conferência automática';
+      title.textContent = routine?'Evidência da comparação':labels[review.status] || 'Conferência automática';
       const reason = document.createElement('p');
       reason.textContent = review.reason;
       panel.append(title, reason);
@@ -93,7 +123,7 @@ function renderCompare(offers,erp=[]) {
         }
         panel.append(line);
       }
-      card.append(panel);
+      detailBody.append(panel);
     }
 
     const comp = item.comparison || { sources: [], bestSource: '', bestAmount: 0, spreadCents: 0 };
@@ -129,7 +159,7 @@ function renderCompare(offers,erp=[]) {
       list.append(ul);
 
     }
-    card.append(list);
+    detailBody.append(list);
     const referenceStates = { available:'compatível com a cotação', changed:'preço mudou', gone:'anúncio não encontrado',
       unavailable:'indisponibilidade informada pelo anúncio', unknown:'inconclusiva', unsupported:'fonte sem suporte à verificação automática' };
     if (item.referenceChecks?.length) {
@@ -140,12 +170,12 @@ function renderCompare(offers,erp=[]) {
         li.textContent = `${check.listing ? 'Anúncio da vitrine' : 'Referência comparativa'} · ${referenceStates[check.result] || 'inconclusiva'} · ${date}`;
         checks.append(li);
       }
-      card.append(checks);
+      detailBody.append(checks);
     }
     const usage = document.createElement('p');
     usage.className = 'hint';
     usage.textContent = 'Só a cotação do anúncio da vitrine pode entrar nos criativos. Para vincular uma fonte, use o link exato da vitrine como referência.';
-    card.append(usage);
+    detailBody.append(usage);
 
     const form = document.createElement('form');
     form.className = 'quick-actions';
@@ -238,19 +268,36 @@ function renderCompare(offers,erp=[]) {
     compareButton.className='btn btn-outline-primary mt-2';
     compareButton.textContent='Comparar com frete';
     compareButton.onclick=()=>document.dispatchEvent(new CustomEvent('compare-product',{detail:item.id}));
-    card.append(form,historyButton,compareButton);
+    if(routine){
+      const actions=document.createElement('div');actions.className='clean-card-actions';
+      const register=document.createElement('button');
+      register.type='button';register.className='btn btn-primary';register.textContent='Registrar preço';
+      const formBox=document.createElement('div');
+      formBox.hidden=true;formBox.append(form);
+      register.setAttribute('aria-expanded','false');
+      formBox.id='offer-register-'+item.id;
+      register.setAttribute('aria-controls',formBox.id);
+      register.onclick=()=>{formBox.hidden=!formBox.hidden;register.setAttribute('aria-expanded',String(!formBox.hidden));if(!formBox.hidden)priceInput.focus();};
+      compareButton.className='btn btn-outline-secondary';
+      actions.append(register,compareButton);
+      details.append(historyButton);
+      card.append(actions,formBox,details);
+    }else card.append(form,historyButton,compareButton);
     if (focusProduct && document.getElementById('fontes-alternativas')) {
       const alternate=document.createElement('a');
       alternate.className='btn btn-outline-secondary mt-2';
       alternate.href='#fontes-alternativas';
       alternate.textContent='Consultar fontes alternativas';
-      card.append(alternate);
+      detailBody.append(alternate);
     }
     compareList.append(card);
   }
 
   if (compareStatus) {
-    compareStatus.textContent = `${withCompare}/${offers.length} produtos com cotação recente · ${new Date().toLocaleTimeString('pt-BR')}`;
+    compareStatus.textContent = routine
+      ? (!offers.length?'Nenhuma oferta disponível.':withCompare===offers.length?'Cotações atualizadas.':`${withCompare} de ${offers.length} produtos com cotação recente.`)
+      : `${withCompare}/${offers.length} produtos com cotação recente · ${new Date().toLocaleTimeString('pt-BR')}`;
+    if(routine)compareStatus.dataset.cleanTone=offers.length&&withCompare===offers.length?'ready':'waiting';
   }
 }
 
@@ -264,7 +311,7 @@ async function load() {
     const [s, o, h, erp] = await Promise.all([
       fetch('/admin/site', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw Error(); return r.json(); }),
       fetch('/api/offers', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw Error(); return r.json(); }),
-      fetch('/admin/offer-health', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : { offers: [] }).catch(() => ({ offers: [] })),
+      fetch('/admin/offer-health', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : { offers: [], unavailable:true }).catch(() => ({ offers: [], unavailable:true })),
       routine?registeredEvidence({refresh:true}):[],
     ]);
 
@@ -298,6 +345,7 @@ async function load() {
           ? `${CHECK_LABELS[latestCheck.result] || latestCheck.result}${latestCheck.streak > 1 ? ` (${latestCheck.streak}x)` : ''} · ${localTime.format(latestCheck.checkedAt)}`
           : (verifiedAmount ? 'Sem alerta recente' : 'Aguardando primeira coleta');
         const row = rows.insertRow();
+        if(routine)row.classList.add('clean-offer-row');
         row.setAttribute('role','row');
         function column(label,value){
           const td=row.insertCell();td.setAttribute('role','cell');
@@ -311,14 +359,24 @@ async function load() {
           return td;
         }
         column('Produto',p.name);
-        column('Preço verificado',verifiedAmount?money.format(verifiedAmount):'Não verificado');
+        const priceCell=column('Preço verificado',verifiedAmount?money.format(verifiedAmount):'Não verificado');
+        if(routine)priceCell.classList.add('clean-card-value');
         column('Origem do preço',routine?(evidence.origin||'Não informada'):(verifiedAmount?sourceLabel:'Sem conferência recente'));
         if(routine){
           const badge=document.createElement('span');
           badge.className='routine-trust-badge';badge.dataset.state=evidence.trust?'known':'unknown';
           badge.textContent=evidence.trust||'Não confirmada';column('Confiança da loja',badge);
         }
-        column('Status da coleta',checkLabel);
+        if(routine&&latestCheck){
+          const details=document.createElement('details');details.className='clean-card-details';
+          const summary=document.createElement('summary');const badge=document.createElement('span');badge.className='clean-badge';
+          badge.textContent=CHECK_LABELS[latestCheck.result]||latestCheck.result;
+          badge.dataset.cleanTone=latestCheck.result==='available'?'ready':latestCheck.result==='changed'?'pending':
+            ['gone','unavailable'].includes(latestCheck.result)?'blocked':'waiting';
+          summary.append(badge);
+          details.append(summary,document.createTextNode(checkLabel));
+          column('Status da coleta',details);
+        }else column('Status da coleta',checkLabel);
         const cell = column('Oferta');
         cell.style.display = 'flex';
         cell.style.gap = '8px';
@@ -331,6 +389,7 @@ async function load() {
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           a.textContent = 'Abrir oferta';
+          if(routine)a.className='btn btn-outline-secondary btn-sm';
           cell.append(a);
           if (verifiedAmount) count++;
         } else {
@@ -340,7 +399,7 @@ async function load() {
         }
         const collectBtn = document.createElement('button');
         collectBtn.type = 'button';
-        collectBtn.className = 'btn btn-outline-secondary btn-sm';
+        collectBtn.className = routine?'btn btn-primary btn-sm':'btn btn-outline-secondary btn-sm';
         collectBtn.textContent = 'Coletar agora';
         collectBtn.onclick = async () => {
           collectBtn.disabled = true;
@@ -357,22 +416,39 @@ async function load() {
             const first = out.results?.[0];
             if (status) status.textContent = `${p.name}: ${CHECK_LABELS[first?.result] || first?.result || 'concluído'}`;
             await load();
+            if(routine&&first&&status&&status.dataset.cleanTone!=='blocked'){
+              status.textContent=`${p.name}: ${CHECK_LABELS[first.result] || first.result || 'coleta concluída'}`;
+              status.dataset.cleanTone=first.result==='available'?'ready':first.result==='changed'?'pending':
+                ['gone','unavailable'].includes(first.result)?'blocked':'waiting';
+            }
           } catch (err) {
-            if (status) status.textContent = err.message || 'Erro ao coletar.';
+            if (status) { status.textContent = err.message || 'Erro ao coletar.'; if(routine)status.dataset.cleanTone='blocked'; }
             collectBtn.disabled = false;
             collectBtn.textContent = 'Coletar agora';
           }
         };
-        cell.append(collectBtn);
+        if(routine){
+          cell.classList.add('clean-card-actions');
+          cell.insertBefore(collectBtn,cell.querySelector('a'));
+        }else cell.append(collectBtn);
       }
     }
 
-    if (status) status.textContent = `${count} ofertas conferidas · ${new Date().toLocaleTimeString('pt-BR')}`;
-    if (Array.isArray(h.offers)) renderCompare(h.offers,erp);
+    if (status) {
+      status.textContent = routine
+        ? (count?`${count} ${count===1?'oferta com preço verificado':'ofertas com preço verificado'}.`:'Nenhuma oferta com preço verificado.')
+        : `${count} ofertas conferidas · ${new Date().toLocaleTimeString('pt-BR')}`;
+      if(routine)status.dataset.cleanTone=count?'ready':'waiting';
+    }
+    if(routine&&h.unavailable){
+      const message='Não foi possível consultar as cotações. Tente atualizar.';
+      for(const live of [status,compareStatus])if(live){live.textContent=message;live.dataset.cleanTone='blocked';}
+      compareList?.replaceChildren();
+    }else if (Array.isArray(h.offers)) renderCompare(h.offers,erp);
   } catch {
     if (!ph('product').value) ph('status').textContent='Não foi possível carregar os produtos. Tente atualizar.';
     if (rows) rows.replaceChildren();
-    if (status) status.textContent = 'Não foi possível consultar as ofertas.';
+    if (status) { status.textContent = 'Não foi possível consultar as ofertas.'; if(routine)status.dataset.cleanTone='blocked'; }
     if (compareStatus) compareStatus.textContent = 'Não foi possível carregar o comparativo.';
   } finally {
     if (button) button.disabled = false;

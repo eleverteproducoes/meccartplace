@@ -14,6 +14,11 @@ import { onRequestGet as offers } from '../functions/admin/ofertas.js';
 
 const require=createRequire(import.meta.url);
 const {chromium}=require('playwright');
+const settleNavigation=page=>page.evaluate(async()=>{
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ const transitions=document.getAnimations().filter(a=>a.effect?.pseudoElement?.startsWith('::view-transition'));
+ await Promise.allSettled(transitions.map(a=>a.finished));
+});
 const base='https://feature-control-theme.meccartplace.pages.dev';
 const body={id:'lattafa-asad',name:'Lattafa Asad EDP 100 ml',visible:true,link:'https://meli.la/asad',price:159.90};
 const another={...body,id:'lattafa-yara',name:'Lattafa Yara EDP 100 ml'};
@@ -56,7 +61,10 @@ try{
      const safe=/^\/assets\/[a-z0-9][a-z0-9./_-]*$/i.test(p)&&!p.includes('..');
      if(!safe||!existsSync('.'+p))return route.fulfill({status:404,body:''});
      const type=p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'application/octet-stream';
-     return route.fulfill({status:200,contentType:type,body:readFileSync('.'+p)});
+     const asset=readFileSync('.'+p);
+     // The fixture changes device size mid-navigation; suppress only the transition animation.
+     const body=p==='/assets/admin.css'?String(asset).replace('@view-transition { navigation: auto; }','@view-transition { navigation: none; }'):asset;
+     return route.fulfill({status:200,contentType:type,body});
    }
    if(p==='/admin'||p==='/admin/ofertas'||p==='/admin/revisoes'||p==='/admin/marketing'||p==='/admin/publicacao'||p==='/admin/aprovacoes'||p==='/admin/parceiros'){
      const response=await (p==='/admin'?admin:p==='/admin/aprovacoes'?approvals:p==='/admin/ofertas'?offers:p==='/admin/marketing'?marketing:p==='/admin/publicacao'?publica:p==='/admin/parceiros'?partners:reviews)({request:new Request(url)});
@@ -196,6 +204,7 @@ try{
  assert.match(page.url(),/produto=lattafa-asad&origem=acoes#comparativo$/);
  assert.equal(await page.locator('#offer-compare-list').getByRole('heading',{name:another.name,exact:true}).count(),0);
  await page.getByText('Dados insuficientes',{exact:true}).waitFor();
+ await page.getByText('Ver detalhes da cotação',{exact:true}).click();
  await page.getByRole('link',{name:'Consultar fontes alternativas'}).click();
  await page.waitForFunction(()=>document.querySelector('#fallback-product')?.value==='lattafa-asad');
  await page.getByRole('link',{name:'Voltar à fila de ações'}).click();
@@ -203,6 +212,7 @@ try{
  assert.ok(page.url().endsWith('/admin#acoes'));
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  for(const width of [320,760]) {
+   await settleNavigation(page);
    await page.setViewportSize({width,height:780});
    await opener.click();
    await page.getByRole('dialog',{name:'Menu de módulos'}).waitFor();
@@ -211,11 +221,18 @@ try{
    await page.keyboard.press('Escape');
    await page.waitForFunction(()=>!document.getElementById('mc-finder')?.open && document.getElementById('mc-open')?.getAttribute('aria-expanded')==='false');
  }
+ const openReviewDetails=async()=>{
+  const details=page.locator('#review-detail .review-extra');
+  await details.waitFor({state:'attached'});
+  if(await details.getAttribute('open')===null)await details.locator('summary').first().click();
+ };
  await page.goto(base+'/admin/revisoes#propostas');
  await page.getByText('1 assunto(s) · 2 versão(ões)',{exact:true}).waitFor();
+ await openReviewDetails();
  await page.getByText('Agora: R$ 149,90',{exact:true}).waitFor();
  await page.getByText('Ver 1 versão(ões) anterior(es) · 1 pendente(s)',{exact:true}).click();
  await page.locator('.review-version-list button').click();
+ await openReviewDetails();
  await page.getByText('Arquivar esta versão anterior',{exact:true}).click();
  await page.getByRole('textbox',{name:'Motivo do arquivamento'}).fill('O preço foi atualizado.');
  await page.getByRole('button',{name:'Arquivar e manter no histórico'}).click();
@@ -248,6 +265,7 @@ try{
  assert.equal(await sidebar.locator('[aria-current="page"]').count(),1);
  await p2.locator('#control-theme').selectOption('dark');
  assert.equal(await p2.locator('html').getAttribute('data-bs-theme'),'dark');
+ await settleNavigation(page);
  await page.setViewportSize({width:320,height:780});
  await page.goto(base+'/admin/marketing');
  const flow=page.locator('#fluxo');
@@ -281,10 +299,11 @@ try{
  await area.getByRole('button',{name:'Marketing · 1',exact:true}).click();
  await page.getByRole('textbox',{name:'Legenda editorial'}).waitFor();
  assert.ok(await page.getByRole('button',{name:'Aprovar para vitrine Preview',exact:true}).isVisible());
- await page.getByText('Se aprovar: Publica na vitrine Preview',{exact:false}).waitFor();
+ const approvalEffect=page.getByText('Se aprovar: Publica na vitrine Preview',{exact:false});
  assert.equal(await page.locator('details.review-extra').getAttribute('open'),null);
- await page.getByText('Ver detalhes, histórico e votos',{exact:true}).click();
- assert.equal(await page.locator('details.review-extra').getAttribute('open'),'');
+ assert.equal(await approvalEffect.isVisible(),false);
+ await openReviewDetails();
+ await approvalEffect.waitFor();
  await page.goto(base+'/admin/marketing?campanha='+plannedId+'#links-shopee');
  const shopee=page.locator('#links-shopee');
  await shopee.getByRole('heading',{name:'Links Shopee',exact:true}).waitFor();
@@ -372,7 +391,11 @@ try{
  await prepared.click();
  await channels.getByText('A revisão mudou. Confira a versão atual antes de divulgar.',{exact:true}).waitFor();
  await page.goto(base+'/admin/publicacao?revisao='+editorialId+'#decisoes-publicacao');
- await sala.getByText('Legenda editorial · Proposta rejeitada.',{exact:true}).waitFor();
+ await sala.getByText('Não liberado',{exact:true}).waitFor();
+ const reason=sala.getByText('Proposta rejeitada.',{exact:true});
+ assert.equal(await reason.isVisible(),false);
+ await sala.getByText('Mais opções deste material',{exact:true}).click();
+ await reason.waitFor();
  assert.equal(await sala.getByRole('button',{name:'Não liberadas · 1'}).isVisible(),false);
  assert.equal(await choose.count(),0);
  assert.equal(publicationRequests,1);

@@ -10,7 +10,7 @@ export function onRequestGet({request,centralApprovals=false}={}){
  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script src="/assets/admin-theme.js"></script>
  <link rel="stylesheet" href="/assets/social-creative.css"><link rel="stylesheet" href="/assets/team.css"><script src="/assets/agent-reviews.js" type="module"></script>${modern?editorialStyles:''}</head><body>${sidebar('/admin/revisoes')}
  <main id="admin-content" tabindex="-1"><header class="page-header"><div><h1>${centralApprovals?'Central de Aprovações':'Revisões dos agentes'}</h1>
- <p>Revise as propostas antes de liberar mudanças. Responsável pela decisão: administrador do painel.</p></div></header>
+ <p>${centralApprovals?'Decida o que pode seguir e confira os rascunhos ainda bloqueados.':'Revise as propostas antes de liberar mudanças. Responsável pela decisão: administrador do painel.'}</p></div></header>
 ${modern?editorialRoute('review'):''}
 ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências']])}
  <section id="ocorrencias" class="card panel"><h2>Ocorrências urgentes</h2><ul id="review-alerts"></ul></section>
@@ -26,7 +26,7 @@ ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências'
  ${modern?`<div class="actions review-view-switch" id="review-area-filters" role="group" aria-label="Áreas de decisão">
   <button class="btn btn-outline-secondary" data-area="" type="button" aria-pressed="true">Todas as áreas</button>
   ${Object.entries(decisionAreas).map(([key,title])=>`<button class="btn btn-outline-secondary" data-area="${key}" type="button" aria-pressed="false">${title}</button>`).join('')}
- </div><p class="hint">Propostas de produto entram em Pendentes só com anúncio e valor confirmados. A Pré-conferência não permite aprovação.</p>`:''}
+ </div><details class="clean-card-details"><summary>Como funciona</summary><p class="hint">Propostas de produto entram em Pendentes só com anúncio e valor confirmados. A Pré-conferência não permite aprovação.</p></details>`:''}
  <div class="decision-filters">
  <label>Buscar proposta<input id="review-search" type="search" class="form-control" placeholder="Produto ou proposta"></label>
  ${modern?'<details class="review-comparison review-filters-extra"><summary>Mais filtros</summary>':''}

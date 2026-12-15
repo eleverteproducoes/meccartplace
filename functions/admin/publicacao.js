@@ -33,20 +33,22 @@ ${modern?editorialRoute('publication'):''}
 ${workspaceLinks([...(modern?[['decisoes-publicacao','Materiais para liberar'],['canais-publicacao','Publicar por canal'],['historico-publicacao','Histórico de versões']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']],modern?{primary:3}:{})}
 
 ${modern?`<section class="card panel" id="decisoes-publicacao">
- <div class="panel-header"><div><h2>Decisões de revisão</h2><p class="hint">Use apenas a versão que continua aprovada. Se a revisão mudar, a liberação também muda.</p></div>
+ <div class="panel-header"><div><h2>Decisões de revisão</h2></div>
   <button type="button" id="pub-decisions-refresh" class="btn btn-outline-secondary">Atualizar decisões</button></div>
- <details class="pub-decision-row route-options">
-  <summary>Status da vitrine Preview</summary>
-  <p class="hint">A vitrine recebe apenas a versão aprovada, com o link conferido.</p>
+ <details class="route-options clean-card-details">
+  <summary>Como funciona</summary>
+  <p class="hint">A fila e a vitrine seguem a versão aprovada mais recente, com o link conferido. O registro manual não envia nada à rede.</p>
   <ul id="pub-auto-status" class="hint"></ul>
  </details>
  <p role="status" class="hint" id="pub-decisions-status">Carregando decisões…</p>
  <div class="actions" id="pub-decisions-filters" role="group" aria-label="Situação da publicação" hidden>
-  <button class="btn btn-outline-secondary" type="button" data-decision="ready">Liberadas</button>
   <button class="btn btn-outline-secondary" type="button" data-decision="hold">Com pendência</button>
   <button class="btn btn-outline-secondary" type="button" data-decision="review">Em revisão</button>
+  <button class="btn btn-outline-secondary" type="button" data-decision="ready">Liberadas</button>
+  <details class="route-options clean-card-details"><summary>Histórico</summary><div class="actions">
   <button class="btn btn-outline-secondary" type="button" data-decision="closed">Não liberadas</button>
   <button class="btn btn-outline-secondary" type="button" data-decision="recorded">Envios registrados</button>
+  </div></details>
  </div>
  <div id="pub-focused-version" class="route-context" hidden></div>
  <div id="pub-decisions-list"></div>
@@ -54,7 +56,7 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
 ${modern?channelDesk(request):''}
 ${modern?`<section class="card panel" id="historico-publicacao">
  <div class="pt-hero"><div class="pt-kicker">Sala de publicação · histórico</div><h2>O que mudou</h2>
-  <p>Compare a legenda, o link, o preço e o roteiro das versões guardadas. Uma aprovação no painel não significa que a peça foi publicada na rede.</p>
+  <details class="route-options clean-card-details"><summary>Como funciona</summary><p>Compare legenda, link, preço e roteiro. Aprovação não confirma envio à rede.</p></details>
   <button type="button" id="pt-refresh" class="btn btn-outline-secondary">Atualizar histórico</button>
  </div>
  <p id="pt-status" class="pt-muted" role="status">Buscando versões registradas…</p>
@@ -261,7 +263,7 @@ ${modern?`<section class="card panel" id="historico-publicacao">
 </section>
 <section class="card panel" style="margin-top:20px" id="agendamentos">
   <div class="panel-header">
-    <div><h2>Histórico de agendamentos</h2><p class="hint">Agendamentos anteriores aguardam envio manual.</p></div>
+    <div><h2>Histórico de agendamentos</h2>${modern?'<details class="route-options clean-card-details"><summary>Como funciona</summary><p class="hint">Agendamentos anteriores aguardam envio manual.</p></details>':'<p class="hint">Agendamentos anteriores aguardam envio manual.</p>'}</div>
   </div>
   <div id="pub-queue"></div>
 </section>

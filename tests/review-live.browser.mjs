@@ -39,7 +39,12 @@ try{
  assert.equal(await page.getByRole('button',{name:/Aprovar/}).count(),0);
  assert.equal(await page.getByRole('button',{name:/Pré-conferência/}).getAttribute('aria-pressed'),'true');
  await page.getByRole('button',{name:'Conferir agora'}).click();
+ await page.getByRole('button',{name:'Aprovar para vitrine Preview'}).waitFor();
+ const details=page.locator('#review-detail .review-extra');
+ assert.equal(await details.getAttribute('open'),null);
+ await details.locator('summary').first().click();
  await page.getByRole('heading',{name:'Conferido na fonte oficial'}).waitFor();
+ await page.locator('#review-detail .review-actions').getByText('Mais opções',{exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Aprovar só o rascunho'}).isEnabled(),true);
  assert.equal(await page.getByRole('button',{name:'Pendentes',exact:true}).getAttribute('aria-pressed'),'true');
  assert.deepEqual(posted,[{action:'verify_live',id:card.id,reviewFingerprint:'fp'}]);

@@ -15,6 +15,18 @@ if(root){
  const when=t=>Number.isFinite(t)&&t>0?date.format(t):'Data não registrada';
  const readable=status=>states[status]||'Estado registrado';
  const typeOf=item=>kinds[item.kind]||'Publicação';
+ const pending=new Set(['awaiting_review','pending_review','voting','held','draft']);
+ const blocked=new Set(['held','rejected','vetoed','deleted']);
+ const resolved=new Set(['approved','reviewed','applied','published','recorded']);
+ function statusBadge(state){
+  const b=el('span',readable(state),'clean-badge');
+  b.dataset.cleanTone=blocked.has(state)?'blocked':pending.has(state)?'pending':resolved.has(state)?'ready':'waiting';
+  return b;
+ }
+ function details(label){
+  const box=el('details',undefined,'route-options clean-card-details');
+  box.append(el('summary',label));return box;
+ }
  function highlight(before,after,value){
   if(!value)return el('p','Não registrado','pt-empty-value');
   const p=el('p',undefined,'pt-value');
@@ -77,10 +89,18 @@ if(root){
  function paintStage(truncated=false){
   stage.replaceChildren();
   const piece=items.find(i=>i.id===current);
-  if(!piece||!events.length){stage.append(el('p',error||'Não há versões registradas para esta seleção.','pt-muted'));return;}
+  if(!piece||!events.length){
+   const line=el('p',error||'Nenhuma versão registrada.','clean-status-line');
+   line.dataset.cleanTone=error?'blocked':'waiting';stage.append(line);return;
+  }
   const top=el('div',undefined,'pt-detail-title');
-  top.append(el('div',typeOf(piece),'pt-kicker'),el('h3',piece.title),el('p',events.length+' evento(s) mostrado(s) · escolha uma data para comparar.','pt-muted'));
-  if(truncated)top.append(el('p','Mostrando as versões mais recentes. O primeiro item mostrado não tem a comparação anterior nesta janela.','pt-muted'));
+  const meta=el('div',undefined,'clean-card-top');meta.append(el('span',typeOf(piece),'pt-kicker'),statusBadge(piece.status));
+  top.append(meta,el('h3',piece.title,'clean-card-value'));
+  if(truncated){
+   const limits=details('Sobre o histórico');
+   limits.append(el('p','Mostrando as versões mais recentes. O primeiro item mostrado não tem a comparação anterior nesta janela.','pt-muted'));
+   top.append(limits);
+  }
   const tabs=el('div',undefined,'pt-track');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Versões e eventos da publicação');
   const inspector=el('div',undefined,'pt-inspector-wrap');
   function choose(id){
@@ -88,22 +108,31 @@ if(root){
    for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.ptEvent===id));
    inspector.replaceChildren(activeEvent(events.find(e=>e.id===id)));
   }
-  for(const e of events){
+  const earlier=events.length>3?details('Versões anteriores · '+(events.length-3)):null;
+  for(const [index,e] of events.entries()){
    const b=el('button',undefined,'pt-event');b.type='button';b.dataset.ptEvent=e.id;
    b.append(el('strong',dotTitle(e)),el('span',when(e.at)));
-   b.onclick=()=>choose(e.id);tabs.append(b);
+   b.onclick=()=>choose(e.id);(earlier&&index>=3?earlier:tabs).append(b);
+   if(earlier&&index>=3&&e.id===selected)earlier.open=true;
   }
+  if(earlier)tabs.append(earlier);
   stage.append(top,tabs,inspector);
   choose(events.some(e=>e.id===selected)?selected:events[0].id);
  }
  function paintList(){
   const query=norm(search.value.trim()),kind=filter.value;listing.replaceChildren();
-  for(const item of items.filter(i=>(!kind||i.kind===kind)&&(!query||norm(i.title+' '+typeOf(i)).includes(query)))){
-   const button=el('button',undefined,'pt-piece');button.type='button';button.setAttribute('aria-pressed',String(current===item.id));
-   button.append(el('span',typeOf(item),'pt-kicker'),el('strong',item.title),el('span',readable(item.status)+' · '+item.eventCount+' registro(s)','pt-piece-meta'));
-   button.onclick=()=>load(item.id);listing.append(button);
+  const matches=items.filter(i=>(!kind||i.kind===kind)&&(!query||norm(i.title+' '+typeOf(i)).includes(query)));
+  const history=details('Resolvidas · '+matches.filter(i=>i.id!==current&&!pending.has(i.status)).length);
+  for(const item of matches){
+   const button=el('button',undefined,'pt-piece clean-card');button.type='button';button.setAttribute('aria-pressed',String(current===item.id));
+   const top=el('span',undefined,'clean-card-top');top.append(el('span',typeOf(item),'pt-kicker'),statusBadge(item.status));
+   button.append(top,el('strong',item.title,'clean-card-value'));
+   button.onclick=()=>load(item.id);(item.id===current||pending.has(item.status)?listing:history).append(button);
   }
-  if(!listing.children.length)listing.append(el('p','Nenhuma publicação encontrada.','pt-muted'));
+  if(history.children.length>1)listing.append(history);
+  if(!matches.length){
+   const line=el('p','Nenhuma publicação encontrada.','clean-status-line');line.dataset.cleanTone='waiting';listing.append(line);
+  }
  }
  async function load(id=''){
   const run=++ticket;refresh.disabled=true;status.textContent='Buscando versões registradas…';error='';
@@ -114,7 +143,7 @@ if(root){
    if(run!==ticket)return;
    items=data.items;events=data.events;if(current!==data.selected)selected='';current=data.selected;
    paintList();paintStage(data.truncated);
-   status.textContent=data.focusFound===false?'O material solicitado não tem histórico guardado.':'Dados do painel, com origem e horário em cada evento.';
+   status.textContent=data.focusFound===false?'O material solicitado não tem histórico guardado.':'';
   }catch(e){
    if(run!==ticket)return;
    error=e.message;events=[];paintStage();status.textContent=e.message;

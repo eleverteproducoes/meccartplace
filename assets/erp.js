@@ -52,10 +52,23 @@ function decisionEvidence(d) {
   const store = clean(info.storeName);
   const price = Number.isSafeInteger(info.amount)&&info.amount>0 ? (info.amount/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}) : 'Não confirmado';
   return `<div class="erp-evidence">
-    <span><strong>Preço:</strong> ${esc(price)}</span>
+    <strong class="clean-card-value">${esc(price)}</strong>
     <span class="erp-store-trust"><strong>Confiança da loja:</strong> ${esc(trust)}${store?' · '+esc(store):''}</span>
     <span><strong>Origem do preço:</strong> ${esc(origin||'Não informada')}</span>
   </div>`;
+}
+function cleanDecision(d, products) {
+  const pending=d.outcome_status==='pending';
+  const tone=pending?'pending':d.outcome_status==='approved'?'ready':['rejected','error'].includes(d.outcome_status)?'blocked':'waiting';
+  const name=products.find(p=>p.id===d.reference_id)?.name||d.reference_id||d.agent_name||'Decisão do ERP';
+  const action=pending?`<div class="clean-card-actions erp-decision-actions">
+    <button type="button" class="btn btn-primary" data-eval="approved" data-id="${esc(d.id)}">Aprovar</button>
+    <button type="button" class="btn btn-outline-secondary" data-eval="rejected" data-id="${esc(d.id)}">Rejeitar</button>
+  </div>`:'';
+  return `<article class="clean-card"><div class="clean-card-top"><h3>${esc(name)}</h3>
+    <span class="clean-badge" data-clean-tone="${tone}">${esc(decisionLabel(d))}</span></div>
+    ${decisionEvidence(d)}${action}
+    ${d.agent_name?`<details class="clean-card-details"><summary>Mais detalhes</summary><p>Agente: ${esc(d.agent_name)}</p></details>`:''}</article>`;
 }
 async function loadErp() {
   const res = await fetch('/admin/erp-data');
@@ -99,7 +112,15 @@ async function loadErp() {
   if($('erp-tasks')&&!tasks.length)$('erp-tasks').innerHTML='<tr><td colspan="6">Nenhuma tarefa registrada.</td></tr>';
   const decisionsBody=$('erp-decisions');
   if(!decisionsBody)return;
-  decisionsBody.innerHTML = decisions.map(d => `<tr>
+  if(responsive){
+    const pending=decisions.filter(d=>d.outcome_status==='pending');
+    const resolved=decisions.filter(d=>d.outcome_status!=='pending');
+    decisionsBody.innerHTML=pending.length?pending.map(d=>cleanDecision(d,products)).join(''):
+      '<p class="clean-status-line" data-clean-tone="ready">Nenhuma decisão pendente nos registros recentes.</p>';
+    $('erp-resolved').hidden=!resolved.length;
+    $('erp-resolved-summary').textContent=`Histórico recente · ${resolved.length}`;
+    $('erp-resolved-items').innerHTML=resolved.map(d=>cleanDecision(d,products)).join('');
+  } else decisionsBody.innerHTML = decisions.map(d => `<tr>
     <td data-label="Agente">${esc(d.agent_name)}</td>
     <td data-label="Produto"><code>${esc(products.find(p=>p.id===d.reference_id)?.name||d.reference_id)}</code></td>
     <td class="erp-decision-evidence">${responsive ? decisionEvidence(d) : '<small>'+esc(decisionText(d))+'</small>'}</td>
@@ -109,7 +130,6 @@ async function loadErp() {
       <button type="button" class="btn btn-sm btn-danger" ${d.outcome_status==='pending'?'':'disabled'} data-eval="rejected"  data-id="${esc(d.id)}">Rejeitar</button>
     </td>
   </tr>`).join('');
-  if(responsive&&!decisions.length) decisionsBody.innerHTML='<tr><td colspan="5">Nenhuma decisão registrada.</td></tr>';
   const pendingPricing = decisions.filter(d => d.outcome_status === 'pending' && d.department === 'pricing').length;
   let batchBtn = $('erp-approve-all');
   if (!batchBtn && $('erp-decisions')) {

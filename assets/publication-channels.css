@@ -4,3 +4,6 @@
 .channel-next>strong{display:block;margin-bottom:.3rem}
 .channel-desk [hidden],#editar-criativo button[aria-hidden="true"]{display:none!important}
 .channel-desk .actions{flex-wrap:wrap}
+.channel-desk .channel-next.clean-card{gap:.6rem}
+.channel-desk .channel-next .clean-card-value{margin:0}
+.channel-desk .channel-next .clean-card-details{margin:0}

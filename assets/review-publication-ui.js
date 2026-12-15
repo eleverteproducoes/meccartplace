@@ -7,7 +7,10 @@ if(publication){
  const elements=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
  const names={ready:'Liberadas',hold:'Com pendência',review:'Em revisão',closed:'Não liberadas',recorded:'Envios registrados'};
  const kind={organic_editorial:'Legenda editorial',social_creative:'Story e Reel',campaign_draft:'Campanha de oferta'};
- const states=Object.keys(names);
+ const states=Object.keys(names), actionable=['hold','review','ready'];
+ const labels={ready:'Pronto',hold:'Bloqueado',review:'Em revisão',closed:'Não liberado',recorded:'Registrado'};
+ const tones={ready:'ready',hold:'blocked',review:'pending',closed:'blocked',recorded:'waiting'};
+
  const controls=$('pub-decisions-filters'), list=$('pub-decisions-list'), status=$('pub-decisions-status'), refresh=$('pub-decisions-refresh');
  const context=$('pub-focused-version');
  const autoStatus=$('pub-auto-status');
@@ -34,12 +37,20 @@ if(publication){
    if(focus)context.append(elements('p',focused?'Acompanhando apenas este material.':'O material solicitado não está disponível. Nenhum outro foi selecionado.'),
     href('Ver todos os materiais',publicationHref()));
   }
-  if(!show.length&&!focus)list.append(elements('p','Nenhum item nesta etapa.','hint'));
+  if(!show.length&&!focus){
+   const clear=!rows.some(row=>actionable.includes(row.state));
+   const empty=elements('p',clear?'✓ Sem pendências':'Nenhum item nesta etapa.','clean-status-line');
+   empty.dataset.cleanTone=clear?'ready':'waiting';list.append(empty);
+  }
   for(const row of show){
-   const item=elements('article','','pub-decision-row');
-   const actions=elements('div','','actions');
+   const item=elements('article','','pub-decision-row clean-card');
+   const actions=elements('div','','actions clean-card-actions');
    const extras=elements('div','','actions');
-   item.append(elements('h3',row.title),elements('p',kind[row.kind]+' · '+row.reason,'hint'),evidencePanel(publicationEvidence(row),{mobileOnly:true}));
+   const top=elements('div','','clean-card-top');
+   const badge=elements('span',labels[row.state]||'Aguardando','clean-badge');
+   badge.dataset.cleanTone=tones[row.state]||'waiting';
+   top.append(elements('span',kind[row.kind]||'Material'),badge);
+   item.append(top,elements('h3',row.title,'clean-card-value'),evidencePanel(publicationEvidence(row)));
    if(row.state==='ready'){
     const copy=elements('button','Copiar disparo WhatsApp','btn btn-outline-primary routine-mobile-only');
     const help=elements('p','','hint routine-copy-status routine-mobile-only');
@@ -64,9 +75,9 @@ if(publication){
       }catch(error){help.textContent=error.message||'Não foi possível conferir esta versão.';}
       finally{busy=false;copy.disabled=false;}
     };
-    actions.append(copy);
+    extras.append(copy);
     item.dataset.routinePublication='';
-    actions.append(help,manual);
+    extras.append(help,manual);
     actions.append(href('Escolher canal de publicação',channelHref(row.id),'btn btn-primary'));
     if(row.kind!=='social_creative'&&!row.autoVisible){
      const approve=elements('button','Aprovar para vitrine Preview','btn btn-outline-primary');approve.type='button';
@@ -83,7 +94,7 @@ if(publication){
       }catch(error){status.textContent=error.message;}
       finally{busy=false;approve.disabled=false;await load(true);}
      };
-     actions.append(approve);
+     extras.append(approve);
     }
    }else if(row.fix){
     const label=fixLabel(row.fix,location.origin);
@@ -97,13 +108,15 @@ if(publication){
    }
    if(row.review&&!['closed','recorded'].includes(row.state)){
     const params=new URLSearchParams({revisao:row.id,versao:row.version});
-    actions.append(href('Simular nas redes','/admin/previews-redes?'+params));
+    extras.append(href('Simular nas redes','/admin/previews-redes?'+params));
    }
    extras.append(href('Ver histórico desta versão',publicationHref(row.id,true)));
    item.append(actions);
    if(extras.children.length){
-    const more=elements('details','','route-options');
-    more.append(elements('summary','Mais opções deste material'),extras);item.append(more);
+    const more=elements('details','','route-options clean-card-details');
+    more.append(elements('summary','Mais opções deste material'));
+    if(row.reason)more.append(elements('p',row.reason,'hint'));
+    more.append(extras);actions.append(more);
    }
    list.append(item);
   }
@@ -120,11 +133,11 @@ if(publication){
     data.automatic.map(entry=>elements('li',entry.title+' · '+(entry.visible?'Visível na vitrine Preview.':entry.reason)))
     :[elements('li','Nenhuma nova aprovação entrou no teste.')]));
 
-   selection=focus?(rows.find(r=>r.id===focus)?.state||'ready'):(selection||states.find(k=>rows.some(r=>r.state===k))||'ready');
+   selection=focus?(rows.find(r=>r.id===focus)?.state||'ready'):(selection||actionable.find(k=>rows.some(r=>r.state===k))||'ready');
    controls.hidden=false;loaded=true;render();
    if(!keepStatus)status.textContent=focus&&!rows.some(r=>r.id===focus)?
     'A proposta solicitada não está entre as versões atuais.':
-    'A fila segue a última decisão. O registro manual não envia nada à rede.';
+    '';
   }catch(e){status.textContent=e.message;list.replaceChildren();controls.hidden=true;loaded=false;}
   finally{busy=false;refresh.disabled=false;}
  }

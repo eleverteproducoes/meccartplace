@@ -49,7 +49,11 @@ try{
      '/admin/erp-data':{decisions:[{id:'audit',department:'pricing',outcome_status:'approved',reference_id:p.id,input_summary:p.link,
       created_at:new Date(now).toISOString().slice(0,19).replace('T',' '),
       decision_json:JSON.stringify({observation:'audit',amount:price.amount,source:price.source,collector:'win-collector',
-       storeName:'Loja do exemplo',trustLabel:'Loja oficial confirmada'})}]},
+       storeName:'Loja do exemplo',trustLabel:'Loja oficial confirmada'})},
+      {id:'audit-pending',department:'pricing',outcome_status:'pending',reference_id:p.id,input_summary:p.link,
+       decision_json:JSON.stringify({amount:price.amount,source:price.source,collector:'win-collector',
+        storeName:'Loja do exemplo',trustLabel:'Loja oficial confirmada'})}]},
+
      '/admin/team-data':{items:[rv],held:[],alerts:[]},
      '/admin/review-data':{items:[rv],held:[],alerts:[]},
      '/admin/review-publication':{items:[pub]},
@@ -70,7 +74,7 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+2),false);
 
   await page.goto(base+'/admin/aprovacoes?aba=erp#erp-decisions-tab');
-  const erp=page.locator('#erp-decisions tr').first();
+  const erp=page.locator('#erp-decisions > .clean-card').first();
   await erp.getByText(/Coletor Windows \(win-collector\)/).waitFor();
   await erp.getByText(/Loja oficial confirmada/).waitFor();
   await checkBefore(erp,'.erp-evidence','.erp-decision-actions');
@@ -86,7 +90,9 @@ try{
   const card=page.locator('#pub-decisions-list article');
   await card.getByText('Não confirmada',{exact:true}).waitFor();
   await card.getByText('Não informada',{exact:true}).waitFor();
-  await checkBefore(card,'.routine-evidence','button');
+  await checkBefore(card,'.routine-evidence','.clean-card-actions > .btn-primary');
+  assert.equal(await card.getByRole('button',{name:'Copiar disparo WhatsApp'}).count(),0);
+  await card.getByText('Mais opções deste material',{exact:true}).click();
   await card.getByRole('button',{name:'Copiar disparo WhatsApp'}).click();
   await card.getByText('Legenda e link copiados. Nenhuma mensagem foi enviada.').waitFor();
   assert.equal(await page.evaluate(()=>window.fixtureClipboard),'Legenda revisada\n\n'+p.link);
