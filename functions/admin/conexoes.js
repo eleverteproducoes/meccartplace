@@ -1,4 +1,4 @@
-﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
+import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
 export function onRequestGet({request}={}) {
   const preview=request&&new URL(request.url).origin==='https://feature-control-theme.meccartplace.pages.dev';
@@ -15,11 +15,10 @@ export function onRequestGet({request}={}) {
 <script src="/assets/social-connections.js" defer></script>
 <script src="/assets/social-inbox.js" defer></script>
 <script type="module" src="/assets/social-team.js"></script>
-</head><body>${sidebar('/admin/conexoes',{socialPreview:preview})}<main id="admin-content" tabindex="-1">
+${preview?'<script type="module" src="/assets/publishing-permissions.js"></script>':''}</head><body>${sidebar('/admin/conexoes',{socialPreview:preview})}<main id="admin-content" tabindex="-1">
 <header class="page-header">
   <div><h1>Redes Sociais e Mídias</h1><p>Organize briefings, criativos e respostas da equipe de redes sociais.</p></div>
-  <div class="actions">${preview?'<a href="/admin/previews-redes?visao=no-ar" class="btn btn-outline-secondary">Ver redes no painel</a>':''}
-  <a href="/admin/marketing#oferta-instagram" class="btn btn-outline-secondary">Preparar oferta no Marketing</a></div>
+  ${preview?'':'<div class="actions"><a href="/admin/marketing#oferta-instagram" class="btn btn-outline-secondary">Preparar oferta no Marketing</a></div>'}
 </header>
 ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'],['canais','Canais e conexões']])}
 <section id="agentes-sociais" class="card panel" aria-labelledby="social-team-title">
@@ -142,7 +141,12 @@ ${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'
 <summary>Configurar canais e conexões</summary>
 <section>
   <h2>Integração OAuth (Instagram / Meta)</h2>
-  ${preview?'<p><strong>Publicação pelo app:</strong> Instagram Feed usa a autorização Meta. Facebook, TikTok, YouTube e WhatsApp ainda não têm envio direto por aqui. Um perfil salvo é um atalho de leitura, não uma autorização de publicação.</p><p><a href="/admin/instagram-feed-preview">Conferir publicações em um clique</a></p>':''}
+  ${preview?`<p>Salvar o endereço de um perfil não dá acesso para publicar. As permissões de publicação ficam separadas por rede.</p>
+ <div class="actions"><button type="button" class="btn btn-outline-secondary" id="pub-meta-check">Checar permissões de publicação</button></div>
+ <div class="row g-3 mt-1">
+  <section class="col-sm-6"><h3>Instagram</h3><p id="pub-meta-status" role="status"></p><a class="btn btn-outline-primary" href="/admin/social-data?action=start&amp;publishing=1">Autorizar publicação no Instagram</a></section>
+  <section class="col-sm-6"><h3>Facebook</h3><p id="pub-facebook-status" role="status"></p><a class="btn btn-outline-primary" href="/admin/social-data?action=start&amp;publishing=facebook">Autorizar publicação no Facebook</a></section>
+ </div>`:''}
   <p id="social-oauth-status" role="status">Verificando credenciais…</p>
   <p class="hint">URL de redirecionamento (Callback): <code id="social-callback">…</code></p>
   <div class="actions">

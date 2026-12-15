@@ -80,7 +80,7 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
         <div class="funnel-step-top"><span class="funnel-num">ETAPA 04</span><span class="funnel-badge status-badge status-badge--insufficient">Aguardando 1–3</span></div>
         <h3>Criativo &amp; Publicação</h3>
         <p class="funnel-detail">Libera material da Maya e Sala de Publicação após aprovação das etapas anteriores.</p>
-        <a class="btn btn-primary btn-sm" href="/admin/publicacao">Ir para publicação</a>
+        ${preview?'':'<a class="btn btn-primary btn-sm" href="/admin/publicacao">Ir para publicação</a>'}
       </article>
     </div>
   </section>
@@ -93,7 +93,7 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
       </div>
     </div>
     <nav class="dashboard-shortcuts" aria-label="Atalhos de análise">
-      <a class="btn btn-outline-secondary" href="#auditoria" id="audit-link">Auditoria interna</a>
+
       <a class="btn btn-outline-secondary" href="/admin/inteligencia#previsoes">Previsões de cliques</a>
       <a class="btn btn-outline-secondary" href="/admin/inteligencia#simulador">Simular cenários</a>
     </nav>
@@ -126,7 +126,7 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
     <a href="/admin/criativos#criar-criativo"><small>04</small>Criar conteúdo</a>
     <a href="/admin/publicacao#editar-criativo"><small>05</small>Preparar publicação</a>
   </nav>
-  <div class="quick-actions dashboard-quick-actions" ${preview ? 'data-workspace-for="trafego"' : ''} role="group" aria-label="Ações rápidas"><a class="btn btn-primary" href="/admin/inteligencia">Ver prioridades</a><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
+  <div class="quick-actions dashboard-quick-actions" ${preview ? 'data-workspace-for="trafego"' : ''} role="group" aria-label="Ações rápidas"><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
   <section data-workspace-for="visao-operacional" id="piloto-automatico" class="card panel" style="margin-bottom:18px">
     <div class="panel-header">
       <div><h2>Piloto automático</h2><p id="autopilot-status" class="hint" role="status">Carregando configuração…</p></div>

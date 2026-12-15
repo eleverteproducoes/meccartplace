@@ -25,7 +25,6 @@ export function onRequestGet({request}){
  <h1 id="app-title">Seu painel, no seu dispositivo.</h1>
  <p class="app-intro">Entre com seu login de sempre. Acesse a operação, revise as peças da Maya e acompanhe as redes no mesmo app.</p>
  <div class="app-actions">
-  <a href="/admin" class="app-primary">Abrir painel</a>
   <button type="button" id="app-install" class="app-install" hidden>Instalar aplicativo</button>
   <a href="#app-instrucoes" id="app-help" class="app-install">Como instalar</a>
  </div>

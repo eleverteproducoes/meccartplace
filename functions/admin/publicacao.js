@@ -1,3 +1,4 @@
+import { channelDesk } from '../../lib/publication-channels.js';
 import { editorialRoute,editorialStyles } from '../../lib/editorial-route.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
@@ -11,7 +12,7 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/team.css">
-<link rel="stylesheet" href="/assets/publish-room.css">
+<link rel="stylesheet" href="/assets/publish-room.css">${modern?'<link rel="stylesheet" href="/assets/publication-channels.css"><script type="module" src="/assets/publication-channels.js"></script>':''}
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script>':''}
 ${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPreview:modern})}<main>
@@ -20,28 +21,21 @@ ${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPr
     <h1>${modern?'Sala de Publicação':'Sala de Teste &amp; Publicação (Story &amp; Reel)'}</h1>
     <p>${modern?'Confira o material revisado, resolva o que falta e veja o que está liberado.':'Edite em 9:16, simule e exporte a versão aprovada para envio manual.'}</p>
   </div>
-  ${modern?'<details class="route-options"><summary>Atalhos de apoio</summary>':''}<div class="actions">
+  ${modern?'':`<div class="actions">
     <a href="/admin/criativos" class="btn btn-outline-secondary">Estúdio da Maya</a>
     <a id="pub-bio-link" href="/links" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Link na Bio (Afiliado) ↗</a>
     <a href="/admin/conexoes" class="btn btn-outline-secondary">Redes e Mídias</a>
-  </div>${modern?'</details>':''}
+  </div>`}
 </header>
 ${modern?editorialRoute('publication'):''}
-${workspaceLinks([...(modern?[['decisoes-publicacao','Materiais para liberar'],['historico-publicacao','Histórico de versões']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']],modern?{primary:2}:{})}
+${workspaceLinks([...(modern?[['decisoes-publicacao','Materiais para liberar'],['canais-publicacao','Publicar por canal'],['historico-publicacao','Histórico de versões']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']],modern?{primary:3}:{})}
 
 ${modern?`<section class="card panel" id="decisoes-publicacao">
  <div class="panel-header"><div><h2>Decisões de revisão</h2><p class="hint">Use apenas a versão que continua aprovada. Se a revisão mudar, a liberação também muda.</p></div>
   <button type="button" id="pub-decisions-refresh" class="btn btn-outline-secondary">Atualizar decisões</button></div>
  <details class="pub-decision-row route-options">
-  <summary>Configuração dos canais e simulação</summary>
-  <p class="hint">Vitrine Preview: só a versão aprovada e com as conferências em dia. O registro manual não publica na rede. Para o Feed, confira a peça no envio em um clique.</p>
-  <div class="actions"><a class="btn btn-outline-secondary" href="/#editorial-aprovado">Abrir vitrine Preview</a>
-  <a class="btn btn-outline-secondary" href="/links">Ver página da bio (Preview)</a>
-  <a class="btn btn-outline-secondary" href="/admin/instagram-feed-preview">Publicar Feed em um clique</a>
-  <a class="btn btn-outline-secondary" id="pub-feed-preview" href="/admin/previews-redes">Abrir Prévia das Redes</a>
-  <button class="btn btn-outline-secondary" type="button" id="pub-meta-check">Checar permissão do Instagram</button>
-  <a class="btn btn-outline-secondary" href="/admin/social-data?action=start&amp;publishing=1">Autorizar publicação na Meta ↗</a></div>
-  <p id="pub-meta-status" class="hint" role="status"></p>
+  <summary>Status da vitrine Preview</summary>
+  <p class="hint">A vitrine recebe apenas a versão aprovada, com o link conferido.</p>
   <ul id="pub-auto-status" class="hint"></ul>
  </details>
  <p role="status" class="hint" id="pub-decisions-status">Carregando decisões…</p>
@@ -55,6 +49,7 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
  <div id="pub-focused-version" class="route-context" hidden></div>
  <div id="pub-decisions-list"></div>
  </section>`:''}
+${modern?channelDesk(request):''}
 ${modern?`<section class="card panel" id="historico-publicacao">
  <div class="pt-hero"><div class="pt-kicker">Sala de publicação · histórico</div><h2>O que mudou</h2>
   <p>Compare a legenda, o link, o preço e o roteiro das versões guardadas. Uma aprovação no painel não significa que a peça foi publicada na rede.</p>
@@ -195,12 +190,12 @@ ${modern?`<section class="card panel" id="historico-publicacao">
       <button id="pub-test-btn" type="button" class="btn btn-primary">Simular / Testar Publicação</button>
       <button id="pub-dl-story" type="button" class="btn btn-outline-primary">Baixar Story PNG</button>
       <button id="pub-dl-reel" type="button" class="btn btn-outline-primary">Baixar Vídeo Reel</button>
-      <button id="pub-copy-caption" type="button" class="btn btn-outline-secondary">Copiar legenda aprovada</button>
-      <button id="pub-copy-whatsapp" type="button" class="btn btn-outline-success">${modern?'Copiar versão aprovada p/ WhatsApp':'Copiar disparo WhatsApp'}</button>
+      <button ${modern?'aria-hidden="true" tabindex="-1"':''} id="pub-copy-caption" type="button" class="btn btn-outline-secondary">Copiar legenda aprovada</button>
+      <button ${modern?'aria-hidden="true" tabindex="-1"':''} id="pub-copy-whatsapp" type="button" class="btn btn-outline-success">${modern?'Copiar versão aprovada p/ WhatsApp':'Copiar disparo WhatsApp'}</button>
     </div>
     <p class="hint">Salvar uma edição exige nova aprovação no Estúdio da Maya. A exportação usa a versão salva.</p>
-    <section class="card panel mt-3" aria-labelledby="pub-handoff-title">
-      <h2 id="pub-handoff-title">Publicação assistida</h2>
+    <details class="card panel mt-3" aria-labelledby="pub-handoff-title">
+      <summary id="pub-handoff-title">Exportação manual do criativo 9:16</summary>
       <button id="pub-handoff-prepare" type="button" class="btn btn-outline-primary">Preparar versão aprovada</button>
       <p id="pub-handoff-status" role="status" class="hint"></p>
       <div id="pub-handoff-packet" hidden>
@@ -216,7 +211,7 @@ ${modern?`<section class="card panel" id="historico-publicacao">
           <button id="pub-handoff-record" type="button" class="btn btn-outline-secondary">Registrar publicação manual</button>
         </div>
       </div>
-    </section>
+    </details>
   </section>
 
   <aside class="phone-stage">

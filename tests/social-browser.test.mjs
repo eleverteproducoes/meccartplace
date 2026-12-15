@@ -10,7 +10,7 @@ test('Navegador social só existe no Preview e preserva o material exato',async(
  assert.equal(res.headers.get('Cache-Control'),'no-store');
  const s=await res.text();
  assert.match(s,/publicacao\?revisao=og-piloto#decisoes-publicacao/);
- assert.match(s,/instagram-feed-preview\?revisao=og-piloto/);
+ assert.doesNotMatch(s,/instagram-feed-preview\?revisao=og-piloto/);
  assert.doesNotMatch(s,/<iframe|id="social-browser"[^]*<form/);
  assert.equal(onRequestGet({request:new Request('https://meccartplace.pages.dev/admin/previews-redes')}).status,404);
  const bad=await onRequestGet({request:new Request(base+'/admin/previews-redes?revisao=%22%3Cscript%3E')}).text();

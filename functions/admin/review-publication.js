@@ -1,3 +1,4 @@
+import { MANUAL_CHANNELS } from '../../lib/social-send-lock.js';
 import { approveExistingVitrine, automaticPublicationSummary } from '../../lib/automatic-publication.js';
 import { ensureBrandSelection } from '../../lib/brand-selection.js';
 import { LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
@@ -20,7 +21,7 @@ export async function onRequestPost({env,request}){
   return reply({error:'Origem ou formato inválido.'},403);
  const body=await readLimit(request,1000);
  if(!['prepare','record','approve_vitrine'].includes(body?.action)||!/^[a-zA-Z0-9_-]{1,128}$/.test(body.id||'')||
-  !/^[a-f0-9]{64}$/.test(body.version||'')||(body.action==='record'&&body.confirmed!==true))return reply({error:'Confira a decisão e a versão atuais.'},400);
+  !/^[a-f0-9]{64}$/.test(body.version||'')||(body.action==='record'&&body.confirmed!==true)||(body.channel!==undefined&&!MANUAL_CHANNELS.has(body.channel)))return reply({error:'Confira a decisão e a versão atuais.'},400);
  try{
   await ensureBrandSelection(env.TRAFFIC_DB);
   await ensureTeam(env.TRAFFIC_DB);
@@ -29,7 +30,7 @@ export async function onRequestPost({env,request}){
    const result=await approveExistingVitrine(env.TRAFFIC_DB,{id:body.id,version:body.version,url:body.url});
    return result?reply(result):reply({error:'A revisão ou o link mudou, ou esta versão já foi publicada na vitrine.'},409);
   }
-  const packet=await prepareReviewPublication(env.TRAFFIC_DB,body.id,body.version,{record:body.action==='record'});
-  return packet?reply(packet):reply({error:'A revisão, a campanha, a oferta ou o link mudou. Confira a versão atual antes de divulgar.'},409);
+  const packet=await prepareReviewPublication(env.TRAFFIC_DB,body.id,body.version,{record:body.action==='record',channel:body.channel});
+  return packet?reply(packet):reply({error:'Confira se a versão está liberada para este canal e se já existe um envio.'},409);
  }catch{return reply({error:'Não foi possível verificar a publicação.'},503);}
 }

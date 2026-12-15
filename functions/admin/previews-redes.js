@@ -8,7 +8,6 @@ export function onRequestGet({request}) {
  const review=reviewKey(url.searchParams.get('revisao'));
  const demo=!review&&url.searchParams.get('piloto')==='maya';
  const back=demo?'/admin/criativos#direcao-maya':publicationHref(review);
- const feed='/admin/instagram-feed-preview'+(review?'?revisao='+encodeURIComponent(review):'');
  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Prévia das Redes | MECCARTPLACE</title><link rel="icon" href="/assets/favicon.svg">
@@ -50,7 +49,6 @@ export function onRequestGet({request}) {
       <div><span class="sb-kicker">MATERIAL DO PAINEL · SOMENTE LEITURA</span><h2 id="sb-review-title">Carregando material…</h2><p id="sb-review-status" role="status"></p></div>
       <p id="sb-checks"></p>
       <div id="sb-affiliate" hidden><strong>Link conferido nesta versão</strong><p id="sb-affiliate-text"></p></div>
-      <a href="${back}" class="btn btn-outline-secondary">${demo?'Voltar à direção da Maya':'Rever esta decisão'}</a>
     </aside>
     <aside class="sb-work" id="sb-local-card">
       <div><span class="sb-kicker">SOMENTE SIMULAÇÃO</span><h2>Testar uma peça</h2><p>O arquivo e a legenda ficam somente nesta aba. Nada é enviado ou publicado.</p></div>
@@ -59,7 +57,6 @@ export function onRequestGet({request}) {
       <label for="sb-caption">Legenda de teste <textarea id="sb-caption" class="form-control" rows="4" maxlength="4000" placeholder="Cole aqui a legenda preparada pela Maya"></textarea></label>
       <button type="button" class="btn btn-outline-secondary" id="sb-example">Ver exemplo da marca</button>
       <button type="button" class="btn btn-outline-secondary" id="sb-clear" hidden>Limpar simulação</button>
-      <a href="${feed}" id="sb-campaign" class="btn btn-outline-secondary">Ver prévias de campanhas elegíveis do Instagram</a>
     </aside>
   </div>
   <section class="sb-published" id="sb-published" hidden aria-labelledby="sb-published-title">

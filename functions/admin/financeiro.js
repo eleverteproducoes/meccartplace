@@ -13,7 +13,6 @@ ${workspaceLinks(preview?[['pendencias','Pendências'],['lancamentos','Lançamen
  <div id="ceo-list" class="finance-grid" aria-live="polite"></div>
  <details class="mt-3"><summary>Como são definidas as prioridades?</summary>
  <p>As regras destacam vínculos ausentes, a campanha de menor saldo negativo e o produto divulgado com maior saldo positivo. Valores sem produto suspendem a sugestão de destaque. Cliques servem para conferir repasses. Os saldos consideram apenas o caixa do mês e podem envolver vendas anteriores.</p></details>
- <div class="quick-actions mt-3"><a href="#lancamentos" class="btn btn-primary">Conferir lançamentos</a><a href="#rentabilidade" class="btn btn-outline-secondary">Comparar resultados</a></div>
 <div class="panel-header mt-4"><div><h2>Memória estratégica</h2><p class="hint">Todos os meses · Resultados avaliados por você. Cada decisão preserva os indicadores originais.</p></div>
 <label>Mostrar<select id="memory-filter" class="form-select"><option value="all">Todas as decisões</option><option value="open">A avaliar</option><option value="closed">Avaliadas</option><option value="reject">Recusadas</option></select></label></div>
 <div id="memory-list" aria-live="polite"></div>
@@ -25,7 +24,7 @@ ${workspaceLinks(preview?[['pendencias','Pendências'],['lancamentos','Lançamen
  <p id="profit-note" class="hint mt-3"></p>
  <div class="table-responsive" tabindex="0" role="region" aria-label="Resultados por origem"><table class="table finance-table">
  <thead id="profit-head"></thead><tbody id="profit-rows"></tbody></table></div>
- <div class="quick-actions"><a href="#lancamentos" class="btn btn-primary">Revisar vínculos</a><button id="profit-export" class="btn btn-outline-secondary" type="button" disabled>Exportar análise CSV</button></div>
+ <div class="quick-actions"><button id="profit-export" class="btn btn-outline-secondary" type="button" disabled>Exportar análise CSV</button></div>
  <details><summary>Como interpretar os resultados</summary>
  <p>Consideramos comissões recebidas e despesas pagas no mês de caixa. Resultado é a diferença entre elas. A margem é o resultado dividido pelos recebimentos. Valores sem vínculo ficam separados e podem mudar o ranking. Cada visão agrupa os mesmos lançamentos, por isso seus totais não devem ser somados.</p>
  <p>Para vincular, abra Lançamentos e use Conciliar ou Atribuir despesa. Uma campanha de produto indica o item divulgado, sem comprovar qual item foi vendido. Campanhas de catálogo não distribuem valores entre produtos. A plataforma vem da categoria da comissão ou da atribuição da despesa.</p>

@@ -10,7 +10,7 @@ for(const path of Object.keys(adminModules)){
  const r=await m.onRequestGet({request:new Request(PANEL_PREVIEW+path),env:{}});
  HTML.set(path,await r.text());
 }
-const js=new Set(['admin-theme.js','control-nav.js','panel-ux.js','panel-navigation-model.js']);
+const js=new Set(['admin-theme.js','control-nav.js','panel-ux.js','panel-navigation-model.js','publication-channels.js','social-browser-model.js','publishing-permissions.js']);
 try{
  const page=await browser.newPage({viewport:{width:375,height:790},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
  const errors=[];page.on('pageerror',err=>errors.push([page.url(),err.message]));
@@ -18,6 +18,10 @@ try{
   const request=route.request(),url=new URL(request.url()),p=url.pathname;
   if(url.origin!==PANEL_PREVIEW)return route.abort();
   if(request.method()!=='GET')throw Error('O teste de navegação não deve gravar dados.');
+  if(p==='/admin/publicacao'&&url.search){
+   const {onRequestGet}=await import('../functions/admin/publicacao.js');
+   return route.fulfill({contentType:'text/html',body:await onRequestGet({request:new Request(url)}).text()});
+  }
   if(HTML.has(p))return route.fulfill({contentType:'text/html',body:HTML.get(p)});
   if(/^\/assets\/[a-z0-9.-]+$/i.test(p)&&existsSync('.'+p)){
    const file=p.slice(8),type=p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'image/svg+xml';
@@ -45,7 +49,7 @@ try{
    const r=el.getBoundingClientRect();return r.width>0&&r.right>innerWidth+4&&!el.closest('[hidden],[data-workspace-inactive]');
   }).slice(0,5).map(el=>el.tagName+'.'+el.className))]);
  }
- assert.equal(HTML.size,23);
+ assert.ok(HTML.size>=25);
  assert.ok(tabs>=65);
  assert.ok(buttons>=100);
  assert.deepEqual(errors,[]);
@@ -62,6 +66,19 @@ try{
  await menu.getByRole('link',{name:'Registrar Shopee',exact:true}).click();
  await page.locator('#links-shopee').waitFor({state:'visible'});
  assert.equal(await page.locator('.panel-workspace-nav a[aria-current="location"]').getAttribute('href'),'#links-shopee');
+ await page.goto(PANEL_PREVIEW+'/admin/publicacao?revisao=og-teste#canais-publicacao');
+ await page.getByRole('heading',{name:'Publicar por canal'}).waitFor({state:'visible'});
+ assert.equal(await page.getByRole('link',{name:'Conferir Feed do Instagram'}).getAttribute('href'),'/admin/instagram-feed-preview?revisao=og-teste');
+ await page.getByLabel('Canal e formato').selectOption('facebook');
+ assert.equal(await page.getByRole('link',{name:'Conferir post do Facebook'}).getAttribute('href'),'/admin/instagram-feed-preview?revisao=og-teste&canal=facebook');
+ await page.getByLabel('Canal e formato').selectOption('youtube');
+ await page.getByRole('link',{name:'Abrir YouTube Studio'}).waitFor();
+ assert.equal(await page.locator('#channel-direct').isVisible(),false);
+ assert.equal(await page.locator('#pub-meta-check').count(),0);
+ assert.equal(await page.locator('main a[href="#canais-publicacao"]').count(),1);
+ await page.goto(PANEL_PREVIEW+'/admin/conexoes#canais');
+ await page.getByRole('link',{name:'Autorizar publicação no Facebook'}).waitFor();
+ assert.equal(await page.getByRole('link',{name:'Autorizar publicação no Facebook'}).count(),1);
  const editor=await browser.newPage({viewport:{width:1280,height:900}});
  await editor.route('**/*',async route=>{
   const u=new URL(route.request().url());

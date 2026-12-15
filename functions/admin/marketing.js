@@ -3,7 +3,7 @@ import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet({request}={}){
 const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
 return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marketing | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><link rel="stylesheet" href="/assets/marketing.css"><script src="/assets/admin-theme.js"></script><script type="module" src="/assets/marketing.js"></script><script type="module" src="/assets/experiments.js"></script>${preview ? '<script type="module" src="/assets/affiliate-reconciliation-ui.js"></script><script type="module" src="/assets/marketing-flow-ui.js"></script><script type="module" src="/assets/campaign-pace-ui.js"></script><script type="module" src="/assets/shopee-links-ui.js"></script><script type="module" src="/assets/affiliate-link-guard-ui.js"></script><link rel="stylesheet" href="/assets/organic-editorial.css"><script type="module" src="/assets/organic-editorial-ui.js"></script><script type="module" src="/assets/organic-funnel-ui.js"></script>' : ''}${preview?editorialStyles:''}</head><body>${sidebar('/admin/marketing')}<main id="admin-content" tabindex="-1">
-<header class="page-header"><div><h1>Marketing</h1><p>Crie campanhas, divulgue seus links e acompanhe resultados.</p></div><div class="actions">${preview?'<a class="btn btn-outline-primary" href="#editorial">Editorial orgânico</a>':''}<button type="button" id="marketing-new" class="btn btn-primary" disabled>+ Nova campanha</button></div></header>
+<header class="page-header"><div><h1>Marketing</h1><p>Crie campanhas, divulgue seus links e acompanhe resultados.</p></div><div class="actions"><button type="button" id="marketing-new" class="btn btn-primary" disabled>+ Nova campanha</button></div></header>
 ${preview?editorialRoute('links'):''}
 ${workspaceLinks(preview?[['fluxo','Próximo passo'],['campanhas','Campanhas'],['links-afiliado','Conferir link'],['links-shopee','Registrar Shopee'],
  ['funil-organico','Funil orgânico'],['editorial','Editorial orgânico'],['conciliacao','Conciliação'],['experimentos','Experimentos'],['oferta-instagram','Oferta para Instagram'],['desempenho','Desempenho'],['calendario','Calendário']]:
@@ -56,7 +56,6 @@ ${preview ? `<section id="editorial" class="card panel">
    <div class="actions organic-actions">
     <button class="btn btn-primary" id="organic-queue" type="button" disabled>Enviar para revisão</button>
     <a class="btn btn-outline-secondary" id="organic-review" hidden>Abrir na revisão</a>
-    <a class="btn btn-outline-secondary" href="#conciliacao">Conciliar comissão</a>
    </div>
    <p class="hint">Cliques medem interesse. Comissão só é confirmada pelo relatório oficial. Links de teste apontam para o Preview.</p>
   </div>
@@ -107,7 +106,7 @@ ${preview ? `<section id="links-shopee" class="card panel">
 </section>` : ''}
 ${preview ? `<section id="links-afiliado" class="card panel">
 <div class="panel-header"><h2>Links de afiliado</h2><button type="button" class="btn btn-outline-secondary" id="release-refresh">Atualizar conferências</button></div>
-<p class="hint">Abra o link e confira a loja, o produto e a variante. No caso da Shopee, primeiro gere ou registre o link em <a href="#links-shopee">Links Shopee</a>. Para o Mercado Livre, cole o endereço completo da barra depois de abrir seu link curto. Não precisa converter o endereço /up/MLBU se ele trouxer o identificador do anúncio. Link conferido não equivale a autorização para publicar.</p>
+<p class="hint">Abra o link e confira a loja, o produto e a variante. No caso da Shopee, primeiro gere ou registre o link na aba Registrar Shopee. Para o Mercado Livre, cole o endereço completo da barra depois de abrir seu link curto. Não precisa converter o endereço /up/MLBU se ele trouxer o identificador do anúncio. Link conferido não equivale a autorização para publicar.</p>
 <form id="release-form">
 <div class="grid">
 <label>Produto ou campanha<select id="release-item" class="form-select" required><option value="">Carregando…</option></select></label>

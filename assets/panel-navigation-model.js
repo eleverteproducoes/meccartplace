@@ -33,9 +33,9 @@ export const adminModules={
  '/admin/vitrine-criativos':add('Prévia de Stories e Reels','Veja a peça na moldura. Para alterar o material, volte ao Estúdio; para divulgar, consulte a Sala.',[
   ['Abrir Estúdio','/admin/criativos#editor-video'],['Ver Sala','/admin/publicacao#decisoes-publicacao',true]]),
  '/admin/publicacao':add('Sala de Publicação','Abra a versão certa, resolva o que falta e verifique se o material segue aprovado.',[],
-  [['decisoes-publicacao','Materiais para liberar',true],['historico-publicacao','Histórico de versões',true],['editar-criativo','Editor e prévia'],['resultado-publicacao','Simulação'],['agendamentos','Agendamentos']],2),
+  [['decisoes-publicacao','Materiais para liberar',true],['canais-publicacao','Publicar por canal',true],['historico-publicacao','Histórico de versões',true],['editar-criativo','Editor e prévia'],['resultado-publicacao','Simulação'],['agendamentos','Agendamentos']],3),
  '/admin/previews-redes':add('Prévia das Redes','Simule a aparência por canal sem publicar.',[]),
- '/admin/instagram-feed-preview':add('Prévia do Instagram','Esta página só simula o Feed. Nenhuma ação aqui envia material à Meta.',[
+ '/admin/instagram-feed-preview':add('Prévia do Instagram','Confira o conteúdo final. Só o botão Publicar envia para a Meta.',[
   ['Voltar à Sala','/admin/publicacao#decisoes-publicacao',true],['Consultar conexões','/admin/conexoes#instagram']]),
  '/admin/sala':add('Sala do Conselho','Leia os pareceres e diferencie deliberação executiva de aprovação operacional.',[
   ['Ver fila de decisões','#fila-de-decisoes',true],['Abrir revisões','/admin/revisoes#propostas']],

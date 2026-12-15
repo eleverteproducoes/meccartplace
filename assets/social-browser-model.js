@@ -31,3 +31,12 @@ export function instagramPost(raw){
   return ['https://www.instagram.com','https://instagram.com'].includes(u.origin)&&!u.username&&!u.password&&/^\/(p|reel|tv)\/[a-z0-9_-]+\/?$/i.test(u.pathname)?u.origin+u.pathname:'';
  }catch{return '';}
 }
+
+export function facebookPost(raw){
+ const u=URL.parse(typeof raw==='string'?raw:'');
+ if(!u||!['https://www.facebook.com','https://facebook.com'].includes(u.origin)||u.username||u.password)return '';
+ if(/\/(posts|reel|videos|photos)\/[a-zA-Z0-9_.-]+/.test(u.pathname))return u.origin+u.pathname;
+ if(['/permalink.php','/story.php'].includes(u.pathname)&&/^[A-Za-z0-9]+$/.test(u.searchParams.get('story_fbid')||'')&&/^\d+$/.test(u.searchParams.get('id')||''))
+  return u.origin+u.pathname+'?'+new URLSearchParams({story_fbid:u.searchParams.get('story_fbid'),id:u.searchParams.get('id')});
+ return '';
+}

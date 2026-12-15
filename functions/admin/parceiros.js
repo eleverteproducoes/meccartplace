@@ -1,4 +1,3 @@
-import { operationRail } from '../../lib/operation-nav.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { workspaceLinks, sidebar } from '../../lib/admin-shell.js';
 
@@ -12,7 +11,6 @@ export function onRequestGet({request}={}) {
   </div>
   <button id="evaluate-bestsellers" class="btn btn-primary" type="button">Avaliar mais vendidos com a Pesquisadora (IA)</button>
 </div>
-${preview?operationRail('decision'):''}
 ${workspaceLinks([...(preview?[['selecao','Seleção de marcas e produtos'],['feed-referencia','Imagens de referência']]:[]),['plataformas', 'Plataformas & Mídias'], ['estoque', 'Catálogo & Estoque Futuro'], ['interacoes', 'Interações dos Agentes']])}
 
 <section id="partner-kpis" class="partner-kpis" aria-label="Resumo do ecossistema"></section>

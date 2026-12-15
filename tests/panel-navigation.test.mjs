@@ -22,7 +22,9 @@ test('cobertura de todas as páginas HTML do painel, exceto login e iframe auxil
  const preview=pages.get('/admin/publicacao');
  const flow=pages.get('/admin/marketing');
  assert.match(studio,/id="publish"[^>]*type="submit"/);
- assert.match(preview,/id="pub-meta-check"/);
+ assert.match(preview,/id="canais-publicacao"/);
+ assert.doesNotMatch(preview,/id="pub-meta-check"/);
+ assert.match(pages.get('/admin/conexoes'),/id="pub-meta-check"/);
  assert.match(flow,/id="release-publication-next"/);
 });
 test('todas as abas e os destinos estáticos internos levam a páginas e âncoras existentes',()=>{

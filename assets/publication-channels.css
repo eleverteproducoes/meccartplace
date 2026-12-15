@@ -1,0 +1,6 @@
+.channel-desk .channel-label{display:block;font-weight:700;margin:.85rem 0 .3rem}
+.channel-desk select{max-width:28rem}
+.channel-desk .channel-next{padding:1rem;margin-top:1rem;border:1px solid var(--line,#74819666);border-radius:.7rem}
+.channel-next>strong{display:block;margin-bottom:.3rem}
+.channel-desk [hidden],#editar-criativo button[aria-hidden="true"]{display:none!important}
+.channel-desk .actions{flex-wrap:wrap}

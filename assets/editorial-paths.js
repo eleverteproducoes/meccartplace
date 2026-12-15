@@ -11,6 +11,9 @@ export function reviewHref(id,{fromPublication=false}={}){
 export function publicationHref(id='',history=false){
  return parts('/admin/publicacao',{revisao:reviewKey(id)},history?'historico-publicacao':'decisoes-publicacao');
 }
+export function channelHref(id='',channel=''){
+ return parts('/admin/publicacao',{revisao:reviewKey(id),canal:channel==='facebook'?'facebook':''},'canais-publicacao');
+}
 export function linkHref({campaign='',product='',review='',partner='',register=false}={}){
  return parts('/admin/marketing',{campanha:key(campaign),produto:key(product),revisao:reviewKey(review),
   parceiro:register||partner==='shopee'?'shopee':partner==='mercadolivre'?'mercadolivre':''},register?'links-shopee':'links-afiliado');

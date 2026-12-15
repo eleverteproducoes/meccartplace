@@ -13,13 +13,7 @@ function mainPage(){
   guide.setAttribute('aria-label','Caminho desta página');
   const text=node('div','','panel-guide-copy');
   text.append(node('strong','Por onde começar'),node('p',config.summary));
-  const links=node('nav','','panel-guide-links');links.setAttribute('aria-label','Próximos caminhos');
-  for(const [label,href] of config.steps){
-   // Guides link only to read/navigation surfaces defined in the registry.
-   if(href.startsWith('#')&&!document.getElementById(href.slice(1)))continue;
-   const a=node('a',label,'btn btn-outline-secondary');a.href=href;links.append(a);
-  }
-  guide.append(text,links);pageHeader.after(guide);
+  guide.append(text);pageHeader.after(guide);
  }
 
  const workspace=main.querySelector('[data-workspace-nav],.studio-tabs');

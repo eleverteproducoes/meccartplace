@@ -1,4 +1,4 @@
-import { publicationHref,reviewHref,reviewKey,fixLabel } from './editorial-paths.js';
+import { channelHref,publicationHref,reviewHref,reviewKey,fixLabel } from './editorial-paths.js';
 const publication=document.getElementById('decisoes-publicacao');
 if(publication){
  const focus=reviewKey(new URLSearchParams(location.search).get('revisao'));
@@ -9,28 +9,7 @@ if(publication){
  const states=Object.keys(names);
  const controls=$('pub-decisions-filters'), list=$('pub-decisions-list'), status=$('pub-decisions-status'), refresh=$('pub-decisions-refresh');
  const context=$('pub-focused-version');
- const feed=$('pub-feed-preview');
- if(feed&&focus)feed.href='/admin/previews-redes?'+new URLSearchParams({revisao:focus});
- const meta=$('pub-meta-check'), metaStatus=$('pub-meta-status'), autoStatus=$('pub-auto-status');
- const metaResult=new URLSearchParams(location.search).get('meta');
- const metaResultText={app:'A conexão de publicação da Meta ainda não está configurada no Preview.',
-  'not-granted':'A Meta não concluiu o consentimento. A conexão anterior foi preservada.',
-  'missing-scope':'O login não retornou a permissão de publicar. A conexão anterior foi preservada.',
-  'missing-profile':'A permissão foi concedida, mas @meccartplace não veio entre os perfis autorizados. A conexão anterior foi preservada.',
-  'declined':'A Meta registrou a permissão como recusada. A conexão anterior foi preservada.',
-  'expired-scope':'A permissão retornou expirada. A conexão anterior foi preservada.',
-  'unavailable':'A Meta não confirmou as permissões do novo login. A conexão anterior foi preservada.',
-  granted:'Permissão verificada para @meccartplace. A publicação só acontece com seu clique no cartão final.'};
- if(metaStatus&&Object.hasOwn(metaResultText,metaResult))metaStatus.textContent=metaResultText[metaResult];
- if(meta)meta.onclick=async()=>{
-  meta.disabled=true;metaStatus.textContent='Consultando permissão na Meta…';
-  try{
-   const response=await fetch('/admin/instagram-publication-permission',{cache:'no-store'});
-   const data=await response.json();
-   metaStatus.textContent=data.message||'Não foi possível verificar a permissão.';
-  }catch{metaStatus.textContent='Não foi possível verificar a permissão.';}
-  finally{meta.disabled=false;}
- };
+ const autoStatus=$('pub-auto-status');
  let rows=[],loaded=false,busy=false,selection='';
  const href=(text,url,css='btn btn-outline-secondary')=>Object.assign(elements('a',text,css),{href:url});
  async function request(action,row){
@@ -61,31 +40,11 @@ if(publication){
    const extras=elements('div','','actions');
    item.append(elements('h3',row.title),elements('p',kind[row.kind]+' · '+row.reason,'hint'));
    if(row.state==='ready'){
-    const copy=elements('button','Copiar legenda e link','btn btn-primary');copy.type='button';copy.dataset.intent='ready';
-    const record=elements('button','Registrar envio manual','btn btn-outline-secondary');record.type='button';record.dataset.intent='decision';
-    const fallback=elements('textarea','','form-control');fallback.readOnly=true;fallback.hidden=true;fallback.setAttribute('aria-label','Legenda e link conferidos');
-    const run=async(action)=>{
-     if(busy)return;
-     if(action==='record'&&!window.confirm('Você já divulgou esta versão aprovada?'))return;
-     busy=true;copy.disabled=record.disabled=true;fallback.hidden=true;fallback.value='';
-     let update=false;
-     try{
-      const result=await request(action,row);
-      if(action==='record'){status.textContent='Envio manual registrado.';update=true;}
-      else{
-       const content=[result.caption,result.url].filter(Boolean).join('\n\n');
-       try{await navigator.clipboard.writeText(content);status.textContent='Legenda e link conferido copiados.';}
-       catch{fallback.value=content;fallback.hidden=false;fallback.select();status.textContent='Selecione e copie a legenda com o link.';}
-      }
-     }catch(error){status.textContent=error.message;update=true;}
-     finally{busy=false;copy.disabled=record.disabled=false;if(update)await load(true);}
-    };
-    copy.onclick=()=>run('prepare');record.onclick=()=>run('record');
-    actions.append(copy);extras.append(record);
+    actions.append(href('Escolher canal de publicação',channelHref(row.id),'btn btn-primary'));
     if(row.kind!=='social_creative'&&!row.autoVisible){
      const approve=elements('button','Aprovar para vitrine Preview','btn btn-outline-primary');approve.type='button';
      approve.onclick=async()=>{
-      if(busy)return;busy=true;approve.disabled=copy.disabled=record.disabled=true;
+      if(busy)return;busy=true;approve.disabled=true;
       try{
        const packet=await request('prepare',row);
        if(!window.confirm('Publicar automaticamente na vitrine Preview quando as conferências e o ritmo permitirem?\n\nLink conferido: '+packet.url))return;
@@ -95,11 +54,10 @@ if(publication){
        if(!response.ok)throw Error(result.error||'A versão mudou.');
        status.textContent=result.published?'Publicada na vitrine Preview.':'Aguardando conferências e limite de campanha. Nada saiu no Instagram.';
       }catch(error){status.textContent=error.message;}
-      finally{busy=false;approve.disabled=copy.disabled=record.disabled=false;await load(true);}
+      finally{busy=false;approve.disabled=false;await load(true);}
      };
      actions.append(approve);
     }
-    item.append(fallback);
    }else if(row.fix){
     const label=fixLabel(row.fix,location.origin);
     if(label)actions.append(href(label,row.fix,'btn btn-primary'));
@@ -112,7 +70,7 @@ if(publication){
    }
    if(row.review&&!['closed','recorded'].includes(row.state)){
     const params=new URLSearchParams({revisao:row.id,versao:row.version});
-    actions.append(href('Ver nas redes','/admin/previews-redes?'+params));
+    actions.append(href('Simular nas redes','/admin/previews-redes?'+params));
    }
    extras.append(href('Ver histórico desta versão',publicationHref(row.id,true)));
    item.append(actions);

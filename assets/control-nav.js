@@ -19,13 +19,10 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel} f
      const a=overview.cloneNode(true);a.href=href;a.removeAttribute('aria-current');a.querySelector('span').textContent=title;
      overview.parentElement.append(a);
     }
-    const campaigns=menu.querySelector('a[href="/admin/marketing"]');
-    if(campaigns){
-      const editorial=campaigns.cloneNode(true);
-      editorial.href='/admin/marketing#editorial';
-      editorial.removeAttribute('aria-current');
-      editorial.querySelector('span').textContent='Editorial orgânico';
-      campaigns.before(editorial);
+    const sala=menu.querySelector('a[href="/admin/publicacao"]');
+    if(sala&&!menu.querySelector('a[href="/admin/previews-redes"]')){
+      const social=sala.cloneNode(true);social.href='/admin/previews-redes';
+      social.removeAttribute('aria-current');social.querySelector('span').textContent='Redes: prévia e no ar';sala.after(social);
     }
   }
   const links = [...menu.querySelectorAll('a')];
@@ -69,6 +66,7 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel} f
     if (!parent) continue;
     for (const [id,title,onlyPreview] of entries) {
       if(onlyPreview&&!editorialPreview)continue;
+      if(editorialPreview&&id===entries[0]?.[0]&&route!=='/admin/editor')continue;
       const href = route+'#'+id;
       if (!rows.some(r=>r[0]===href)) rows.push([href,title,route==='/admin/editor'?'Studio':parent.textContent.trim(),true]);
     }
@@ -76,16 +74,12 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel} f
   if(editorialPreview){
     const app=['/admin/aplicativo','Aplicativo do painel','Início',false];
     if(!rows.some(row=>row[0]===app[0]))rows.push(app);
-    const social=['/admin/previews-redes','Prévia das Redes','Marketing',false];
-    if(!rows.some(row=>row[0]===social[0]))rows.push(social);
-    const feed=['/admin/instagram-feed-preview','Prévia do Feed do Instagram','Marketing',false];
-    if(!rows.some(row=>row[0]===feed[0]))rows.push(feed);
     const registry=get('mc-operation-links');
     for(const a of registry?.content.querySelectorAll('[data-op-url]')||[]){
       const href=a.dataset.opUrl;
-      const i=rows.findIndex(row=>row[0]===href);
-      if(i>=0)rows.splice(i,1);
-      rows.push([href,a.textContent.trim(),a.dataset.taskArea,false]);
+      const [route,id]=href.split('#');
+      if(tabs[route]?.[0]?.[0]===id&&rows.some(row=>row[0]===route))continue;
+      if(!rows.some(row=>row[0]===href))rows.push([href,a.textContent.trim(),a.dataset.taskArea,true]);
     }
   }
   const aliases = {
@@ -99,7 +93,9 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel} f
     '/admin/seguranca':'backup histórico',
     '/admin/conexoes':'instagram facebook oauth',
     '/admin/criativos':'vídeo story reel',
-    '/admin/publicacao':'publicar agendar',
+    '/admin/publicacao':'publicar agendar liberar materiais',
+    '/admin/publicacao#canais-publicacao':'instagram facebook tiktok youtube whatsapp postar',
+    '/admin/previews-redes':'navegador feeds posts no ar instagram facebook',
     '/admin/automacoes':'worker cron'
   };
   function search() {
