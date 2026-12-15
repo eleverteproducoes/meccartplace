@@ -91,30 +91,8 @@ export async function onRequestGet({ env, request }) {
   const url=request?new URL(request.url):null;
   const dedupe=url?.origin===REVIEW_PREVIEW;
   const view=url?.searchParams.get('view');
-  const scope=getScope(request),headers={'Cache-Control':'no-store'};
-  try{
-    return Response.json(await responseData(env,scope,selected?.length<=128?selected:'',undefined,dedupe,
-      dedupe&&reviewViews.has(view)?view:'legacy',dedupe),{headers});
-  }catch(error){
-    if(!dedupe||scope!=='reviews')throw error;
-    const cause=error?.cause||error;
-    const hint=String(cause?.message||'');
-    const code=/too many|exceed.*limit|quota|subrequest/i.test(hint)?'limit':
-     /no such (table|column)/i.test(hint)?'schema':
-     /D1_|SQLITE_/i.test(hint)?'storage':
-     /illegal invocation|incorrect this/i.test(hint)?'invocation':
-     /request context|I\/O on behalf|different request/i.test(hint)?'request-context':
-     /is not a function/i.test(hint)?'method':
-     /cannot read properties/i.test(hint)?'data-shape':
-     cause?.name==='ReferenceError'?'reference':cause?.name==='SyntaxError'?'syntax':'other';
-    const stage=['selection','versions','version-data','offer-proof','card'].includes(error?.reviewStage)?error.reviewStage:'queue';
-    const mismatch=/no such (table|column):\s*(?:main\.)?([a-z_]+(?:\.[a-z_]+)?)/i.exec(hint);
-    const known=/^(?:(?:ai_proposals|prior|r|p|e|ref|k|i|d|archive|selected|older|original)\.)?(?:ai_proposals|ai_executive_decisions|review_exact_index|review_exact_decisions|review_version_archive|id|kind|title|payload_json|votes_json|detail|author_id|status|created_at|rationale|proposal_id|outcome|exact_key|family_key|state|reason|archived_at|replacement_id|selected_match|representative|ceo_supported|archive_reason)$/;
-    const schema=mismatch?{kind:mismatch[1].toLowerCase(),field:known.test(mismatch[2])?mismatch[2]:'unrecognized'}:null;
-    // A protected Preview diagnostic reports only allow-listed labels, never
-    // error messages, SQL, proposal content, session or binding values.
-    return Response.json({error:'Fila de revisão indisponível.',diagnostic:{stage,code,...(schema?{schema}:{})}},{status:503,headers});
-  }
+  return Response.json(await responseData(env,getScope(request),selected?.length<=128?selected:'',undefined,dedupe,
+    dedupe&&reviewViews.has(view)?view:'legacy',dedupe),{headers:{'Cache-Control':'no-store'}});
 }
 
 export async function onRequestPost({ request, env }) {
