@@ -161,3 +161,15 @@ test('real-preview probe checks bucket privacy and file rules without returning 
  await assert.rejects(api.checkBucket(),{code:'storage_bucket_policy'});
  assert.equal(calls.length,2);
 });
+
+test('preview deployment diagnostic reports only missing or invalid variable names', async()=>{
+ await import('../lib/ai-team.js');
+ const {onRequestGet}=await import('../functions/admin/campaign-packages/health.js');
+ const preview='https://feature-control-theme.meccartplace.pages.dev';
+ const query=base=>new Request(base+'/admin/campaign-packages/health');
+ const visible=await onRequestGet({env:{...env,CAMPAIGN_PACKAGES_ENABLED:'1',TRAFFIC_DB:{},SUPABASE_SECRET_KEY:'wrong-secret'},request:query(preview)});
+ assert.equal(visible.status,503);
+ assert.deepEqual(await visible.json(),{enabled:false,issues:[{name:'SUPABASE_SECRET_KEY',status:'invalid'}]});
+ const denied=await onRequestGet({env:{},request:query('https://meccartplace.pages.dev')});
+ assert.equal(denied.status,404);
+});

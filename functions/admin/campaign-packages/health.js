@@ -1,8 +1,12 @@
-import { packageAdmin } from '../../../lib/campaign-package-http.js';
-import { PackageError, ensureCampaignPackages } from '../../../lib/campaign-packages.js';
+import { packageAdmin, onPackagePreview, packageReply } from '../../../lib/campaign-package-http.js';
+import { PackageError, ensureCampaignPackages, campaignEnvironmentIssues } from '../../../lib/campaign-packages.js';
 
 // Same admin authentication, only the Preview and no asset or credential details.
-export const onRequestGet=context=>packageAdmin(context, async(env,_id,_body,{storage})=>{
+export const onRequestGet=context=>{
+ if(!onPackagePreview(context.request))return packageReply({error:'Disponível somente no Preview.'},404);
+ const issues=campaignEnvironmentIssues(context.env);
+ if(issues.length)return packageReply({enabled:false,issues},503);
+ return packageAdmin(context, async(env,_id,_body,{storage})=>{
  await ensureCampaignPackages(env.TRAFFIC_DB);
  let bucket;
  try{bucket=await storage.checkBucket();}
@@ -12,4 +16,5 @@ export const onRequestGet=context=>packageAdmin(context, async(env,_id,_body,{st
    'Não foi possível autenticar o Preview no bucket configurado.',503);
  }
  return {enabled:true,storage:'connected',bucket,checkedAt:Date.now()};
-},{storage:true});
+ },{storage:true});
+};
