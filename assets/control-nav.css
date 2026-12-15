@@ -118,3 +118,8 @@ html:has(#mc-finder[open]) {overflow:hidden}
 @media(max-width:760px){.mc-admin-preview #mc-finder {width:min(90vw,400px)}}
 
 #mc-results .mc-result-arrow::before {content:"→"}
+
+/* Operação Diária is a fixed opening group, both in the Preview sidebar and mobile finder. */
+#admin-navigation [data-mc-pinned]>summary,#mc-results [data-mc-pinned]>summary {cursor:default}
+#admin-navigation [data-mc-pinned]>summary::marker,#mc-results [data-mc-pinned]>summary::marker {content:""}
+#admin-navigation [data-mc-pinned]>summary::after,#mc-results [data-mc-pinned]>summary::after {display:none}

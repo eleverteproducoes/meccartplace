@@ -81,3 +81,72 @@ export function panelIntent({label='',intent='',classes=[],submit=false,filter=f
  if(intent==='ready'||/^(?:salvar|registrar|adicionar|criar|editar|importar|enviar|executar|gerar|solicitar|nova?\b)/.test(s)||submit)return 'write';
  return '';
 }
+
+// Preview phase 1: module ownership is presentation only; every destination is an existing route.
+export const dailyGroup='Operação Diária';
+export const previewNavigation=[
+ [dailyGroup,[
+  ['/admin','Comando','layout'],
+  ['/admin/revisoes#propostas','Central de Aprovações','message'],
+  ['/admin/publicacao#decisoes-publicacao','Publicação e Campanhas','megaphone'],
+ ]],
+ ['Catálogo e Ofertas',[
+  ['/admin/editor#catalogo','Produtos','box'],
+  ['/admin/ofertas','Ofertas','tag'],
+  ['/admin/parceiros','Parceiros','compass'],
+ ]],
+ ['Conteúdo e Redes',[
+  ['/admin/criativos','Estúdio de Criação','image'],
+  ['/admin/conexoes','Redes Sociais','share'],
+ ]],
+ ['Estratégia e IA',[
+  ['/admin/equipe','Equipe e Conselho','sparkles'],
+  ['/admin/financeiro','Financeiro e Inteligência','chart'],
+ ]],
+ ['Sistema',[
+  ['/admin/erp','Operação ERP','activity'],
+  ['/admin/automacoes','Sistema e Segurança','shield'],
+  ['/admin/editor#conteudo','Editor do Site','edit'],
+ ]],
+];
+const moduleOwners={
+ '/admin/aplicativo':'/admin/automacoes',
+ '/admin/revisoes':'/admin/revisoes#propostas',
+ '/admin/publicacao':'/admin/publicacao#decisoes-publicacao',
+ '/admin/marketing':'/admin/publicacao#decisoes-publicacao',
+ '/admin/instagram-feed-preview':'/admin/publicacao#decisoes-publicacao',
+ '/admin/vitrine-criativos':'/admin/criativos',
+ '/admin/previews-redes':'/admin/conexoes',
+ '/admin/sala':'/admin/equipe',
+ '/admin/recomendacoes':'/admin/equipe',
+ '/admin/mercado-radar':'/admin/equipe',
+ '/admin/radares-agentes':'/admin/equipe',
+ '/admin/bases-agentes':'/admin/equipe',
+ '/admin/inteligencia':'/admin/financeiro',
+ '/admin/seguranca':'/admin/automacoes',
+ '/admin/infraestrutura':'/admin/automacoes',
+};
+const editorOwners={
+ catalogo:'/admin/editor#catalogo',importar:'/admin/editor#catalogo',
+ midias:'/admin/criativos',painel:'/admin/automacoes',
+};
+export function previewModule(path,hash=''){
+ if(path==='/admin/editor'){
+  const tab=hash.replace(/^#/,'')||'catalogo';
+  return Object.hasOwn(editorOwners,tab)?editorOwners[tab]:'/admin/editor#conteudo';
+ }
+ if((path==='/admin/sala'&&hash==='#fila-de-decisoes')||(path==='/admin/erp'&&hash==='#erp-decisions-tab'))
+  return '/admin/revisoes#propostas';
+ return Object.hasOwn(moduleOwners,path)?moduleOwners[path]:path;
+}
+export const previewTaskEntries=[
+ ['/admin/revisoes?view=precheck#propostas','Pré-conferência',dailyGroup,'cotação validação conferir agora aguardando preço'],
+ ['/admin/revisoes?view=history#propostas','Histórico de aprovações',dailyGroup,'decisões antigas recusadas aprovadas'],
+ ['/admin/revisoes?view=changes#propostas','Mudou desde a última revisão',dailyGroup,'versões diferenças'],
+ ['/admin/sala#presidencia','Presidência do Conselho','Estratégia e IA','ceo parecer cadeira'],
+];
+export const previewQuickActions=[
+ {key:'prices', title:'Preços pendentes', href:'/admin/erp#erp-decisions-tab', detail:'Ver cotações e acessar a aprovação em lote.'},
+ {key:'council', title:'Alertas do Conselho', href:'/admin/sala#fila-de-decisoes', detail:'Ver os bloqueios que ainda exigem conferência.'},
+ {key:'publication', title:'Prontos para publicar', href:'/admin/publicacao#decisoes-publicacao', detail:'Escolher a peça e o canal, incluindo WhatsApp.'},
+];

@@ -1,13 +1,14 @@
+import { PANEL_PREVIEW, previewQuickActions } from '../../assets/panel-navigation-model.js';
 import { operationRail } from '../../lib/operation-nav.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 export function onRequestGet({request}={}) {
-  const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
+  const preview = request?.url && new URL(request.url).origin === PANEL_PREVIEW;
   return new Response(`<!doctype html>
 <html lang="pt-BR" data-bs-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Painel de controle | MECCARTPLACE</title>
+<title>${preview?'Comando':'Painel de controle'} | MECCARTPLACE</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
@@ -24,7 +25,7 @@ ${sidebar('/admin',{appPreview:preview})}
   <header class="page-header dashboard-header">
     <div class="dashboard-title">
       <p class="dashboard-eyebrow">MECCARTPLACE · CENTRAL DE GESTÃO</p>
-      <h1>Painel de controle</h1>
+      <h1>${preview?'Comando':'Painel de controle'}</h1>
       <p class="dashboard-intro">Acompanhe operação, aprovações, tráfego e ações pendentes em um só lugar.</p>
       <p id="status" class="dashboard-live" role="status">Carregando indicadores…</p>
     </div>
@@ -35,6 +36,11 @@ ${sidebar('/admin',{appPreview:preview})}
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
+${preview?`<nav class="command-quick" id="command-quick" aria-label="Ações rápidas do Comando">
+ ${previewQuickActions.map(({key,title,href,detail})=>`<a class="command-action" href="${href}" data-quick-action="${key}">
+  <span class="command-action-label"><strong>${title}</strong><span class="command-count" data-quick-count aria-live="polite">…</span></span>
+  <span class="command-action-detail" data-quick-detail>${detail}</span></a>`).join('')}
+ </nav>`:''}
 ${preview?operationRail(''):''}
 ${workspaceLinks([...(preview ? [['acoes','O que fazer agora']] : []),['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 

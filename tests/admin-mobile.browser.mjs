@@ -156,12 +156,28 @@ try{
     '/api/offers':{offers:{}},
     '/admin/operator-data':{reviews:{items:[]},agents:{items:[]}},
     '/admin/council-action-data':{items:[block]},
+    '/admin/erp-data':{decisions:[{department:'pricing',outcome_status:'pending'},{department:'pricing',outcome_status:'pending'},
+      {department:'pricing',outcome_status:'approved'},{department:'sales_meta',outcome_status:'pending'}]},
     '/admin/workdesk-data':{entries:[{kind:'revision',title:'Revisão 24 da vitrine',time:Date.now()}]},
    }[p];
    return route.fulfill({status:data?200:503,contentType:'application/json',body:JSON.stringify(data||{})});
  });
  await page.goto(base+'/admin');
  await page.getByRole('heading',{name:'O que fazer agora',exact:true}).waitFor();
+ const shortcuts=page.getByRole('navigation',{name:'Ações rápidas do Comando'});
+ for(const [key,href,total] of [
+   ['prices','/admin/erp#erp-decisions-tab','2'],
+   ['council','/admin/sala#fila-de-decisoes','1'],
+   ['publication','/admin/publicacao#decisoes-publicacao','1'],
+ ]){
+  const link=shortcuts.locator('[data-quick-action="'+key+'"]');
+  assert.equal(await link.getAttribute('href'),href);
+  await link.locator('[data-quick-count]').filter({hasText:new RegExp('^'+total+'$')}).waitFor();
+ }
+ assert.equal(await shortcuts.locator('a').count(),3);
+ assert.match(await shortcuts.locator('[data-quick-action="prices"]').innerText(),/30 registros/);
+ assert.match(await shortcuts.locator('[data-quick-action="publication"]').innerText(),/WhatsApp/);
+
  await page.getByText('Preview',{exact:true}).waitFor();
  const opener=page.locator('#mc-open');
  await opener.click();
@@ -219,7 +235,14 @@ try{
  });
  await p2.goto(base+'/admin');
  const sidebar=p2.getByRole('navigation',{name:'Administração'});
- assert.deepEqual(await sidebar.locator('summary').allTextContents(),['Início','Produtos e Preços','Marketing','Conselho','Financeiro','Configurações']);
+ await p2.waitForFunction(()=>document.querySelectorAll('#admin-navigation a').length===13);
+ assert.deepEqual(await sidebar.locator('summary').allTextContents(),['Operação Diária','Catálogo e Ofertas','Conteúdo e Redes','Estratégia e IA','Sistema']);
+ assert.equal(await sidebar.locator('details[open]').count(),1);
+ assert.equal(await sidebar.locator('details').first().getAttribute('open'),'');
+ await sidebar.locator('summary').first().click();
+ assert.equal(await sidebar.locator('details').first().getAttribute('open'),'');
+ await p2.locator('#command-quick [data-quick-count][data-state="unavailable"]').first().waitFor();
+ assert.deepEqual(await p2.locator('#command-quick [data-quick-count]').allTextContents(),['—','—','—']);
  assert.equal(await sidebar.locator('[aria-current="page"]').count(),1);
  await p2.locator('#control-theme').selectOption('dark');
  assert.equal(await p2.locator('html').getAttribute('data-bs-theme'),'dark');

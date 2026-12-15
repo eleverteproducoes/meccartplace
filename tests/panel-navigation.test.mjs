@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync,readFileSync} from 'node:fs';
-import {adminModules,PANEL_PREVIEW,panelIntent,previewOnlyRoutes} from '../assets/panel-navigation-model.js';
+import {adminModules,previewNavigation,previewModule,previewQuickActions,PANEL_PREVIEW,panelIntent,previewOnlyRoutes} from '../assets/panel-navigation-model.js';
 const handlers=await Promise.all(Object.keys(adminModules).map(async path=>[path,(await import('../functions/admin/'+(path.slice(7)||'index')+'.js')).onRequestGet]));
 const pages=new Map();
 for(const [path,render] of handlers){
@@ -64,4 +64,30 @@ test('consultar, editar, decidir e excluir recebem tratamento distinto sem alter
  assert.equal(panelIntent({label:'Importar produtos',navigation:true}),'navigate');
  assert.equal(panelIntent({label:'Selecionar aba ativa',filter:true}),'');
  assert.equal(panelIntent({label:'',classes:['btn-outline-danger']}),'critical');
+});
+
+test('Preview menu has five groups, thirteen visible destinations and a single owner per route',()=>{
+ assert.deepEqual(previewNavigation.map(([g])=>g),['Operação Diária','Catálogo e Ofertas','Conteúdo e Redes','Estratégia e IA','Sistema']);
+ const links=previewNavigation.flatMap(([,entries])=>entries.map(([href])=>href));
+ assert.equal(new Set(links).size,13);
+ for(const href of links){
+  const dest=new URL(href,PANEL_PREVIEW);
+  assert.ok(pages.has(dest.pathname));
+  if(dest.hash)assert.ok(anchorExists(pages.get(dest.pathname),dest.hash.slice(1)),href);
+ }
+ for(const [route,model] of Object.entries(adminModules)){
+  assert.ok(links.includes(previewModule(route)),route);
+  for(const [id] of model.tabs)assert.ok(links.includes(previewModule(route,'#'+id)),route+'#'+id);
+ }
+ assert.ok(links.includes(previewModule('/admin/erp','#erp-decisions-tab')));
+ for(const {key,href} of previewQuickActions){
+  const dest=new URL(href,PANEL_PREVIEW);
+  assert.ok(anchorExists(pages.get(dest.pathname),dest.hash.slice(1)),href);
+  assert.ok(pages.get('/admin').includes('href="'+href+'" data-quick-action="'+key+'"'),key);
+ }
+});
+test('command actions are not rendered by the production page',async()=>{
+ const handler=handlers.find(([path])=>path==='/admin')[1];
+ const result=await handler({request:new Request('https://meccartplace.pages.dev/admin')});
+ assert.doesNotMatch(await result.text(),/id="command-quick"/);
 });

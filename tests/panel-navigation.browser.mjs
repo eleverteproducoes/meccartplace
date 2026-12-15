@@ -57,11 +57,25 @@ try{
  await page.goto(PANEL_PREVIEW+'/admin/financeiro');
  await page.locator('.panel-workspace-nav').waitFor();
  assert.deepEqual(await page.locator('.panel-workspace-nav>a').allTextContents(),['Pendências','Lançamentos','Fluxo de caixa']);
- await page.getByRole('button',{name:'Menu de módulos'}).click();
+ await page.keyboard.press('Control+k');
  const menu=page.getByRole('dialog',{name:'Menu de módulos'});
  const search=menu.getByRole('searchbox',{name:'Buscar módulos'});
  await search.fill('bases dos agentes');
  await menu.getByRole('link',{name:'Bases dos Agentes',exact:true}).waitFor();
+ assert.equal(await menu.getByRole('link',{name:'Radar de Mercado',exact:true}).count(),0);
+ for(const [term,anchor] of [
+  ['erp preços sincronização','erp-sync-tab'],['erp regras','erp-policies-tab'],
+  ['erp ordens de serviço','erp-tasks-tab'],['aprovar em lote','erp-decisions-tab'],
+ ]){
+  await search.fill(term);
+  const exact=menu.locator('a[href="/admin/erp#'+anchor+'"]');
+  await exact.waitFor();
+  assert.equal(await exact.count(),1,term);
+ }
+ await menu.locator('a[href="/admin/erp#erp-decisions-tab"]').click();
+ await page.waitForURL('**/admin/erp#erp-decisions-tab');
+ await page.waitForFunction(()=>document.querySelector('#admin-navigation a[href="/admin/revisoes#propostas"]')?.getAttribute('aria-current')==='page');
+ await page.getByRole('button',{name:'Menu de módulos'}).click();
  await search.fill('registrar shopee');
  await menu.getByRole('link',{name:'Registrar Shopee',exact:true}).click();
  await page.locator('#links-shopee').waitFor({state:'visible'});
@@ -98,5 +112,24 @@ try{
  assert.equal(await editor.locator('#publish').getAttribute('data-panel-intent'),'decision');
  assert.equal(await editor.locator('#discard').getAttribute('data-panel-intent'),'critical');
  assert.equal(await editor.locator('#import-template').getAttribute('data-panel-intent'),'read');
+ const prod='https://meccartplace.pages.dev';
+ const production=await browser.newPage({viewport:{width:1280,height:900}});
+ await production.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==prod)return route.abort();
+  if(url.pathname==='/admin'){
+   const {onRequestGet}=await import('../functions/admin/index.js');
+   return route.fulfill({contentType:'text/html',body:await onRequestGet({request:new Request(url)}).text()});
+  }
+  if(url.pathname.startsWith('/assets/')&&existsSync('.'+url.pathname)&&!url.pathname.includes('..')){
+   const type=url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':'image/svg+xml';
+   return route.fulfill({contentType:type,body:url.pathname.endsWith('.js')&&!js.has(url.pathname.slice(8))?'':readFileSync('.'+url.pathname)});
+  }
+  return route.fulfill({status:404,body:''});
+ });
+ await production.goto(prod+'/admin');
+ await production.locator('html.mc-ready').waitFor();
+ assert.equal(await production.locator('#admin-navigation a').count(),23);
+ assert.equal(await production.locator('#command-quick').count(),0);
  console.log('Painel: '+HTML.size+' páginas, '+tabs+' abas, '+buttons+' controles classificados; navegação móvel e desktop sem gravar dados.');
 }finally{await browser.close();}
