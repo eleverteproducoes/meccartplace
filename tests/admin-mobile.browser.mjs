@@ -122,7 +122,7 @@ try{
    }
    if(p==='/admin/review-publication'&&route.request().method()==='POST'){
      const payload=route.request().postDataJSON();
-     assert.deepEqual(payload,{action:'prepare',id:editorialId,version:'d'.repeat(64)});
+     assert.deepEqual(payload,{action:'prepare',id:editorialId,version:'d'.repeat(64),channel:'instagram'});
      publicationRequests++;
      return route.fulfill({status:409,json:{error:'A revisão mudou. Confira a versão atual antes de divulgar.'}});
    }
@@ -337,14 +337,19 @@ try{
  await page.goto(base+'/admin/publicacao?revisao='+editorialId+'#decisoes-publicacao');
  const sala=page.locator('#decisoes-publicacao');
  await sala.getByRole('heading',{name:'Decisões de revisão'}).waitFor();
- const prepared=sala.getByRole('button',{name:'Copiar legenda e link'});
- await prepared.waitFor();
+ const choose=sala.getByRole('link',{name:'Escolher canal de publicação'});
+ await choose.click();
+ const channels=page.locator('#canais-publicacao');
+ await channels.getByText('Envio manual desta peça',{exact:true}).click();
+ const prepared=channels.getByRole('button',{name:'Copiar legenda e link aprovados'});
+ await page.waitForFunction(()=>!document.getElementById('channel-copy')?.disabled);
  reviewRevoked=true;
  await prepared.click();
- await sala.getByText('A revisão mudou. Confira a versão atual antes de divulgar.',{exact:true}).waitFor();
+ await channels.getByText('A revisão mudou. Confira a versão atual antes de divulgar.',{exact:true}).waitFor();
+ await page.goto(base+'/admin/publicacao?revisao='+editorialId+'#decisoes-publicacao');
  await sala.getByText('Legenda editorial · Proposta rejeitada.',{exact:true}).waitFor();
  assert.equal(await sala.getByRole('button',{name:'Não liberadas · 1'}).isVisible(),false);
- assert.equal(await prepared.count(),0);
+ assert.equal(await choose.count(),0);
  assert.equal(publicationRequests,1);
  roundTrip=true;
  await page.reload();
