@@ -187,7 +187,8 @@ test('Windows can diagnose Storage without an admin cookie or exposing secret va
  assert.deepEqual(await invalid.json(),{enabled:false,issues:[{name:'SUPABASE_SECRET_KEY',status:'invalid'}]});
  const original=globalThis.fetch;
  try{
-  globalThis.fetch=async(url,init)=>{
+  globalThis.fetch=async function(url,init){
+   assert.equal(this,globalThis,'the platform fetch requires its global receiver');
    requireAuth(init);
    assert.equal(url,origin+'/storage/v1/bucket/campaign-preview');
    return Response.json({id:'campaign-preview',public:false,file_size_limit:6000000,allowed_mime_types:['image/png','video/mp4','image/jpeg']});
