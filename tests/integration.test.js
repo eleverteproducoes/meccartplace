@@ -3453,3 +3453,40 @@ test('histórico estático: 30 dias são coletados pelas cotas oficiais existent
   assert.equal(calls.length,before);
  }finally{d.close();}
 });
+
+test('Preview review GET reads the established queue without initializing unrelated tables and fails closed on link evidence errors',async()=>{
+ const {onRequestGet:get}=await import('../functions/admin/team-data.js');
+ const {ensureReviewDedupe,REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
+ const {ensureAffiliateReleaseLinks}=await import('../lib/affiliate-link-guard.js');
+ const {readSite}=await import('../lib/site.js');
+ const d=db(),now=Date.now();
+ try{
+  await ensureTeam(d);
+  await ensureReviewDedupe(d);
+  await ensureAffiliateReleaseLinks(d);
+  const site=await readSite(d);
+  const product=site.products.find(p=>p.visible&&p.link);
+  assert.ok(product);
+  const add=d.prepare("INSERT INTO ai_proposals(id,created_at,kind,title,payload_json,author_id,status) VALUES(?,?,?,?,?,'copywriter','awaiting_review')");
+  await add.bind('read-queue-link',now,'organic_editorial','Produto',JSON.stringify({productId:product.id,link:product.link})).run();
+  await add.bind('ig-reply-99991',now,'social_reply','Resposta ao comentário',JSON.stringify({reply:'Obrigado!'})).run();
+  const statements=[];
+  const tracked={prepare(sql){
+    statements.push(sql.trim());
+    if(sql.includes('SELECT campaign_id FROM shopee_link_jobs'))return {bind(){return {sql:'fixture-dependency-error'};}};
+    return d.prepare(sql);
+  },async batch(batch){
+   if(batch.some(x=>x.sql==='fixture-dependency-error')) throw Error('fixture: D1 temporarily unavailable');
+   return d.batch(batch);
+  }};
+  const result=await get({env:{TRAFFIC_DB:tracked},request:new Request(REVIEW_PREVIEW+'/admin/team-data?scope=reviews&view=pending')});
+  assert.equal(result.status,200);
+  const view=await result.json();
+  assert.equal(view.items.find(item=>item.id==='ig-reply-99991')?.actionable,true);
+  const blocked=view.held.find(item=>item.id==='read-queue-link');
+  assert.equal(blocked?.actionable,false);
+  assert.equal(blocked?.liveEvidence.handle,'');
+  assert.match(blocked?.liveEvidence.reason,/Não foi possível ler o vínculo/);
+  assert.ok(!statements.some(sql=>/^(CREATE|ALTER|INSERT|UPDATE|DELETE)\b/i.test(sql)));
+ }finally{d.close();}
+});
