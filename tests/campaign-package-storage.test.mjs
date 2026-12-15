@@ -148,3 +148,16 @@ test('bulk cleanup verifies absent objects and rejects unconfirmed partial delet
   await failed(401);
   await failed(503);
 });
+
+test('real-preview probe checks bucket privacy and file rules without returning credentials',async()=>{
+ const response={id:'campaign-preview',public:false,file_size_limit:6000000,allowed_mime_types:['image/png','video/mp4','image/jpeg']};
+ const {api,calls}=storage(async(url,init)=>{
+  requireAuth(init);assert.equal(url,origin+'/storage/v1/bucket/campaign-preview');
+  assert.equal(init.method,'GET');
+  return Response.json(response);
+ });
+ assert.deepEqual(await api.checkBucket(),{private:true,limitBytes:6000000});
+ response.public=true;
+ await assert.rejects(api.checkBucket(),{code:'storage_bucket_policy'});
+ assert.equal(calls.length,2);
+});
