@@ -1,4 +1,4 @@
-import { canonicalAdminHref } from './admin-route-model.js';
+import { canonicalAdminHref,workspaceHref } from './admin-route-model.js';
 const add=(title,summary,steps,tabs=[],primary=3,advanced='Mais ferramentas')=>({title,summary,steps,tabs,primary,advanced});
 export const PANEL_PREVIEW='https://feature-control-theme.meccartplace.pages.dev';
 export const adminModules={
@@ -34,7 +34,7 @@ export const adminModules={
  '/admin/vitrine-criativos':add('Prévia de Stories e Reels','Veja a peça na moldura. Para alterar o material, volte ao Estúdio; para divulgar, consulte a Sala.',[
   ['Abrir Estúdio','/admin/criativos#editor-video'],['Ver Sala','/admin/publicacao#decisoes-publicacao',true]]),
  '/admin/publicacao':add('Sala de Publicação','Abra a versão certa, resolva o que falta e verifique se o material segue aprovado.',[],
-  [['decisoes-publicacao','Materiais para liberar',true],['canais-publicacao','Publicar por canal',true],['historico-publicacao','Histórico de versões',true],['editar-criativo','Editor e prévia'],['resultado-publicacao','Simulação'],['agendamentos','Agendamentos']],3),
+  [['decisoes-publicacao','Materiais para liberar',true],['canais-publicacao','Publicar por canal',true],['historico-publicacao','Histórico de versões',true],['pacotes-publicacao','Pacotes aprovados'],['editar-criativo','Editor e prévia'],['resultado-publicacao','Simulação'],['agendamentos','Agendamentos']],3),
  '/admin/previews-redes':add('Prévia das Redes','Simule a aparência por canal sem publicar.',[]),
  '/admin/instagram-feed-preview':add('Prévia do Instagram','Confira o conteúdo final. Só o botão Publicar envia para a Meta.',[
   ['Voltar à Sala','/admin/publicacao#decisoes-publicacao',true],['Consultar conexões','/admin/conexoes#instagram']]),
@@ -143,6 +143,7 @@ export function previewModule(path,hash=''){
  return Object.hasOwn(moduleOwners,path)?moduleOwners[path]:path;
 }
 export const previewTaskEntries=[
+ [workspaceHref('/admin/aprovacoes','pacotes'),'Pacotes de campanha',dailyGroup,'wan campanha revisão reels feed stories whatsapp'],
  ['/admin/erp#erp-decisions-tab','Decisões do ERP',dailyGroup,'erp aprovar em lote preços pendentes cotação decisões'],
  ['/admin/revisoes?view=precheck#propostas','Pré-conferência',dailyGroup,'cotação validação conferir agora aguardando preço'],
  ['/admin/revisoes?view=history#propostas','Histórico de aprovações',dailyGroup,'decisões antigas recusadas aprovadas'],

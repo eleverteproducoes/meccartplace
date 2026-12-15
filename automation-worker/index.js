@@ -1,3 +1,5 @@
+import { cleanCampaignPackages, packageEnabled } from '../lib/campaign-packages.js';
+import { campaignStorage } from '../lib/campaign-package-storage.js';
 import { tickLiveReviews } from '../lib/review-live-gate.js';
 import { tickKnowledge } from '../lib/agent-knowledge.js';
 import { tickRoleRadar } from '../lib/agent-radars.js';
@@ -27,6 +29,8 @@ export default {
   if(env.SHOPEE_LINKS_PREVIEW==="1")ctx.waitUntil(tickShopeeLinks(env));
   if(env.ERP_SCHEDULED==="1")ctx.waitUntil(scheduledErp(env));
   const preview=env.REVIEW_DEDUP_PREVIEW==='1'&&env.MELI_OAUTH_ORIGIN===REVIEW_PREVIEW;
+  if(preview&&packageEnabled(env))ctx.waitUntil(Promise.resolve().then(()=>cleanCampaignPackages(env,campaignStorage(env)))
+   .catch(()=>console.warn('CAMPAIGN_PACKAGE_STORAGE_UNAVAILABLE')));
   // Let the scheduled offers job renew existing OAuth first, if due. The
   // review worker only reads the current token and never races its renewal.
   if(preview)ctx.waitUntil(jobs.catch(()=>{}).then(()=>ensureTeam(env.TRAFFIC_DB)).then(()=>tickLiveReviews(env))

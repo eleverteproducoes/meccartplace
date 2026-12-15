@@ -3226,3 +3226,92 @@ test('ciclo editorial do Preview monta o primeiro Reel sem fornecedor e não rep
   assert.equal(out.maya.art.kind,'text');
  }finally{d.close();}
 });
+
+test('Pacotes: reserva idempotente, arquivos íntegros, decisão versionada, publicação real e limpeza segura',async()=>{
+ const {reservePackage,finalizePackage,listCampaignPackages,decidePackage,cleanCampaignPackages,confirmPackagePublication}=await import('../lib/campaign-packages.js');
+ const d=db(),env={TRAFFIC_DB:d};const now=Date.now(),seen=new Set(),removed=[];
+ const offer={productId:'redmi-buds-6-play',offerRef:'a'.repeat(64),title:'Redmi Buds 6 Play',identityKey:'redmi-buds-6-play',
+  aliases:['redmi-buds-6-play'],sellerKey:'42',price:{amount:12990,currency:'BRL',checkedAt:now,source:'official'},
+  trust:{state:'pendente',label:'Reputação pendente'},affiliateUrl:'https://meli.la/afiliado',listingUrl:'https://produto.mercadolivre.com.br/MLB-123456789'};
+ let activeOffer=offer;
+ const options={now,offers:async()=>activeOffer?[activeOffer]:[],storage:{
+  verify:async path=>seen.has(path),signUpload:async path=>({url:'https://example.supabase.co/storage/v1/object/upload/sign/campaign-preview/'+path+'?token=x'}),
+  remove:async paths=>{removed.push(paths);for(const path of paths)seen.delete(path);return true;}
+ }};
+ const { ensureMarketing }=await import('../lib/marketing.js');await ensureMarketing(d);
+ const files=Object.fromEntries(['feed','reel','story'].map(k=>[k,{size:50,sha256:'b'.repeat(64),type:k==='feed'?'image/jpeg':'video/mp4'}]));
+ const payload={productId:offer.productId,offerRef:offer.offerRef,localRef:'local-qualificado01',igCaption:'Publicidade: podemos receber comissão pelo link de afiliado.',whatsappCopy:'Publicidade: link de afiliado.',files};
+ try{
+  const initial=await reservePackage(env,payload,options);
+  assert.match(initial.id,/^pkg-[a-f0-9]{32}$/);assert.equal(Object.keys(initial.uploads).length,3);
+  await assert.rejects(reservePackage(env,{...payload,localRef:'local-outro-001'},options),/limite|já há/i);
+  await assert.rejects(finalizePackage(env,initial.id,options),/três arquivos/);
+  for(const file of ['feed.jpg','reel.mp4','story.mp4'])seen.add('packages/'+initial.id+'/'+file);
+  const retry=await reservePackage(env,payload,options);
+  assert.equal(retry.id,initial.id);assert.deepEqual(retry.uploads.reel,{uploaded:true});
+  const done=await finalizePackage(env,initial.id,options);
+  assert.deepEqual(done,{id:initial.id,status:'pending_review'});
+  assert.deepEqual(await finalizePackage(env,initial.id,options),done);
+  const queued=await listCampaignPackages(env,options);
+  assert.equal(queued.items[0].mediaReady,true);assert.equal(queued.items[0].price.amount,12990);
+  activeOffer={...offer,price:{...offer.price,amount:14990}};
+  await assert.rejects(decidePackage(env,initial.id,{action:'approve',version:1},options),/não está mais confirmado/);
+  activeOffer=offer;
+  await assert.rejects(decidePackage(env,initial.id,{action:'approve',version:2},options),/mudou/);
+  assert.equal((await decidePackage(env,initial.id,{action:'approve',version:1},options)).status,'approved');
+  const receipt={url:'https://www.instagram.com/reel/REEL-Test_123/',confirmed:true,version:2};
+  await assert.rejects(confirmPackagePublication(env,initial.id,receipt,{now:now+1000,brandPosts:async()=>({status:'ok',posts:[]})}),/não confirmou/);
+  const published=await confirmPackagePublication(env,initial.id,receipt,{now:now+1000,brandPosts:async()=>({status:'ok',
+   posts:[{type:'REELS',caption:payload.igCaption,url:receipt.url,date:new Date(now+500).toISOString()}]})});
+  assert.equal(published.status,'published');
+  assert.equal(await cleanCampaignPackages(env,options.storage,now+1000),0,'signed upload might still be used');
+  assert.equal(await cleanCampaignPackages(env,options.storage,now+3*3600000),1);
+  assert.equal(await cleanCampaignPackages(env,options.storage,now+4*3600000),0);
+  assert.equal(removed[0].length,3);
+  const receiptSaved=await d.prepare('SELECT status,receipt_url,cleaned_at FROM campaign_packages WHERE id=?').bind(initial.id).first();
+  assert.equal(receiptSaved.status,'published');assert.equal(receiptSaved.receipt_url,receipt.url);assert.ok(receiptSaved.cleaned_at);
+ }finally{d.close();}
+});
+
+test('Pacotes: APIs recusam produção, segredo curto, origem cruzada e feature sem Storage',async()=>{
+ const {PACKAGE_PREVIEW}=await import('../lib/campaign-packages.js');
+ const {onRequestGet:read}=await import('../functions/api/campaign-sync/offers.js');
+ const {onRequestGet:admin}=await import('../functions/admin/campaign-packages/index.js');
+ const {onRequestPost:decision}=await import('../functions/admin/campaign-packages/[id]/decision.js');
+ const key='fixture-secret-length-24-characters';
+ for(const [origin,provided,status] of [['https://meccartplace.pages.dev',key,404],[PACKAGE_PREVIEW,'short',401],[PACKAGE_PREVIEW,key,503]]){
+  const r=await read({env:{WAN_CAMPAIGN_SYNC_KEY:key},request:new Request(origin+'/api/campaign-sync/offers',{headers:{'x-sync-key':provided}})});
+  assert.equal(r.status,status);
+ }
+ const disabled=await admin({env:{},request:new Request(PACKAGE_PREVIEW+'/admin/campaign-packages')});
+ assert.deepEqual(await disabled.json(),{enabled:false,items:[]});
+ const denied=await decision({env:{},request:new Request(PACKAGE_PREVIEW+'/admin/campaign-packages/pkg-test/decision',
+  {method:'POST',headers:{Origin:'https://external.example'}})});
+ assert.equal(denied.status,403);
+});
+
+test('Pacotes: elegibilidade de verdade cruza decisão ERP, anúncio de afiliado e cotação oficial atual',async t=>{
+ const { listPackageOffers }=await import('../lib/campaign-packages.js');
+ const {ensureErp}=await import('../lib/erp.js');
+ const {saveReleaseLinkProof}=await import('../lib/affiliate-link-guard.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  const id='redmi-buds-6-play',fixture=await liveFixture(t,env,id,{amount:129.90}),p=fixture.product;
+  await ensureErp(d);
+  const decision=async()=>d.prepare(`INSERT INTO decision_logs
+    (id,agent_name,department,reference_id,input_summary,decision_json,outcome_status)
+    VALUES('fixture-package-approved','owner','pricing',?,?,?,'approved')`).bind(p.id,p.link,JSON.stringify({amount:12990})).run();
+  assert.deepEqual(await listPackageOffers(env),[]);
+  await decision();
+  assert.deepEqual(await listPackageOffers(env),[],'with no affiliate proof it does not open');
+  assert.equal(await saveReleaseLinkProof(d,{scope:'catalog',productId:p.id,confirmed:true,
+   link:p.link,listing:'https://produto.mercadolivre.com.br/MLB-123456789'}),'saved');
+  const [ready]=await listPackageOffers(env);
+  assert.equal(ready?.price.amount,12990);assert.equal(ready?.price.source,'official');
+  assert.equal(ready?.listingUrl,'https://produto.mercadolivre.com.br/MLB-123456789');
+  assert.equal(ready?.trust.state,'pendente');
+  fixture.state.amount=139.9;
+  const {eligiblePackageOffers}=await import('../lib/campaign-packages.js');
+  assert.deepEqual(await eligiblePackageOffers(env,{productId:p.id,refresh:true}),[],'does not treat the old price as current');
+ }finally{d.close();}
+});

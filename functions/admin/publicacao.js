@@ -16,7 +16,7 @@ function renderOwn({request}={}) {
 <link rel="stylesheet" href="/assets/team.css">
 <link rel="stylesheet" href="/assets/publish-room.css">${modern?'<link rel="stylesheet" href="/assets/publication-channels.css"><script type="module" src="/assets/publication-channels.js"></script>':''}
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script>':''}
+<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script><script type="module" src="/assets/campaign-package-publication.js"></script>':''}
 ${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPreview:modern})}<main>
 <header class="page-header">
   <div>
@@ -30,7 +30,7 @@ ${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPr
   </div>`}
 </header>
 ${modern?editorialRoute('publication'):''}
-${workspaceLinks([...(modern?[['decisoes-publicacao','Materiais para liberar'],['canais-publicacao','Publicar por canal'],['historico-publicacao','Histórico de versões']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']],modern?{primary:3}:{})}
+${workspaceLinks([...(modern?[['decisoes-publicacao','Materiais para liberar'],['canais-publicacao','Publicar por canal'],['historico-publicacao','Histórico de versões'],['pacotes-publicacao','Pacotes aprovados']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']],modern?{primary:3}:{})}
 
 ${modern?`<section class="card panel" id="decisoes-publicacao">
  <div class="panel-header"><div><h2>Decisões de revisão</h2></div>
@@ -54,6 +54,11 @@ ${modern?`<section class="card panel" id="decisoes-publicacao">
  <div id="pub-decisions-list"></div>
  </section>`:''}
 ${modern?channelDesk(request):''}
+${modern?`<section class="card panel" id="pacotes-publicacao">
+ <div class="panel-header"><div><h2>Pacotes aprovados</h2></div><button type="button" data-pack-refresh class="btn btn-outline-secondary">Atualizar pacotes</button></div>
+ <p class="hint">Baixe a versão conferida, publique manualmente e confirme o post na conta conectada. Nada é enviado pelo botão de confirmação.</p>
+ <p role="status" class="hint"></p><div data-pack-publication></div>
+ </section>`:''}
 ${modern?`<section class="card panel" id="historico-publicacao">
  <div class="pt-hero"><div class="pt-kicker">Sala de publicação · histórico</div><h2>O que mudou</h2>
   <details class="route-options clean-card-details"><summary>Como funciona</summary><p>Compare legenda, link, preço e roteiro. Aprovação não confirma envio à rede.</p></details>
