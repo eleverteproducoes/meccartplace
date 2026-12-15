@@ -18,7 +18,7 @@ export function motionStudio(art){
  const field=e('label','Importar fundo MP4/WebM (até 12 MB)');field.append(file);
  status.setAttribute('role','status');
  panel.append(e('summary','Cenário de IA + acabamento da Maya'),info,controls,status,external,render);
- controls.append(field,generate);
+ controls.append(e('p','Sem cobrança: gere o cenário no Wan 2.2 com ComfyUI local e importe o MP4 neste campo.'),field,generate);
  info.textContent=photo?'A IA não recebe a foto. O editor sobrepõe a imagem autorizada da variante, a marca, o texto e o aviso.':
   'Sem foto autorizada nesta ficha. O editor usa só ilustração, marca, texto e aviso. A IA não recebe dados de produto.';
  let loaded=false,busy=false,timer=0,attempts=0,background=null,url=null;
