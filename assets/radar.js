@@ -140,9 +140,11 @@
     try {
       const data = await post({ action: 'discover' });
       render(data.items, data.checkedAt);
-      showMessage(data.aiReviewed
-        ? data.analyzed + ' anúncios analisados; ' + data.recommendations + ' tiveram aderência à marca e foram destacados para revisão.'
-        : data.analyzed + ' anúncios encontrados e guardados como dados brutos. A análise estratégica de IA ainda não foi concluída; confira a chave de IA do Preview e pesquise novamente.', data.aiReviewed ? 'success' : 'warning');
+      const repeat=Number(data.repeated)||0;
+      const detail=repeat?' '+repeat+' anúncio(s) repetidos ou já conhecidos não voltaram como novidade.':'';
+      showMessage((data.aiReviewed
+        ? data.analyzed + ' anúncios consultados; ' + data.recommendations + ' oportunidades avaliadas com aderência à marca.'
+        : data.saved + ' anúncio(s) registrados. A análise estratégica de IA não foi concluída.')+detail, data.aiReviewed ? 'success' : 'warning');
     } catch (error) { showMessage(error.message, 'error'); }
     finally { discover.disabled = false; }
   };

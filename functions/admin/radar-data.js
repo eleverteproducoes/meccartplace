@@ -1,3 +1,5 @@
+import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
+const options=request=>({dedupe:!!request&&new URL(request.url).origin===REVIEW_PREVIEW});
 import { discoverOpportunities, listInternalOpportunitySignals, listOpportunityRadar, updateOpportunityStatus } from '../../lib/opportunity-radar.js';
 
 const headers = { 'Cache-Control': 'no-store' };
@@ -15,11 +17,11 @@ function publicError(error) {
   return ['Não foi possível consultar o Radar agora. Tente novamente mais tarde.', 503];
 }
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ env,request }) {
   if (!env.TRAFFIC_DB) return fail('Banco do Preview indisponível.', 503);
   try {
     const [items, storeSignals] = await Promise.all([
-      listOpportunityRadar(env.TRAFFIC_DB),
+      listOpportunityRadar(env.TRAFFIC_DB,options(request)),
       listInternalOpportunitySignals(env.TRAFFIC_DB).catch(() => ({ status: 'unavailable', source: 'MECCARTPLACE', window_days: 7, observed_at: Date.now(), categories: [] })),
     ]);
     const latest = items.reduce((value, item) => Math.max(value, Number(item.last_seen) || 0), 0);
@@ -37,14 +39,14 @@ export async function onRequestPost({ request, env }) {
   if (!body || typeof body.action !== 'string') return fail('Ação inválida.', 400);
   try {
     if (body.action === 'discover') {
-      const result = await discoverOpportunities(env);
-      const items = await listOpportunityRadar(env.TRAFFIC_DB);
+      const result = await discoverOpportunities(env,options(request));
+      const items = await listOpportunityRadar(env.TRAFFIC_DB,options(request));
       return Response.json({ ...result, items }, { headers });
     }
     if (body.action === 'update_status') {
       const ok = await updateOpportunityStatus(env.TRAFFIC_DB, body.listing_id, body.status);
       if (!ok) return fail('Oportunidade não encontrada ou status inválido.', 400);
-      return Response.json({ items: await listOpportunityRadar(env.TRAFFIC_DB) }, { headers });
+      return Response.json({ items: await listOpportunityRadar(env.TRAFFIC_DB,options(request)) }, { headers });
     }
     return fail('Ação desconhecida.', 400);
   } catch (error) {

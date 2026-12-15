@@ -118,9 +118,10 @@ export async function onRequestPost({ request, env }) {
     catch{return Response.json({error:'Limites de campanha indisponíveis. Nenhuma ação foi executada.'},{status:503});}
   }
   if (body.action === 'run') {
+    const agentEnv=origin===REVIEW_PREVIEW?{...env,PRODUCT_NOVELTY_PREVIEW:'1'}:env;
     const ids = body.id === 'all' ? AGENT_DEFS.map((a) => a.id) : [body.id];
     for (let i = 0; i < ids.length; i += 3) {
-      await Promise.allSettled(ids.slice(i, i + 3).map((id) => runAgent(env, id, 'manual')));
+      await Promise.allSettled(ids.slice(i, i + 3).map((id) => runAgent(agentEnv, id, 'manual')));
     }
     return await respond();
   }
