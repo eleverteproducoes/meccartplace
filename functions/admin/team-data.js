@@ -91,8 +91,27 @@ export async function onRequestGet({ env, request }) {
   const url=request?new URL(request.url):null;
   const dedupe=url?.origin===REVIEW_PREVIEW;
   const view=url?.searchParams.get('view');
-  return Response.json(await responseData(env,getScope(request),selected?.length<=128?selected:'',undefined,dedupe,
-    dedupe&&reviewViews.has(view)?view:'legacy',dedupe),{headers:{'Cache-Control':'no-store'}});
+  const scope=getScope(request),headers={'Cache-Control':'no-store'};
+  try{
+    return Response.json(await responseData(env,scope,selected?.length<=128?selected:'',undefined,dedupe,
+      dedupe&&reviewViews.has(view)?view:'legacy',dedupe),{headers});
+  }catch(error){
+    if(!dedupe||scope!=='reviews')throw error;
+    const cause=error?.cause||error;
+    const hint=String(cause?.message||'');
+    const code=/too many|exceed.*limit|quota|subrequest/i.test(hint)?'limit':
+     /no such (table|column)/i.test(hint)?'schema':
+     /D1_|SQLITE_/i.test(hint)?'storage':
+     /illegal invocation|incorrect this/i.test(hint)?'invocation':
+     /request context|I\/O on behalf|different request/i.test(hint)?'request-context':
+     /is not a function/i.test(hint)?'method':
+     /cannot read properties/i.test(hint)?'data-shape':
+     cause?.name==='ReferenceError'?'reference':cause?.name==='SyntaxError'?'syntax':'other';
+    const stage=['selection','versions','version-data','offer-proof','card'].includes(error?.reviewStage)?error.reviewStage:'queue';
+    // A protected Preview diagnostic reports only allow-listed labels, never
+    // error messages, SQL, proposal content, session or binding values.
+    return Response.json({error:'Fila de revisão indisponível.',diagnostic:{stage,code}},{status:503,headers});
+  }
 }
 
 export async function onRequestPost({ request, env }) {
