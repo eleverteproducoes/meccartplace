@@ -1,3 +1,4 @@
+import { PASSKEY_ORIGIN, activePasskey, handlePasskey } from '../../lib/admin-passkeys.js';
 import { readSite } from '../../lib/site.js';
 import { initialSite } from '../../lib/defaults.js';
 import { brandValues, loginDefaults } from '../../assets/brand-model.js';
@@ -46,9 +47,9 @@ function fromBase64Url(text) {
   return out;
 }
 
-async function createSessionToken(secret) {
+async function createSessionToken(secret, passkey) {
   const exp = Date.now() + SESSION_TTL_SECONDS * 1000;
-  const payload = toBase64Url(encoder.encode(JSON.stringify({ exp, id: crypto.randomUUID() })));
+  const payload = toBase64Url(encoder.encode(JSON.stringify({ exp, id: crypto.randomUUID(), ...(passkey ? { passkey, origin: PASSKEY_ORIGIN } : {}) })));
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(payload)));
   return payload + '.' + toBase64Url(sig);
 }
@@ -61,7 +62,7 @@ async function validSessionToken(token, secret) {
     const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), fromBase64Url(sig), encoder.encode(payload));
     if (!ok) return false;
     const data = JSON.parse(new TextDecoder().decode(fromBase64Url(payload)));
-    return Number.isFinite(data?.exp) && data.exp > Date.now();
+    return Number.isFinite(data?.exp) && data.exp > Date.now() ? data : null;
   } catch {
     return false;
   }
@@ -74,9 +75,12 @@ async function validPassword(password, secret) {
   return crypto.subtle.timingSafeEqual(actual, expected);
 }
 
-async function authorized(request, secret) {
+async function authorized(request, env) {
+  const secret = env.ADMIN_PASSWORD;
   const cookie = readCookie(request, COOKIE_NAME);
-  if (cookie && await validSessionToken(cookie, secret)) return true;
+  const session = cookie && await validSessionToken(cookie, secret);
+  if (session && (!session.passkey || session.origin === PASSKEY_ORIGIN &&
+      new URL(request.url).origin === PASSKEY_ORIGIN && await activePasskey(env.TRAFFIC_DB, session.passkey))) return true;
   const authorization = request.headers.get('Authorization');
   if (!authorization?.startsWith('Basic ') || authorization.length > 512) return false;
   let supplied;
@@ -109,7 +113,7 @@ async function loadLoginSocial(env) {
   }
 }
 
-function loginPage({ next = '/admin', error = '', fields = initialSite.fields, social = [] } = {}) {
+function loginPage({ next = '/admin', error = '', fields = initialSite.fields, social = [], passkeys = false } = {}) {
   const f = { ...loginDefaults, ...fields };
   const brand = brandValues(f);
   const style = f.adminLoginStyle || 'dark';
@@ -180,6 +184,9 @@ function loginPage({ next = '/admin', error = '', fields = initialSite.fields, s
   button{margin-top:18px;width:100%;padding:12px 16px;border:0;border-radius:10px;background:${palette.btnBg};color:${palette.btnText};font-size:15px;font-weight:700;cursor:pointer;transition:filter .15s}
   button:hover{filter:brightness(1.06)}
   button:focus-visible,a:focus-visible{outline:2px solid ${palette.btnBg};outline-offset:3px}
+  [hidden]{display:none!important}
+  .passkey-button{border:1px solid ${palette.inputBorder};background:transparent;color:${palette.text}}
+  .passkey-message{font-size:13px;color:${palette.muted};line-height:1.45}
   .back{display:block;margin-top:20px;text-align:center;font-size:13px;color:${palette.muted};text-decoration:none}
   .back:hover{color:${palette.btnBg}}
   .social-links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid ${palette.border}}
@@ -194,9 +201,12 @@ function loginPage({ next = '/admin', error = '', fields = initialSite.fields, s
   <form method="POST" action="/admin/login">
     <input type="hidden" name="next" value="${escapeHtml(next)}">
     <label for="password">Senha de acesso</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus placeholder="••••••••">
+    <input id="password" name="password" type="password" autocomplete="current-password" required ${passkeys ? '' : 'autofocus'} placeholder="••••••••">
     <button type="submit">Entrar no painel</button>
   </form>
+  ${passkeys ? `<button class="passkey-button" type="button" id="passkey-login" data-next="${escapeHtml(next)}" hidden>Entrar com digital ou chave de acesso</button>
+  <p id="passkey-login-status" class="passkey-message" role="status" hidden></p>
+  <script type="module" src="/assets/admin-passkeys.js"></script>` : ''}
   ${social.length ? `<nav class="social-links" aria-label="Redes e mídias">${social.map((r) => `<a class="social-link" href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.name)}${r.handle ? ` · ${escapeHtml(r.handle)}` : ''}</a>`).join('')}</nav>` : ''}
   <a class="back" href="/">← Voltar para a vitrine</a>
 </main></body></html>`;
@@ -224,6 +234,19 @@ export async function onRequest({ request, env, next }) {
     return new Response('Painel ainda não configurado.', { status: 503, headers });
   }
 
+  const passkeys = url.origin === PASSKEY_ORIGIN && !!env.TRAFFIC_DB;
+  if (path === '/admin/passkey') {
+    securityHeaders(headers);
+    return handlePasskey({
+      request, env, headers,
+      readCookie: name => readCookie(request, name),
+      getSession: () => validSessionToken(readCookie(request, COOKIE_NAME), env.ADMIN_PASSWORD),
+      sessionCookieName: COOKIE_NAME,
+      verifyPassword: password => validPassword(password, env.ADMIN_PASSWORD),
+      issueSession: async keyId => `${COOKIE_NAME}=${await createSessionToken(env.ADMIN_PASSWORD, keyId)}; Max-Age=${SESSION_TTL_SECONDS}; ${cookieFlags(url)}`,
+    });
+  }
+
   if (path === '/admin/logout') {
     headers.set('Set-Cookie', `${COOKIE_NAME}=; Max-Age=0; ${cookieFlags(url)}`);
     headers.set('Location', new URL('/admin', url.origin).href);
@@ -245,21 +268,21 @@ export async function onRequest({ request, env, next }) {
     }
     const [fields, social] = await Promise.all([loadLoginFields(env), loadLoginSocial(env)]);
     headers.set('Content-Type', 'text/html; charset=utf-8');
-    securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    securityHeaders(headers, `default-src 'self'; script-src ${passkeys ? "'self'" : "'none'"}; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
     headers.set('Referrer-Policy', 'same-origin');
-    return new Response(loginPage({ next: redirectTo, error: 'Senha incorreta. Tente novamente.', fields, social }), { status: 401, headers });
+    return new Response(loginPage({ next: redirectTo, error: 'Senha incorreta. Tente novamente.', fields, social, passkeys }), { status: 401, headers });
   }
 
-  if (!(await authorized(request, env.ADMIN_PASSWORD))) {
+  if (!(await authorized(request, env))) {
     const wantsJson = request.method !== 'GET' || request.headers.get('Accept')?.includes('application/json');
     if (wantsJson) {
       return Response.json({ error: 'Acesso restrito.' }, { status: 401, headers });
     }
     const [fields, social] = await Promise.all([loadLoginFields(env), loadLoginSocial(env)]);
     headers.set('Content-Type', 'text/html; charset=utf-8');
-    securityHeaders(headers, "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    securityHeaders(headers, `default-src 'self'; script-src ${passkeys ? "'self'" : "'none'"}; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
     headers.set('Referrer-Policy', 'same-origin');
-    return new Response(loginPage({ next: path === '/admin/oauth/callback' ? '/admin/infraestrutura' : safeNext(path + url.search), fields, social }), { status: 401, headers });
+    return new Response(loginPage({ next: path === '/admin/oauth/callback' ? '/admin/infraestrutura' : safeNext(path + url.search), fields, social, passkeys }), { status: 401, headers });
   }
 
   const response = await next();

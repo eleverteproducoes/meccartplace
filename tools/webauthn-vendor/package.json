@@ -1,0 +1,8 @@
+{
+  "name": "meccartplace-webauthn-vendor",
+  "private": true,
+  "type": "module",
+  "scripts": {"build": "node build.mjs"},
+  "dependencies": {"@simplewebauthn/server": "14.2.1"},
+  "devDependencies": {"esbuild": "0.25.12"}
+}

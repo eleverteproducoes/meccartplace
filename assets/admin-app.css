@@ -18,3 +18,9 @@
 .app-hero :focus-visible,.app-card:focus-visible{outline:3px solid #956bce;outline-offset:2px}
 .app-hero [hidden]{display:none!important}
 @media(display-mode:standalone){#app-instrucoes{display:none}main{padding-bottom:max(18px,env(safe-area-inset-bottom))}}
+
+.passkey-form{max-width:36rem}
+.passkey-form #passkey-register{margin-top:.75rem}
+.passkey-form [hidden]{display:none!important}
+.passkey-keys{display:grid;gap:.55rem;padding:0;list-style:none;margin-bottom:0}
+.passkey-keys li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
