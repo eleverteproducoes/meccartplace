@@ -3490,3 +3490,64 @@ test('Preview review GET reads the established queue without initializing unrela
   assert.ok(!statements.some(sql=>/^(CREATE|ALTER|INSERT|UPDATE|DELETE)\b/i.test(sql)));
  }finally{d.close();}
 });
+
+test('controle Preview pausa novas verificações sem alterar histórico, regras existentes nem operação manual', async (t) => {
+ const { onRequestGet: read, onRequestPost: change } = await import('../functions/admin/automatic-prices.js');
+ const { onRequestGet: syncList, onRequestPost: syncBatch } = await import('../functions/api/sync-prices.js');
+ const { automaticPricesEnabled, scheduledPricesAllowed, PRICE_CONTROL_PREVIEW: preview } = await import('../lib/automatic-price-control.js');
+ const { tickLiveReviews } = await import('../lib/review-live-gate.js');
+ const { refreshSingleReview } = await import('../lib/review-live-gate.js');
+ const { scheduledErp } = await import('../lib/erp-orchestrator.js');
+ const { onRequestGet: offersPage } = await import('../functions/admin/ofertas.js');
+ const database = db();
+ t.after(()=>database.close());
+ const env={TRAFFIC_DB:database,MELI_OAUTH_ORIGIN:preview,SYNC_PRICE_KEY:'test-only',ADMIN_PASSWORD:'a'.repeat(40),MELI_EXPECTED_USER_ID:'12345',MELI_CLIENT_ID:'123',MELI_CLIENT_SECRET:'fixture',MELI_TOKEN_KEY:'A'.repeat(43)};
+ const request=new Request(preview+'/admin/automatic-prices');
+ const privateRequest=new Request(request.url,{headers:{Accept:'application/json'}});
+ const post=(data,origin=preview,url=request.url)=>new Request(url,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const collector=(method='GET',mode='')=>new Request(preview+'/api/sync-prices',{method,headers:{'x-sync-key':'test-only',...(mode?{'x-price-sync-mode':mode}:{})},body:method==='POST'?JSON.stringify({items:[]}):undefined});
+ const fixture=await liveFixture(t,env,'redmi-buds-6-play');
+ const {initOAuth,saveOAuth}=await import('../lib/meli-oauth.js');
+ await initOAuth(database);
+ await saveOAuth(env,{access_token:'fixture',refresh_token:'fixture',expires:Date.now()+300000,user_id:'12345',scope:'read offline_access'});
+ const { link, name, id } = fixture.product;
+ await ensureOfferHistory(database);
+ assert.equal(await recordPrice(database,fixture.product,{id:crypto.randomUUID(),amount:12345,referenceUrl:link}),true);
+ const before=(await database.prepare('SELECT * FROM offer_price_history').all()).results;
+ assert.equal(before.length,1);
+ const priorRules=(await jobStatus(database)).rules;
+
+ const access=await adminAuth({env,request:privateRequest,next:()=>read({env,request:privateRequest})});
+ assert.equal(access.status,401);
+ if (!crypto.subtle.timingSafeEqual) {
+  Object.defineProperty(crypto.subtle,'timingSafeEqual',{value:(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b)),configurable:true});
+  t.after(()=>{delete crypto.subtle.timingSafeEqual;});
+ }
+ const authHdr={Accept:'application/json',Authorization:'Basic '+btoa('admin:'+env.ADMIN_PASSWORD)};
+ const validGet=new Request(request.url,{headers:authHdr});
+ assert.deepEqual(await (await adminAuth({env,request:validGet,next:()=>read({env,request:validGet})})).json(),{enabled:true});
+
+ assert.equal((await read({env,request:new Request('https://meccartplace.pages.dev/admin/automatic-prices')})).status,404);
+ assert.equal((await change({env,request:post({enabled:false},'https://example.org')})).status,403);
+ assert.equal((await change({env,request:post({enabled:'false'})})).status,400);
+ assert.equal(await automaticPricesEnabled(database),true);
+ assert.deepEqual(await (await change({env,request:post({enabled:false})})).json(),{enabled:false});
+ assert.equal(await scheduledPricesAllowed({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'}),true);
+ assert.deepEqual((await jobStatus(database)).rules,priorRules);
+ assert.equal(await runJob(env,'offers','scheduled'),false);
+ assert.deepEqual(await scheduledErp(env),{paused:true});
+ assert.deepEqual(await tickLiveReviews(env),{paused:true});
+ assert.deepEqual(fixture.state.calls,[]);
+ assert.deepEqual(await (await syncList({env,request:collector()})).json(),{products:[],paused:true});
+ assert.equal((await syncBatch({env,request:collector('POST')})).status,409);
+ assert.equal((await syncList({env,request:new Request(preview+'/api/sync-prices')})).status,401);
+ assert.ok((await(await syncList({env,request:collector('GET','manual')})).json()).products.length>0);
+ assert.deepEqual((await database.prepare('SELECT * FROM offer_price_history').all()).results,before);
+ const proposed={id:'test-manual',kind:'social_creative',title:name,payload:{productId:id}};
+ assert.equal((await refreshSingleReview(env,proposed,await readSite(database))).ready,true);
+ assert.ok(fixture.state.calls.length>0);
+ assert.deepEqual(await (await change({env,request:post({enabled:true})})).json(),{enabled:true});
+ assert.ok((await(await syncList({env,request:collector()})).json()).products.length>0);
+ assert.match(await offersPage({request:new Request(preview+'/admin/ofertas')}).text(), /id="automatic-price-control"/);
+ assert.doesNotMatch(await offersPage({request:new Request('https://meccartplace.pages.dev/admin/ofertas')}).text(), /id="automatic-price-control"/);
+});

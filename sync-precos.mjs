@@ -24,7 +24,7 @@ if (!syncKey) {
   process.exit(1);
 }
 
-const apiHeaders = { 'x-sync-key': syncKey };
+const apiHeaders = { 'x-sync-key': syncKey, 'x-price-sync-mode': auto ? 'automatic' : 'manual' };
 const browserHeaders = {
   'User-Agent': 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
   'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -50,7 +50,8 @@ function extractPriceCents(html, productName) {
 console.log(`1/3 Buscando produtos em ${base}/api/sync-prices...`);
 const listRes = await fetch(`${base}/api/sync-prices`, { headers: apiHeaders, redirect: 'error', signal: AbortSignal.timeout(20000) });
 if (!listRes.ok) throw new Error(`HTTP ${listRes.status} ao buscar produtos`);
-const { products = [] } = await listRes.json();
+const { products = [], paused = false } = await listRes.json();
+if (paused) { console.log('Verificação automática de preços pausada no painel.'); process.exit(0); }
 if (!products.length) {
   console.log('Nenhum produto visivel.');
   process.exit(0);
@@ -92,5 +93,6 @@ const postRes = await fetch(`${base}/api/sync-prices`, {
   signal: AbortSignal.timeout(20000),
 });
 const out = await postRes.json();
+if (out.paused) { console.log('Verificação pausada antes da sincronização; lote não enviado.'); process.exit(0); }
 if (!postRes.ok) throw new Error(out.error || `HTTP ${postRes.status}`);
 console.log(`Concluido! ${out.saved} produto(s) atualizado(s) no D1.`);

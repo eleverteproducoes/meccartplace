@@ -2,7 +2,15 @@
 
 export function onRequestGet({request}={}) {
   const preview = request?.url && new URL(request.url).origin === 'https://feature-control-theme.meccartplace.pages.dev';
-  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ofertas | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script type="module" src="/assets/admin-offers.js"></script><script src="/assets/offer-score.js" defer></script><script type="module" src="/assets/compare-offers.js"></script><script src="/assets/admin-theme.js"></script>${preview ? '<script type="module" src="/assets/offer-fallback-ui.js"></script><link rel="stylesheet" href="/assets/admin-routine.css">' : ''}</head><body>${sidebar('/admin/ofertas')}<main><h1>Monitor e comparativo de ofertas</h1>
+  return new Response(`<!doctype html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ofertas | MECCARTPLACE</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css"><link rel="stylesheet" href="/assets/admin.css"><script type="module" src="/assets/admin-offers.js"></script><script src="/assets/offer-score.js" defer></script><script type="module" src="/assets/compare-offers.js"></script><script src="/assets/admin-theme.js"></script>${preview ? '<script type="module" src="/assets/offer-fallback-ui.js"></script><script type="module" src="/assets/automatic-prices-control.js"></script><link rel="stylesheet" href="/assets/admin-routine.css">' : ''}</head><body>${sidebar('/admin/ofertas')}<main><h1>Monitor e comparativo de ofertas</h1>
+${preview ? `<section class="card panel" id="automatic-price-control" aria-labelledby="automatic-price-title">
+  <div class="panel-header">
+    <h2 id="automatic-price-title">Verificação automática de preços</h2>
+    <button class="btn btn-outline-primary" type="button" aria-describedby="automatic-price-note" disabled>Carregando…</button>
+  </div>
+  <p class="clean-status-line" role="status">Carregando configuração…</p>
+  <p id="automatic-price-note" class="hint">A pausa vale para novas verificações automáticas no Preview. Os registros, a opção de conferir manualmente e as regras de aprovação continuam iguais.</p>
+</section>` : ''}
 ${workspaceLinks(preview?[['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['fontes-alternativas','Fontes alternativas'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']]:
  [['comparar','Comparador inteligente'],['comparativo','Cotações'],['historico-precos','Histórico de preços'],['score','MECCARTPLACE Score'],['ofertas-vitrine','Ofertas da vitrine']])}
 <section class="card panel" id="comparar">

@@ -18,7 +18,7 @@ if (-not $SyncKey) {
 }
 if (-not $SyncKey) { throw "SYNC_PRICE_KEY não informada." }
 
-$headers = @{ "x-sync-key" = $SyncKey }
+$headers = @{ "x-sync-key" = $SyncKey; "x-price-sync-mode" = $(if ($Auto) { "automatic" } else { "manual" }) }
 
 # Opcional: consulta aprovações, nunca usa a coleta de preço como prova de aprovação.
 # A chave da campanha é lida por Node do ambiente privado, não da linha de comando.
@@ -37,6 +37,11 @@ function Invoke-CriativosAprovados {
 
 Write-Host "1/3 Buscando produtos em $base/api/sync-prices..." -ForegroundColor Cyan
 $res = Invoke-RestMethod -Uri "$base/api/sync-prices" -Headers $headers -Method Get -MaximumRedirection 0 -TimeoutSec 20
+if ($res.paused) {
+  Write-Host "Verificação automática de preços pausada no painel." -ForegroundColor Yellow
+  Invoke-CriativosAprovados
+  exit 0
+}
 $products = $res.products
 if (-not $products -or $products.Count -eq 0) {
   Write-Host "Nenhum produto visível retornado." -ForegroundColor Yellow

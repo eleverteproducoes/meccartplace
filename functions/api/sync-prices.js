@@ -1,10 +1,13 @@
 import {readSite} from '../../lib/site.js';
+import {collectorPaused} from '../../lib/automatic-price-control.js';
 import {syncEvent,ensureErp,partnerOf,priceStatements} from '../../lib/erp.js';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 async function handle({env,request}){
  if(!env.SYNC_PRICE_KEY||request.headers.get('x-sync-key')!==env.SYNC_PRICE_KEY)return reply({error:'Não autorizado.'},401);
  try{
  const db=env.TRAFFIC_DB;
+ if(await collectorPaused(env,request))return request.method==='GET'?reply({products:[],paused:true}):
+  reply({error:'Verificação automática de preços pausada.',paused:true},409);
  const products=(await readSite(db)).products.filter(p=>p.visible&&partnerOf(p.link)).map(({id,name,link})=>({id,name,link}));
  if(request.method==='GET')return reply({products});
  const raw=await request.text();
@@ -21,6 +24,7 @@ async function handle({env,request}){
   rows.push(...priceStatements(db,p,i.amount,partnerOf(p.link),'win-collector',now,a));
  }
  await ensureErp(db);
+ if(await collectorPaused(env,request))return reply({error:'Verificação automática de preços pausada.',paused:true},409);
  await db.batch([...rows,syncEvent(db,"windows",items.length)]);
  return reply({ok:true,saved:items.length});
  }catch(e){return reply({error:'Não foi possível sincronizar o lote.'},e instanceof SyntaxError?400:503)}
