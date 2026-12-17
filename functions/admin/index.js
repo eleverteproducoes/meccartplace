@@ -131,6 +131,7 @@ ${preview?'':legacyFunnel}
     <p class="hint mt-3">O período de tráfego não altera o mês de caixa em São Paulo.</p>
   </section>
   <section id="auditoria">
+   ${preview?'<div class="card panel" id="editorial-cycle"></div><script type="module" src="/assets/editorial-cycle.js"></script>':''}
     <div class="exec-top"><div><h2>Auditoria interna</h2><p class="hint" role="status" id="audit-status">Consultando verificações…</p><p class="hint" id="audit-summary"></p></div><button type="button" id="audit-refresh" class="btn btn-outline-secondary">Verificar agora</button></div>
     <div class="exec-columns">
      <section class="card panel"><h2>Diagnóstico</h2><div id="audit-results"></div></section>

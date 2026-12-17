@@ -1,3 +1,5 @@
+import { cycle } from '../lib/editorial-cycle.js';
+import { ensureStoreAutopilot } from '../lib/store-autopilot.js';
 import { cleanCampaignPackages, packageEnabled } from '../lib/campaign-packages.js';
 import { campaignStorage } from '../lib/campaign-package-storage.js';
 import { tickLiveReviews } from '../lib/review-live-gate.js';
@@ -19,6 +21,14 @@ import { tickTeam } from '../lib/ai-team.js';
 
 export default {
  async scheduled(event, env, ctx) {
+  if(env.EDITORIAL_CYCLE_PREVIEW==='1' && env.MELI_OAUTH_ORIGIN===REVIEW_PREVIEW && env.AI_TEAM_SCHEDULED==='1'){
+   const db=env.TRAFFIC_DB;
+   ctx.waitUntil(ensureStoreAutopilot(db).then(()=>cycle(db)).catch(async()=>{
+    console.warn('EDITORIAL_CYCLE_FAILED');
+    await db.prepare("UPDATE editorial_clock SET state='error',seen=? WHERE id=1").bind(Date.now()).run();
+    throw Error('EDITORIAL_CYCLE_FAILED');
+   }));
+  }
   const jobs=tick(env);
   ctx.waitUntil(jobs);
   if(marketRadarEnabled(env)){
