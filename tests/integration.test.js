@@ -3551,3 +3551,5 @@ test('controle Preview pausa novas verificações sem alterar histórico, regras
  assert.match(await offersPage({request:new Request(preview+'/admin/ofertas')}).text(), /id="automatic-price-control"/);
  assert.doesNotMatch(await offersPage({request:new Request('https://meccartplace.pages.dev/admin/ofertas')}).text(), /id="automatic-price-control"/);
 });
+
+import './local-ia.test.mjs';

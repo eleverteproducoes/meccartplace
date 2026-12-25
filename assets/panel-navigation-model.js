@@ -143,6 +143,7 @@ export function previewModule(path,hash=''){
  return Object.hasOwn(moduleOwners,path)?moduleOwners[path]:path;
 }
 export const previewTaskEntries=[
+ [workspaceHref('/admin/aprovacoes','ia-local'),'IA local',dailyGroup,'rascunho educativo importar auditar checklist'],
  [workspaceHref('/admin/aprovacoes','pacotes'),'Pacotes de campanha',dailyGroup,'wan campanha revisão reels feed stories whatsapp'],
  ['/admin/erp#erp-decisions-tab','Decisões do ERP',dailyGroup,'erp aprovar em lote preços pendentes cotação decisões'],
  ['/admin/revisoes?view=precheck#propostas','Pré-conferência',dailyGroup,'cotação validação conferir agora aguardando preço'],

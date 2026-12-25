@@ -1,0 +1,7 @@
+# Ponte IA local → Preview
+
+A aba **IA local** da Central de Aprovações recebe pacotes JSON exportados pela Central de Operações IA após revisão humana. O importador verifica formato, tamanho, hash SHA-256, tipo educativo, checklist declarado e permissões todas falsas. O hash verifica integridade, não identidade ou veracidade: arquivos externos continuam não confiáveis; todo texto é apresentado com textContent.
+
+Não há upload, persistência no navegador, endpoint, registro D1, integração com publicador, aprovação operacional, oferta ao vivo ou custo. A lista é apenas da aba aberta. Os originais permanecem no PC. Reimportar o arquivo depois de recarregar a página. Produtos, ofertas, arquivos adulterados e duplicados não são colocados na fila de campanhas. A aba é exclusiva da origem canônica Preview. Para operar no celular, é necessário dispor do JSON no próprio dispositivo.
+
+Validação: node --test tests/integration.test.js. Teste de navegador local opcional: configure PW_CORE com o caminho do módulo index.mjs do Playwright Core, EDGE_EXE com o Edge instalado e IA_FIXTURE com um pacote fictício produzido pelo teste PowerShell Testar-PontePreview.ps1; execute node tests/local-ia-browser.mjs. O navegador intercepta todo tráfego e usa o HTML da rota e os recursos locais; nenhum envio a serviços.

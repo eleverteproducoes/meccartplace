@@ -1,0 +1,8 @@
+.ia-local-card{padding:1.1rem;margin-block:.8rem;min-width:0}
+.ia-local-header{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.ia-local-header h3{margin:0;overflow-wrap:anywhere}
+.ia-local-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;padding:.8rem 0}
+.ia-local-card details{border-top:1px solid var(--tblr-border-color,#8885);padding:.7rem 0;overflow-wrap:anywhere}
+.ia-local-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem;margin-block:1rem}
+.ia-local-toolbar label{flex:1;min-width:min(100%,18rem)}
+@media(max-width:760px){.ia-local-toolbar>*{width:100%}.ia-local-toolbar .btn{min-height:44px}}

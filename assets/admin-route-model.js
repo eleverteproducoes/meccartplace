@@ -5,6 +5,7 @@ export const adminWorkspaces={
   ['erp','Preços e decisões ERP','/admin/erp','erp-decisions-tab'],
   ['conselho','Conselho e CEO','/admin/sala','fila-de-decisoes'],
   ['pacotes','Pacotes de campanha','/admin/aprovacoes','pacotes-campanha'],
+  ['ia-local','IA local','/admin/aprovacoes','ia-local-review'],
  ],
  '/admin/publicacao':[
   ['sala','Sala de Publicação','/admin/publicacao','decisoes-publicacao'],
