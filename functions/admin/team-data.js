@@ -113,6 +113,10 @@ export async function onRequestPost({ request, env }) {
     if (!ok) return Response.json({ error: 'Configuração inválida.' }, { status: 400 });
     return await respond();
   }
+  // Running an agent is never an administrative catalog decision.
+  if (origin === REVIEW_PREVIEW && ['run','agent_task','import_link'].includes(body.action) &&
+      ['approve','catalogGrant','apply','pending','autopilot'].some(key => Object.hasOwn(body,key)))
+    return Response.json({error:'Confirme a proposta individual na fila de revisão.'}, {status:403});
   if(origin===REVIEW_PREVIEW&&['run','agent_task','creative_demand'].includes(body.action)){
     try{await ensureCampaignPace(env.TRAFFIC_DB);}
     catch{return Response.json({error:'Limites de campanha indisponíveis. Nenhuma ação foi executada.'},{status:503});}

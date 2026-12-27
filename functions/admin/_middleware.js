@@ -225,6 +225,17 @@ function securityHeaders(headers, csp) {
   return headers;
 }
 
+// Only this middleware can issue a one-use grant. JSON fields and agent options
+// cannot reproduce the identity of the object passed through Pages context.data.
+const catalogGrants = new WeakMap();
+
+export function consumeCatalogGrant(grant, db, id, revision) {
+  const decision = catalogGrants.get(grant);
+  catalogGrants.delete(grant);
+  return !!decision && decision.db === db && decision.id === id &&
+    decision.revision === revision && decision.expires > Date.now();
+}
+
 export async function onRequest({ request, env, next, data }) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -283,6 +294,23 @@ export async function onRequest({ request, env, next, data }) {
     securityHeaders(headers, `default-src 'self'; script-src ${passkeys ? "'self'" : "'none'"}; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
     headers.set('Referrer-Policy', 'same-origin');
     return new Response(loginPage({ next: path === '/admin/oauth/callback' ? '/admin/infraestrutura' : safeNext(path + url.search), fields, social, passkeys }), { status: 401, headers });
+  }
+
+  if (data && path === '/admin/review-data' && request.method === 'POST' && url.origin === PASSKEY_ORIGIN) {
+    delete data.catalogGrant;
+    if (request.headers.get('Origin') === url.origin && request.headers.get('Content-Type') === 'application/json') {
+      const session = await validSessionToken(readCookie(request, COOKIE_NAME), env.ADMIN_PASSWORD);
+      if (session?.id && (!session.passkey || session.origin === url.origin && await activePasskey(env.TRAFFIC_DB, session.passkey))) {
+        const body = await request.clone().json().catch(() => null);
+        if (body?.approve === true && !body.action && typeof body.id === 'string' &&
+            Number.isSafeInteger(body.revision) && body.revision >= 0) {
+          data.catalogGrant = Object.freeze({});
+          catalogGrants.set(data.catalogGrant, {
+            db: env.TRAFFIC_DB, id: body.id, revision: body.revision, expires: session.exp,
+          });
+        }
+      }
+    }
   }
 
   // The ERP approval actor comes only from a verified interactive session, never the request body or a collector key.

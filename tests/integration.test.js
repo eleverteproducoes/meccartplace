@@ -320,7 +320,7 @@ test('photo council keeps all five votes and applies the approved revision once'
   assert.equal(stored.executive_outcome,'support');
   assert.equal(Object.keys(stored.executiveArguments.advisers).length,3);
   assert.equal((await readSite(d)).revision,0);
-  assert.equal(await reviewAgentUpdate(env,stored.id,true),true);
+  assert.equal(await approveCatalogFixture(t,env,stored.id),true);
   assert.equal(Object.values(stored.votes).filter(vote=>vote.approve).length,5);
   const site=await readSite(d);
   assert.equal(site.revision,1);
@@ -328,7 +328,7 @@ test('photo council keeps all five votes and applies the approved revision once'
  }finally{d.close()}
 });
 
-test('council skips an unchanged image and keeps strategic decisions out of publication',async()=>{
+test('council skips an unchanged image and keeps strategic decisions out of publication',async t=>{
  const d=db(),env={TRAFFIC_DB:d};
  try{
   await ensureTeam(d);
@@ -339,7 +339,7 @@ test('council skips an unchanged image and keeps strategic decisions out of publ
   await runAgentTask(env,'siteeditor','convene_council');
   assert.equal((await readSite(d)).revision,0);
   assert.equal(await reviewAgentUpdate(env,'strategy',true),false);
-  assert.equal(await reviewAgentUpdate(env,'same-photo',true),true);
+  assert.equal(await approveCatalogFixture(t,env,'same-photo'),true);
   const {proposals}=await teamStatus(d);
   assert.equal(proposals.find(p=>p.id==='same-photo').status,'unchanged');
   assert.equal(proposals.find(p=>p.id==='strategy').status,'approved');
@@ -373,7 +373,7 @@ test('gallery uses the same linked listing and preserves the primary photo',asyn
    .bind('gallery-fixture','Foto adicional',JSON.stringify({productId:product.id,sourceLink:product.link,imageUrls:[photo,photo]})).run();
   await d.prepare("INSERT INTO ai_executive_decisions VALUES('gallery-fixture','support','Foto confirmada','Rever depois','{}',1)").run();
   await runAgentTask(env,'siteeditor','convene_council');
-  assert.equal(await reviewAgentUpdate(env,'gallery-fixture',true),true);
+  assert.equal(await approveCatalogFixture(t,env,'gallery-fixture'),true);
   const saved=(await readSite(d)).products.find(p=>p.id===product.id);
   assert.equal(saved.image,product.image);
   assert.deepEqual(saved.images,[photo]);
@@ -1147,14 +1147,19 @@ test('council and review scopes omit unrelated data and distinguish advisory dec
  } finally { d.close(); }
 });
 
-test('review previews show live images and SEO, and prevent applying a stale comparison', async () => {
+test('review previews show live images and SEO, and prevent applying a stale comparison', async t => {
  const d = db();
  const env = {TRAFFIC_DB:d};
  const {onRequestGet,onRequestPost} = await import('../functions/admin/review-data.js');
  const url = 'https://preview.example.test/admin/review-data';
- const review = body => onRequestPost({env,request:new Request(url,{
-  method:'POST',headers:{Origin:'https://preview.example.test','Content-Type':'application/json'},body:JSON.stringify(body),
- })});
+ const cookie=await v4Session(t,env);
+ const review = async body => {
+  const {reviewRepresentative}=await import('../lib/review-preview.js');
+  const entry=await reviewRepresentative(d,body.id);
+  const request=v4Post('review-data',{...body,reviewFingerprint:entry?.reviewFingerprint},{Cookie:cookie});
+  const data={};
+  return adminAuth({env,request,data,next:()=>onRequestPost({env,request,data})});
+ };
  try {
   await ensureTeam(d);
   const current = await readSite(d);
@@ -1627,7 +1632,7 @@ test('store rules are validated and emergency stop survives a concurrent setting
  } finally { d.close(); }
 });
 
-test('CEO autopilot requires exact listing, local media, fresh prices and photo unanimity', async t => {
+test('V4: CEO autopilot cannot apply even a unanimous photo with fresh price and valid media', async t => {
  const { updateStoreAutopilot, readStoreAutopilot } = await import('../lib/store-autopilot.js');
  const d = db();
  try {
@@ -1672,13 +1677,13 @@ test('CEO autopilot requires exact listing, local media, fresh prices and photo 
   const stopped = await readStoreAutopilot(d);
   await updateStoreAutopilot(d, { action:'resume', version:stopped.version });
   await runAgent(env, 'ceo', 'scheduled');
-  assert.equal(await status('good'), 'applied');
-  assert.equal((await readSite(d)).products.find(p => p.id === product.id).image, image);
+  assert.equal(await status('good'), 'awaiting_review');
+  assert.deepEqual(await readSite(d), site);
   await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind('b'.repeat(64),'fixture2',20,1,new Uint8Array(20)).run();
   await proposal('gallery', 'add_gallery_images', { ...payload, imageUrls:['/media/' + 'b'.repeat(64) + '.webp'] });
   await runAgent(env, 'ceo', 'scheduled');
   for (const id of ['gallery','wrong-link','missing-vote','rejected-veto','unexpected-price','create']) assert.equal(await status(id), 'awaiting_review');
-  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM store_autopilot_actions').first()).total, 1);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM store_autopilot_actions').first()).total, 0);
   assert.equal((await d.prepare('PRAGMA table_info(ai_logs)').all()).results.length, 7);
   assert.equal((await d.prepare('PRAGMA table_info(offer_price_history)').all()).results.length, 5);
  } finally { d.close(); }
@@ -3621,5 +3626,103 @@ test('social metrics preserve missing values, source and dates, reject invalid a
  assert.equal((await send({action:'import',rows:[{...row,metrics:{views:-1}}]})).status,400);
  const result=await get({env:{TRAFFIC_DB:d}});assert.equal(result.status,200);assert.equal(result.headers.get('Cache-Control'),'no-store');
  assert.equal((await result.json()).snapshots.length,1);
+ }finally{d.close()}
+});
+
+const v4Origin = 'https://feature-control-theme.meccartplace.pages.dev';
+function v4Post(path, body, headers={}) {
+ return new Request(v4Origin+'/admin/'+path,{method:'POST',
+  headers:{Origin:v4Origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+}
+async function v4Session(t, env) {
+ if(!crypto.subtle.timingSafeEqual){
+  Object.defineProperty(crypto.subtle,'timingSafeEqual',{configurable:true,value:(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b))});
+  t.after(()=>{delete crypto.subtle.timingSafeEqual});
+ }
+ env.ADMIN_PASSWORD=crypto.randomUUID();
+ const login=await adminAuth({env,data:{},request:new Request(v4Origin+'/admin/login',{
+  method:'POST',headers:{Origin:v4Origin},body:new URLSearchParams({password:env.ADMIN_PASSWORD})})});
+ assert.equal(login.status,303);
+ return login.headers.get('Set-Cookie').split(';')[0];
+}
+async function approveCatalogFixture(t,env,id) {
+ const cookie=await v4Session(t,env),data={};
+ const revision=(await readSite(env.TRAFFIC_DB)).revision;
+ const request=v4Post('review-data',{id,approve:true,revision},{Cookie:cookie});
+ let result;
+ await adminAuth({request,env,data,next:async()=>{
+  result=await reviewAgentUpdate(env,id,true,{expectedRevision:revision,catalogGrant:data.catalogGrant});
+  return Response.json({result});
+ }});
+ return result;
+}
+
+test('V4: manual Sofia, all agents, simultaneous councils and scheduled Worker preserve reviewed and terminal items',async t=>{
+ const {onRequestPost:team}=await import('../functions/admin/team-data.js');
+ const {tickTeam}=await import('../lib/ai-team.js');
+ const d=db(),env={TRAFFIC_DB:d,MELI_OAUTH_ORIGIN:v4Origin,AI_TEAM_SCHEDULED:'1'};
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:503}));
+ try{
+  await ensureTeam(d);
+  const before=await readSite(d);
+  const rows=async()=> (await d.prepare("SELECT id,status,payload_json FROM ai_proposals WHERE id LIKE 'legacy-%' ORDER BY id").all()).results;
+  for(const status of ['reviewed','vetoed','rejected']){
+   await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'siteeditor','update_image','Legado',?,?)")
+    .bind('legacy-'+status,JSON.stringify({target:'banner',imageUrl:initialSite.fields.featuredImage}),status).run();
+  }
+  const saved=await rows();
+  const check=async()=>{assert.deepEqual(await rows(),saved);assert.deepEqual(await readSite(d),before)};
+  const run=async body=>team({env,request:v4Post('team-data?scope=council',body)});
+  const convene={action:'agent_task',id:'siteeditor',task:'convene_council'};
+  for(const body of [convene,{action:'run',id:'siteeditor'},{action:'run',id:'all'}]){
+   assert.equal((await run({...body,approve:true,catalogGrant:{}})).status,403);
+   assert.equal((await run(body)).status,200);
+   await check();
+  }
+  const responses=await Promise.all([run(convene),run(convene)]);
+  for(const response of responses)assert.equal(response.status,200);
+  await check();
+  await d.prepare("UPDATE ai_agents SET enabled=(id='siteeditor'),last_run=0").run();
+  await tickTeam(env);
+  await check();
+ }finally{d.close()}
+});
+
+test('V4: only a server session can authorize one proposal at the displayed revision',async t=>{
+ const {onRequestPost:post}=await import('../functions/admin/review-data.js');
+ const {reviewRepresentative}=await import('../lib/review-preview.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  await ensureTeam(d);
+  for(const id of ['one','two']){
+   await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'siteeditor','update_image',?,?,'awaiting_review')")
+    .bind(id,id,JSON.stringify({target:id==='one'?'banner':'featuredImage',imageUrl:initialSite.fields.featuredImage})).run();
+   await d.prepare("INSERT INTO ai_executive_decisions VALUES(?,'support','OK','OK','{}',1)").bind(id).run();
+  }
+  const cookie=await v4Session(t,env);
+  const item=await reviewRepresentative(d,'one');
+  const body={id:'one',approve:true,revision:0,reviewFingerprint:item.reviewFingerprint};
+  const send=(headers,fields=body)=>{
+   const data={},request=v4Post('review-data',fields,headers);
+   return adminAuth({request,env,data,next:()=>post({request,env,data})});
+  };
+  assert.equal((await send({Cookie:'mc_admin_session=invalid'})).status,401);
+  assert.equal((await send({Authorization:'Basic '+btoa('admin:'+env.ADMIN_PASSWORD)},{...body,catalogGrant:{},actor:'admin'})).status,403);
+  assert.equal((await send({Cookie:cookie},{...body,revision:undefined})).status,403);
+  assert.equal((await send({Cookie:cookie},{...body,revision:2})).status,409);
+  const deny=(id,grant)=>assert.rejects(reviewAgentUpdate(env,id,true,{catalogGrant:grant}),/confirmação administrativa/);
+  await deny('one',{id:'one',revision:0,approved:true});
+  const data={};
+  await adminAuth({request:v4Post('review-data',body,{Cookie:cookie}),env,data,next:()=>Response.json({})});
+  assert.ok(data.catalogGrant);
+  await deny('two',data.catalogGrant);
+  await deny('one',data.catalogGrant);
+  assert.equal((await readSite(d)).revision,0);
+  const answer=await send({Cookie:cookie});
+  assert.equal(answer.status,200,await answer.text());
+  assert.equal((await readSite(d)).revision,1);
+  assert.equal((await send({Cookie:cookie})).status,409);
+  assert.equal((await readSite(d)).revision,1);
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id='two'").first()).status,'awaiting_review');
  }finally{d.close()}
 });

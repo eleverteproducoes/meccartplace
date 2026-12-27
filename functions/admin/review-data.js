@@ -8,6 +8,7 @@ import { ensurePublicationTimeline } from '../../lib/publication-timeline.js';
 ﻿import { archiveOlderReview, reviewViews } from '../../lib/review-versions.js';
 import { claimReview, ensureReviewDedupe, releaseReview, reviewHandle, REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { reviewRepresentative } from '../../lib/review-preview.js';
+import { catalogChangeKinds } from '../../assets/decision-model.js';
 import { reviewAgentUpdate, teamStatus, ensureTeam } from '../../lib/ai-team.js';
 
 const headers={'Cache-Control':'no-store'};
@@ -27,7 +28,7 @@ export async function onRequestGet({env,request}){
  }catch{return json({error:'Fila de revisão indisponível.'},503);}
 }
 
-export async function onRequestPost({request,env}){
+export async function onRequestPost({request,env,data}){
  if(request.headers.get('Origin')!==new URL(request.url).origin||request.headers.get('Content-Type')!=='application/json')
   return json({error:'Origem ou formato inválido.'},403);
  const body=await request.json().catch(()=>null);
@@ -104,6 +105,8 @@ export async function onRequestPost({request,env}){
    if(!entry || entry.id!==body.id)return json({error:'Esta ocorrência não pode ser revisada separadamente. Atualize e abra o cartão principal.'},409);
    if(entry.reviewFingerprint && entry.reviewFingerprint!==body.reviewFingerprint)
     return json({error:'A proposta mudou ou o cartão ficou desatualizado. Atualize antes de decidir.'},409);
+   if(body.approve && catalogChangeKinds.includes(entry.kind) && !data?.catalogGrant)
+    return json({error:'Para aplicar ao catálogo, entre no painel e confirme a revisão atual.'},403);
    expectedProposal=entry;
    if(entry.reviewFingerprint){
     key=(await db.prepare('SELECT exact_key FROM review_exact_index WHERE proposal_id=?').bind(body.id).first())?.exact_key;
@@ -133,7 +136,7 @@ export async function onRequestPost({request,env}){
   const preview=new URL(request.url).origin===REVIEW_PREVIEW;
   const publishedPayload=expectedProposal?JSON.parse(expectedProposal.payload_json):null;
   const autoVitrine=!isPilotKit(publishedPayload?.productId,publishedPayload?.maya?.kit)&&preview&&body.approve&&body.autoVitrine===true&&['organic_editorial','campaign_draft'].includes(expectedProposal?.kind);
-  done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine,feedback:body.mayaFeedback,liveQuote});
+  done=await reviewAgentUpdate(env,body.id,body.approve,{catalogGrant:data?.catalogGrant,expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine,feedback:body.mayaFeedback,liveQuote});
   if(!done)return json({error:'Item já revisado ou indisponível.'},409);
   const item=await env.TRAFFIC_DB.prepare('SELECT status, detail FROM ai_proposals WHERE id=?').bind(body.id).first();
   const waiting=item?.detail===EDITORIAL_WAITING;
