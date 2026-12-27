@@ -41,3 +41,6 @@ jobs:
         run: node tests/panel-navigation.browser.mjs
       - name: Validar segurança e experiência de compra
         run: node tests/preview-smoke.mjs
+
+      - name: Validar páginas de produtos e SEO
+        run: node tests/product-seo.browser.mjs
