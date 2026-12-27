@@ -62,7 +62,7 @@ export async function onRequestGet({ env, request }) {
       ? `<div class="product-thumbs" role="group" aria-label="Fotos de ${escape(item.name)}">${gallery.map((src, idx) => `<button type="button" class="product-thumb${idx === 0 ? ' is-active' : ''}" data-src="${escape(src)}" aria-label="Foto ${idx + 1} de ${escape(item.name)}"><img loading="lazy" src="${escape(src)}" alt=""></button>`).join('')}</div>`
       : '';
     return `<article class="product-card" id="${item.id}" data-product="${item.id}" data-category="${escape(item.category)}">
-    <div class="product-image">${topIds.has(item.id) ? '<span class="product-badge">Mais clicado</span>' : ''}<img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${publishedImagePath(item.image) ? '<span class="image-note">Infográfico editorial</span>' : item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}${thumbs}</div>
+    <div class="product-image">${topIds.has(item.id) ? '<span class="product-badge">Mais clicado</span>' : ''}<img loading="lazy" src="${escape(item.image)}" alt="${escape((publishedImagePath(item.image)?'Ilustração gerada por IA: ':'')+item.name)}">${publishedImagePath(item.image) ? '<span class="image-note">Ilustração por IA</span>' : item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}${thumbs}</div>
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p><p class="offer-proof" hidden></p>

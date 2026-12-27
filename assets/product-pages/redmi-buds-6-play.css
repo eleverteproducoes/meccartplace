@@ -6,4 +6,4 @@
 .hero figure img{aspect-ratio:auto;height:300px;width:100%;object-fit:contain}@media(max-width:760px){.hero figure img{height:250px}}
 .footer a{color:#dceef0}.related nav{display:flex;gap:12px;flex-wrap:wrap}.related a{display:inline-block;background:white;border:1px solid var(--line);border-radius:12px;padding:10px 14px}.brand{text-decoration:none}header .brand img{object-fit:contain}
 
-.hero figure img{aspect-ratio:1000/650;max-height:none;object-fit:contain;border-radius:16px}
+.hero figure img{aspect-ratio:3/2;height:auto;max-height:none;object-fit:contain;border-radius:16px}
