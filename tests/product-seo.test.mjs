@@ -13,7 +13,9 @@ for(const [slug,link] of Object.entries(products)){
   assert.ok(h.includes('href="'+link+'" rel="sponsored nofollow noopener"'));
   assert.equal((h.match(/href="https:\/\/meli\.la\//g)||[]).length,1);
   assert.match(h,/meta name="description" content="[^"]+"/);
-  assert.match(h,/pode receber comissão/);
+  assert.match(h,/Publicidade:.*pode receber comissão/);
+  assert.match(h,/Ver oferta no Mercado Livre/);
+  assert.match(h,/Infográfico original da MECCARTPLACE/);
   assert.doesNotMatch(h,/data:image|R\$ [0-9]|name="robots" content="noindex|[\uFFFD]/);
   for(const other of Object.keys(products).filter(x=>x!==slug))assert.ok(h.includes('href="/produto/'+other+'"'));
   const img=await readFile(new URL('../assets/product-pages/'+slug+'.jpg',import.meta.url));
