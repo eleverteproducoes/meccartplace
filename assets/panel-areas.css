@@ -1,0 +1,15 @@
+.mc-rail{display:none}
+@media (min-width:761px){
+  html.mc-areas .sidebar{width:304px;padding-left:90px}
+  html.mc-areas main,html.mc-areas .mc-bar{margin-left:304px}
+  html.mc-areas .mc-rail{display:flex;flex-direction:column;gap:6px;position:fixed;top:0;bottom:0;left:0;width:76px;box-sizing:border-box;padding:16px 7px;overflow-y:auto;background:#0c1220}
+  .mc-rail button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;border:0;border-radius:10px;background:transparent;color:#a9b4ca;font-size:11px;cursor:pointer}
+  .mc-rail button[aria-pressed="true"]{background:#2a2350;color:#e4d9ff}
+  .mc-rail button:focus-visible{outline:2px solid #c4b0ff;outline-offset:2px}
+  html.mc-areas .sidebar .brand{flex-direction:row;justify-content:flex-start;gap:8px;min-width:0;width:100%}
+  html.mc-areas .sidebar .brand svg{width:30px;height:30px}
+  html.mc-areas .sidebar .control-brand{min-width:0}
+  html.mc-areas .sidebar .control-brand strong{font-size:12px;letter-spacing:0}
+  html.mc-areas #admin-navigation [hidden]{display:none!important}
+  html.mc-areas #admin-navigation a[aria-current="page"]{background:#7c3aed;color:#fff}
+}

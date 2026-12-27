@@ -50,3 +50,6 @@ jobs:
 
       - name: Validar métricas das redes e relatórios
         run: node tests/social-metrics.browser.mjs
+
+      - name: Validar menu por areas e responsividade
+        run: node tests/panel-areas.browser.mjs
