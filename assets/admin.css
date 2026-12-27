@@ -1156,3 +1156,5 @@ main > .card.panel::before, .workspace-page .card.panel::before {
 }
 .mc-admin-preview .clean-value-row {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;min-width:0}
 .mc-admin-preview .clean-value-row .clean-price-change {margin:0}
+
+.catalog-row-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.catalog-row-actions button{min-height:44px}@media(max-width:760px){.catalog-row-actions{justify-content:flex-start}.catalog-row-actions button{flex:1}}

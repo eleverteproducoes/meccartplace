@@ -3553,3 +3553,46 @@ test('controle Preview pausa novas verificações sem alterar histórico, regras
 });
 
 import './local-ia.test.mjs';
+test('published affiliate catalog hides other products without deleting IDs or changing fields',async()=>{
+ const {alignPublishedCatalog,publishedProducts,publishedDetailPath,publishedImagePath}=await import('../assets/published-catalog.js');
+ const old={revision:37,fields:structuredClone(initialSite.fields),products:structuredClone(initialSite.products)};
+ const aligned=alignPublishedCatalog(old);
+ assert.equal(aligned.revision,37);
+ assert.deepEqual(aligned.fields,old.fields);
+ assert.equal(aligned.products.length,5);
+ assert.deepEqual(aligned.products.filter(x=>x.visible).map(x=>x.link),publishedProducts.map(x=>x.link));
+ assert.equal(aligned.products.find(x=>x.id==='lattafa-asad').visible,false);
+ assert.equal(old.products.find(x=>x.id==='lattafa-asad').visible,true);
+ assert.ok(validSite(aligned));
+ assert.deepEqual(alignPublishedCatalog(aligned),aligned);
+ for(const p of aligned.products.filter(x=>x.visible)){assert.ok(publishedDetailPath(p.link));assert.ok(publishedImagePath(p.image));}
+ assert.equal(publishedImagePath('/assets/product-pages/anything.jpg'),false);
+ assert.equal(publishedDetailPath('https://meli.la/unknown'),null);
+});
+test('withdraw exact approved pending group without deleting history, and reject stale or untrusted requests',async()=>{
+ const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
+ const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/review-data.js');
+ const d=db(),env={TRAFFIC_DB:d},path='/admin/review-data',now=Date.now()-5000;
+ const payload={productId:'redmi-buds-6-play',link:'https://meli.la/2sUpm2o',amount:11391,caption:'Teste retirada',day:'2026-12-27'};
+ const votes=JSON.stringify({ceo:{approve:true,reason:'Teste preservado'}});
+ const put=(id,delta)=>d.prepare("INSERT INTO ai_proposals(id,kind,title,author_id,created_at,status,payload_json,votes_json,detail) VALUES(?,'campaign_draft','Teste de retirada','copywriter',?,'awaiting_review',?,?,?)").bind(id,now+delta,JSON.stringify(payload),votes,'Contexto anterior').run();
+ const send=(body,origin=REVIEW_PREVIEW)=>post({env,request:new Request(REVIEW_PREVIEW+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ try{
+  await ensureTeam(d);await put('withdraw-one',1);await put('withdraw-two',2);
+  const pending=await (await get({env,request:new Request(REVIEW_PREVIEW+path+'?view=pending')})).json();
+  const item=[...pending.items,...pending.held].find(x=>x.id==='withdraw-one'||x.id==='withdraw-two');
+  assert.ok(item?.reviewFingerprint);
+  const body={action:'withdraw',id:item.id,expectedTitle:item.title,expectedStatus:item.status,createdAt:item.created_at,reviewFingerprint:item.reviewFingerprint};
+  assert.equal((await send(body,'https://untrusted.example')).status,403);
+  assert.equal((await send({...body,expectedTitle:'mudou'})).status,409);
+  assert.equal((await send({...body,reviewFingerprint:'0'.repeat(64)})).status,409);
+  const response=await send(body);assert.equal(response.status,200,await response.clone().text());assert.equal((await response.json()).status,'archived');
+  const rows=(await d.prepare("SELECT id,status,votes_json,detail FROM ai_proposals WHERE id LIKE 'withdraw-%' ORDER BY id").all()).results;
+  assert.equal(rows.length,2);for(const x of rows){assert.equal(x.status,'archived');assert.equal(x.votes_json,votes);assert.match(x.detail,/Contexto anterior/);}
+  const next=await (await get({env,request:new Request(REVIEW_PREVIEW+path+'?view=pending')})).json();
+  assert.equal([...next.items,...next.held].some(x=>x.id.startsWith('withdraw-')),false);
+  assert.equal((await send(body)).status,409);
+  const history=await (await get({env,request:new Request(REVIEW_PREVIEW+path+'?view=history')})).json();
+  assert.ok(history.items.some(x=>x.status==='archived'&&x.id.startsWith('withdraw-')));
+ }finally{d.close();}
+});

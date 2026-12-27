@@ -2,6 +2,7 @@ import { automaticVitrine, vitrinePreviewOrigin } from '../lib/automatic-publica
 import { applyBrand, brandNonce, brandHeaders } from '../lib/brand-render.js';
 import { reorderMain } from '../lib/page-layout.js';
 import { readSite } from '../lib/site.js';
+import { publishedDetailPath,publishedImagePath } from '../assets/published-catalog.js';
 import { brandValues } from '../assets/brand-model.js';
 
 function escape(value) {
@@ -55,12 +56,13 @@ export async function onRequestGet({ env, request }) {
     if (!categories.has(product.category)) categories.set(product.category, product);
   }
   const cards = products.map(item => {
+    const path=publishedDetailPath(item.link);const detailsHtml=path?'<a class="product-detail-link" href="'+path+'">Conhecer o produto →</a>':'';
     const gallery = [item.image, ...(Array.isArray(item.images) ? item.images : [])].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
     const thumbs = gallery.length > 1
       ? `<div class="product-thumbs" role="group" aria-label="Fotos de ${escape(item.name)}">${gallery.map((src, idx) => `<button type="button" class="product-thumb${idx === 0 ? ' is-active' : ''}" data-src="${escape(src)}" aria-label="Foto ${idx + 1} de ${escape(item.name)}"><img loading="lazy" src="${escape(src)}" alt=""></button>`).join('')}</div>`
       : '';
     return `<article class="product-card" id="${item.id}" data-product="${item.id}" data-category="${escape(item.category)}">
-    <div class="product-image">${topIds.has(item.id) ? '<span class="product-badge">Mais clicado</span>' : ''}<img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}${thumbs}</div>
+    <div class="product-image">${topIds.has(item.id) ? '<span class="product-badge">Mais clicado</span>' : ''}<img loading="lazy" src="${escape(item.image)}" alt="${escape(item.name)}">${publishedImagePath(item.image) ? '<span class="image-note">Infográfico editorial</span>' : item.image.startsWith('https://images.unsplash.com/') ? '<span class="image-note">Imagem ilustrativa</span>' : ''}${thumbs}</div>
     <div class="product-info"><span class="product-category">${escape(item.category)}</span>
     <h3>${escape(item.name)}</h3><p>${escape(item.description)}</p>
     <p class="offer-detail" aria-live="polite" hidden></p><p class="offer-proof" hidden></p>
@@ -78,6 +80,7 @@ export async function onRequestGet({ env, request }) {
         <p>A entrega considera uma cotação de referência. Confirme o vendedor, o preço e o frete para seu CEP antes de comprar.</p>
       </details>
     </details>
+    ${detailsHtml}
     <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: ${escape(item.name)} (abre em nova aba)">VER OFERTA ↗</a></div>
   </article>`;}).join('');
   const options = [...categories.keys()].map(name => `<option value="${escape(name)}">${escape(name)}</option>`).join('');

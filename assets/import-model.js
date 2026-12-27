@@ -47,9 +47,10 @@ export function validAffiliate(v){
  if(!/^https:\/\/(meli\.la\/[A-Za-z0-9]+|(?:www\.|produto\.)?mercadolivre\.com\.br\/[^\s]+)$/.test(v))return false;
  return !/[\\\x00-\x1f\x7f]/.test(v);
 }
+import { publishedImagePath } from './published-catalog.js';
 export function validProductImage(v){
  if(typeof v!=='string'||v.length>1000)return false;
- return /^\/media\/[a-f0-9]{64}\.webp$/.test(v)||/^https:\/\/(images\.unsplash\.com|http2\.mlstatic\.com|http2\.mlstatic\.com\.br)\/[^\s]+$/.test(v);
+ return publishedImagePath(v)||/^\/media\/[a-f0-9]{64}\.webp$/.test(v)||/^https:\/\/(images\.unsplash\.com|http2\.mlstatic\.com|http2\.mlstatic\.com\.br)\/[^\s]+$/.test(v);
 }
 export function productErrors(p){
  const e=[];

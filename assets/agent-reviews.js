@@ -139,30 +139,17 @@ function votesBlock(item) {
 }
 
 async function removeProposal(item, button) {
-  if (reviewing || loading || !window.confirm('Excluir esta proposta da fila de revisão?')) return;
-  reviewing = true;
-  button.disabled = true;
-  button.textContent = 'Excluindo…';
-  window.adminFeedback.set('review-status', 'Excluindo proposta…', 'loading');
-  try {
-    const response = await fetch('/admin/review-data', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Error(result.error || 'Falha ao excluir.');
-    selectedId = null;
-    await load('Proposta excluída da fila.', 'success');
-  } catch (error) {
-    window.adminFeedback.set('review-status', error.message, 'error');
-    button.disabled = false;
-    button.textContent = 'Excluir';
-  } finally {
-    reviewing = false;
-  }
+ if(reviewing||loading||!['awaiting_review','approved'].includes(item.status)||!window.confirm('Retirar esta proposta da fila? O registro e os votos permanecem no histórico. Nada será publicado.'))return;
+ reviewing=true;button.disabled=true;button.textContent='Retirando…';$('review-refresh').disabled=true;
+ window.adminFeedback.set('review-status','Retirando proposta.','loading');
+ try{
+  const response=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'withdraw',id:item.id,expectedStatus:item.status,expectedTitle:item.title,createdAt:Number(item.created_at),reviewFingerprint:item.reviewFingerprint})});
+  const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||'Falha ao retirar.');
+  selectedId=null;await load('Proposta retirada. Histórico e votos preservados.','success');
+ }catch(error){window.adminFeedback.set('review-status',error.message,'error');button.disabled=false;button.textContent='Tirar da fila';}
+ finally{reviewing=false;$('review-refresh').disabled=false;}
 }
-
+function withdrawalButton(item){const b=element('button','Tirar da fila','btn btn-outline-danger');b.type='button';b.dataset.intent='withdraw';b.onclick=()=>removeProposal(item,b);return b;}
 const kitReview=item=>item.kind==='organic_editorial'&&isPilotKit(item.payload?.productId,item.payload?.maya?.kit);
 const autoVitrineKind=item=>!kitReview(item)&&['campaign_draft','organic_editorial'].includes(item.kind);
 
@@ -402,7 +389,7 @@ function render(item) {
       refuse.onclick=()=>submit(item,false,block);
       if(cleanReview)verify.className='btn btn-primary';
       const actions=element('div',undefined,'actions routine-precheck-actions'+(cleanReview?' clean-card-actions':''));
-      actions.append(verify,refuse);block.append(actions);
+      actions.append(verify,refuse,withdrawalButton(item));block.append(actions);
       if(modern&&proof.state==='unmapped'&&item.payload?.productId==='redmi-buds-6-play')
         block.append(link('Abrir piloto manual na Shopee','/admin/publicacao?piloto=redmi#decisoes-publicacao'));
       section.append(block);
