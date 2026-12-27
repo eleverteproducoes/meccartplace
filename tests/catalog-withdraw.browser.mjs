@@ -15,7 +15,7 @@ for(const width of [390,1280]){
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url()),p=u.pathname;
   if(u.origin!==REVIEW_PREVIEW)return r.abort();
-  if(p==='/admin/editor')return r.fulfill({contentType:'text/html',body:await editor().text()});
+  if(p==='/admin/editor')return r.fulfill({contentType:'text/html',body:await editor({request:new Request(u)}).text()});
   if(p==='/admin/aprovacoes')return r.fulfill({contentType:'text/html',body:await approvals({request:new Request(u)}).text()});
   if(p==='/admin/revisoes')return r.fulfill({contentType:'text/html',body:await review({request:new Request(u)}).text()});
   if(p==='/admin/site')return r.fulfill({json:{revision:1,...initialSite}});
@@ -25,13 +25,13 @@ for(const width of [390,1280]){
   return r.fulfill({json:{},status:200});
  });
  await page.goto(REVIEW_PREVIEW+'/admin/editor#catalogo');
- await page.getByRole('button',{name:'Seleção publicada (27/12)'}).click();
+ await page.locator('.catalog-rare summary').click();await page.getByRole('button',{name:'Seleção publicada (27/12)'}).click();
  await page.locator('#dialog-confirm').click();
  await page.getByText('Samsung WindFree AI Pro 12.000 BTU',{exact:true}).first().waitFor();
  const asad=page.locator('.studio-product-row').filter({hasText:'Lattafa Asad'});
  assert.ok(await asad.getByText('Oculto',{exact:true}).isVisible());
  const visible=page.locator('.studio-product-row').filter({hasText:'Samsung WindFree'});
- assert.ok(await visible.getByRole('button',{name:'Ocultar da vitrine'}).isVisible());
+ await visible.locator('details summary').click();assert.ok(await visible.getByRole('button',{name:'Ocultar da vitrine'}).isVisible());
  await visible.getByRole('button',{name:'Excluir produto'}).click();
  await page.locator('#dialog-cancel').click();
  assert.ok(await visible.isVisible());

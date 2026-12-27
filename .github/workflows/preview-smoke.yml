@@ -56,3 +56,6 @@ jobs:
 
       - name: Validar gráficos do Comando
         run: node --test tests/affiliate-overview.test.mjs && node tests/affiliate-overview.browser.mjs
+
+      - name: Validar catálogo por produto e isolamento de rascunho
+        run: node --test tests/catalog-panel.test.mjs && node tests/catalog-panel.browser.mjs
