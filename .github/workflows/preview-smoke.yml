@@ -65,3 +65,6 @@ jobs:
 
       - name: Validar fila unificada de aprovacao sem novas acoes
         run: node --test tests/approval-overview.test.mjs && node tests/approval-overview.browser.mjs
+
+      - name: Validar seleção explícita de cotações ERP
+        run: node tests/erp-price-review.browser.mjs

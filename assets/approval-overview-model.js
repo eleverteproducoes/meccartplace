@@ -64,11 +64,11 @@ export function buildApprovalOverview(input={},now=Date.now()){
   erpIds.add(x.id);const isPrice=x.department==='pricing';
   let evidence={};try{evidence=JSON.parse(x.decision_json)||{}}catch{}
   const product=products.get(x.reference_id),stamp=ts(x.created_at),hours=Number(erp?.policies?.find(p=>p.policy_key==='price_max_age_hours')?.policy_value),serverNow=Number.isFinite(erp?.serverTime)?erp.serverTime:now;
-  const evidenceNeedsReview=isPrice&&(!product?.link||x.input_summary!==product.link||!Number.isSafeInteger(evidence.amount)||evidence.amount<=0||evidence.amount>100000000||!evidence.source||!Number.isFinite(stamp)||stamp>serverNow||!Number.isInteger(hours)||hours<1||hours>24||serverNow-stamp>=hours*3600000);
+  const evidenceNeedsReview=isPrice&&(x.priceReview?x.priceReview.eligible!==true:(!product?.link||x.input_summary!==product.link||!Number.isSafeInteger(evidence.amount)||evidence.amount<=0||evidence.amount>100000000||!evidence.source||!Number.isFinite(stamp)||stamp>serverNow||!Number.isInteger(hours)||hours<1||hours>24||serverNow-stamp>=hours*3600000));
   const facts=isPrice?[fact('Valor submetido à revisão',price(evidence.amount)),fact('Origem do preço',[sourceName(evidence.collector),sourceName(evidence.source)].filter(Boolean).join(' · ')),fact('Confiança da loja',[str(evidence.trustLabel),str(evidence.storeName)].filter(Boolean).join(' · ')||'Não confirmada')]:[];
   rows.push(record('erp',{key:'erp:'+x.id,category:isPrice?'price':'social',priority:evidenceNeedsReview?'blocked':'today',title:str(products.get(x.reference_id)?.name)||str(x.reference_id)||'Decisão do ERP',
     kind:isPrice?'Cotação no ERP':'Decisão ERP',status:evidenceNeedsReview?'Conferência necessária':'Pendente no ERP',tone:evidenceNeedsReview?'blocked':'pending',when:stamp,
-    reason:evidenceNeedsReview?'Vínculo, valor, fonte ou data requerem conferência. Esta classificação é visual; consulte a decisão original no ERP.':'Registro recente; confira a evidência e a elegibilidade no ERP antes de decidir.',facts,changes:[],href:href('erp','erp-decisions-tab',{decisao:x.id}),cta:'Abrir decisão ERP'}));
+    reason:evidenceNeedsReview?(x.priceReview?.reason||'Vínculo, valor, fonte ou data requerem conferência. Esta classificação é visual; consulte a decisão original no ERP.'):'Registro recente; confira a evidência e a elegibilidade no ERP antes de decidir.',facts,changes:[],href:href('erp','erp-decisions-tab',{decisao:x.id}),cta:'Abrir decisão ERP'}));
  }
  for(const x of safe(ceo?.proposals)){
   if(x?.status!=='executive_review'||!validId(x.id)||seenIds.has(x.id))continue;

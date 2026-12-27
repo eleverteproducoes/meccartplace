@@ -1,11 +1,12 @@
 import {readSite} from '../../lib/site.js';
 import {collectorPaused} from '../../lib/automatic-price-control.js';
+import {ERP_REVIEW_PREVIEW,ensurePriceReview} from '../../lib/erp-price-review.js';
 import {syncEvent,ensureErp,partnerOf,priceStatements} from '../../lib/erp.js';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 async function handle({env,request}){
  if(!env.SYNC_PRICE_KEY||request.headers.get('x-sync-key')!==env.SYNC_PRICE_KEY)return reply({error:'Não autorizado.'},401);
  try{
- const db=env.TRAFFIC_DB;
+ const db=env.TRAFFIC_DB,strict=new URL(request.url).origin===ERP_REVIEW_PREVIEW;
  if(await collectorPaused(env,request))return request.method==='GET'?reply({products:[],paused:true}):
   reply({error:'Verificação automática de preços pausada.',paused:true},409);
  const products=(await readSite(db)).products.filter(p=>p.visible&&partnerOf(p.link)).map(({id,name,link})=>({id,name,link}));
@@ -21,9 +22,10 @@ async function handle({env,request}){
   if(!p||seen.has(p.id)||!Number.isSafeInteger(i.amount)||i.amount<1||i.amount>100000000||
     (a!=null&&(typeof a!=='object'||Array.isArray(a)||a.partner&&a.partner!==partnerOf(p.link))))return reply({error:'Confira produto, link, parceiro e preço em centavos.'},400);
   seen.add(p.id);
-  rows.push(...priceStatements(db,p,i.amount,partnerOf(p.link),'win-collector',now,a));
+  rows.push(...priceStatements(db,p,i.amount,partnerOf(p.link),'win-collector',now,a,strict));
  }
  await ensureErp(db);
+ if(strict)await ensurePriceReview(db);
  if(await collectorPaused(env,request))return reply({error:'Verificação automática de preços pausada.',paused:true},409);
  await db.batch([...rows,syncEvent(db,"windows",items.length)]);
  return reply({ok:true,saved:items.length});

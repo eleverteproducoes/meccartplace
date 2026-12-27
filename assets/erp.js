@@ -9,7 +9,8 @@ function showMsg(text, ok = true) {
   el.className = `alert ${ok ? 'alert-success' : 'alert-danger'} mb-3`;
   el.textContent = text;
 }
-let productsById=new Map(),busy=false,focusedDecision=false;
+let productsById=new Map(),busy=false,focusedDecision=false,pricingById=new Map(),selectedPricing=new Set();
+const syncSelection=()=>{const b=$('erp-approve-all');if(responsive&&b){b.disabled=selectedPricing.size===0;b.textContent='Aprovar selecionadas ('+selectedPricing.size+')';}};
 async function postErp(body) {
   if(busy)return;
   busy=true;
@@ -61,13 +62,18 @@ function cleanDecision(d, products) {
   const pending=d.outcome_status==='pending';
   const tone=pending?'pending':d.outcome_status==='approved'?'ready':['rejected','error'].includes(d.outcome_status)?'blocked':'waiting';
   const name=products.find(p=>p.id===d.reference_id)?.name||d.reference_id||d.agent_name||'Decisão do ERP';
+  const priceReview=d.department==='pricing'?d.priceReview:null;
+  const eligible=d.department!=='pricing'||priceReview?.eligible===true;
+  const select=pending&&d.department==='pricing'?`<label class="form-check"><input type="checkbox" class="form-check-input" data-erp-select="${esc(d.id)}" ${eligible?'':'disabled'}><span class="form-check-label">Selecionar cotação</span></label>`:'';
+  const date=v=>v?new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Não confirmado';
+  const quote=priceReview?`<p class="hint">Conferido: ${esc(date(priceReview.checkedAt))} · ${esc(priceReview.reason||priceReview.link)}</p>`:d.reviewAudit?`<p class="hint">Decisão administrativa: ${esc(date(d.reviewAudit.reviewedAt))} · sessão ${esc(d.reviewAudit.actor.slice(-12))}</p>`:'';
   const action=pending?`<div class="clean-card-actions erp-decision-actions">
-    <button type="button" class="btn btn-primary" data-eval="approved" data-id="${esc(d.id)}">Aprovar</button>
+    <button type="button" class="btn btn-primary" data-eval="approved" data-id="${esc(d.id)}" ${eligible?'':'disabled'}>Aprovar</button>
     <button type="button" class="btn btn-outline-secondary" data-eval="rejected" data-id="${esc(d.id)}">Rejeitar</button>
   </div>`:'';
   return `<article class="clean-card" data-approval-record="${esc(d.id)}"><div class="clean-card-top"><h3>${esc(name)}</h3>
     <span class="clean-badge" data-clean-tone="${tone}">${esc(decisionLabel(d))}</span></div>
-    ${decisionEvidence(d)}${action}
+    ${decisionEvidence(d)}${quote}${select}${action}
     ${d.agent_name?`<details class="clean-card-details"><summary>Mais detalhes</summary><p>Agente: ${esc(d.agent_name)}</p></details>`:''}</article>`;
 }
 async function loadErp() {
@@ -137,6 +143,7 @@ async function loadErp() {
       else showMsg('O registro solicitado não está entre as decisões pendentes recentes.',false);
     }
   }
+  selectedPricing.clear();pricingById=new Map(decisions.filter(d=>d.department==='pricing'&&d.outcome_status==='pending').map(d=>[d.id,d.priceReview]));
   const pendingPricing = decisions.filter(d => d.outcome_status === 'pending' && d.department === 'pricing').length;
   let batchBtn = $('erp-approve-all');
   if (!batchBtn && $('erp-decisions')) {
@@ -151,9 +158,10 @@ async function loadErp() {
   }
   if (batchBtn) {
     batchBtn.hidden = pendingPricing === 0;
-    batchBtn.textContent = responsive ? `Aprovar todos os preços pendentes` : `Aprovar pendentes de preço (${pendingPricing})`;
+    if(responsive)syncSelection();else batchBtn.textContent=`Aprovar pendentes de preço (${pendingPricing})`;
   }
 }
+document.addEventListener('change',e=>{const id=e.target.dataset?.erpSelect;if(!responsive||!id||!pricingById.get(id)?.eligible)return;if(e.target.checked)selectedPricing.add(id);else selectedPricing.delete(id);syncSelection();});
 document.addEventListener('click', e => {
   const button=e.target.closest?.('button');
   if(!button||button.disabled)return;
@@ -172,10 +180,18 @@ document.addEventListener('click', e => {
   const retry = button.closest('#erp-tasks-tab') && button.dataset.retry;
   if(retry)return postErp({action:'retry_task',id:retry});
   if(!approvals?.contains(button))return;
-  if(button.id==='erp-approve-all'&&confirm(responsive?'Aprovar todas as cotações de preço pendentes no ERP, inclusive as que não aparecem nesta lista?':'Aprovar todas as cotações de preço pendentes?'))
-    return postErp({action:'approve_all_pricing'});
-  if(button.dataset.eval&&confirm('Confirmar a decisão deste registro?'))
-    return postErp({action:'evaluate_decision',id:button.dataset.id,outcome_status:button.dataset.eval});
+  if(button.id==='erp-approve-all'){
+    if(responsive){
+      const rows=[...selectedPricing].filter(id=>pricingById.get(id)?.eligible).map(id=>({id,fingerprint:pricingById.get(id).fingerprint}));
+      if(rows.length&&confirm('Aprovar somente as '+rows.length+' cotações selecionadas e conferidas?'))return postErp({action:'approve_selected_pricing',rows,confirmed:true});
+    }else if(confirm('Aprovar todas as cotações de preço pendentes?'))return postErp({action:'approve_all_pricing'});
+    return;
+  }
+  if(button.dataset.eval&&confirm('Confirmar a decisão deste registro?')){
+    const review=pricingById.get(button.dataset.id);
+    if(responsive&&pricingById.has(button.dataset.id)&&!review?.fingerprint)return showMsg('Atualize a cotação antes de decidir.',false);
+    return postErp({action:'evaluate_decision',id:button.dataset.id,outcome_status:button.dataset.eval,...(responsive&&review?{fingerprint:review.fingerprint,confirmed:true}:{})});
+  }
 });
 const refresh=()=>loadErp().catch(()=>showMsg('Não foi possível carregar os dados do ERP.',false));
 $('erp-refresh')?.addEventListener('click',refresh);

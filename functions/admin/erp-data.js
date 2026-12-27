@@ -1,10 +1,11 @@
-﻿import {ensureErp,priceStatements} from '../../lib/erp.js';
+import {ensureErp,priceStatements} from '../../lib/erp.js';
 import {runErpCycle} from '../../lib/erp-orchestrator.js';
 import {cents,MAX_CENTS} from '../../assets/finance-model.js';
 import { readSite } from '../../lib/site.js';
+import {ERP_REVIEW_PREVIEW,ensurePriceReview,priceReviewRows,decidePriceSelection,validReviewSelection} from '../../lib/erp-price-review.js';
 const respond = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ env, request }) {
   const db = env.TRAFFIC_DB;
   if (!db) return respond({ error: 'Banco indisponivel.' }, 503);
   await ensureErp(db);
@@ -14,12 +15,15 @@ export async function onRequestGet({ env }) {
     db.prepare('SELECT id, agent_name, department, reference_id, input_summary, decision_json, confidence_score, outcome_status, feedback_notes, created_at FROM decision_logs ORDER BY created_at DESC LIMIT 30').all(),
     readSite(db).catch(() => ({ products: [] })),
   ]);
+  const preview=request&&new URL(request.url).origin===ERP_REVIEW_PREVIEW;
+  let review=decisions.results;
+  if(preview){await ensurePriceReview(db);review=await priceReviewRows(db,site);}
   const products = (site?.products || []).filter(p => p.visible).map(p => ({ id: p.id, name: p.name, link: p.link }));
   const sync=(await db.prepare("SELECT source,at_ms,total,state FROM erp_sync").all()).results;
-  return respond({ sync, keyConfigured:Boolean(env.SYNC_PRICE_KEY),serverTime:Date.now(), policies: policies.results, tasks: tasks.results, decisions: decisions.results, products });
+  return respond({ sync, keyConfigured:Boolean(env.SYNC_PRICE_KEY),serverTime:Date.now(), policies: policies.results, tasks: tasks.results, decisions: review, products });
 }
 
-export async function onRequestPost({ env, request }) {
+export async function onRequestPost({ env, request, data }) {
   if (request.headers.get('Origin') !== new URL(request.url).origin || request.headers.get('Content-Type') !== 'application/json')
     return respond({ error: 'Origem ou formato invalido.' }, 403);
   let input;
@@ -28,6 +32,26 @@ export async function onRequestPost({ env, request }) {
   if (!db) return respond({ error: 'Banco indisponivel.' }, 503);
 
   await ensureErp(db);
+  const preview=new URL(request.url).origin===ERP_REVIEW_PREVIEW;
+  if(preview){
+    await ensurePriceReview(db);
+    if(input?.action==='approve_all_pricing')return respond({error:'Selecione as cotações exatas antes de aprovar. Atualize a página.'},409);
+    const selected=input?.action==='approve_selected_pricing';
+    const individual=input?.action==='evaluate_decision'&&typeof input.id==='string'&&
+      (await db.prepare('SELECT department FROM decision_logs WHERE id=?').bind(input.id).first())?.department==='pricing';
+    if(selected||individual){
+      if(!data?.erpApprovalActor)return respond({error:'Entre no painel com sua sessão administrativa para decidir.'},403);
+      const selection=selected?input.rows:[{id:input.id,fingerprint:input.fingerprint}];
+      const decision=selected?'approved':input.outcome_status;
+      if(input.confirmed!==true||!validReviewSelection(selection)||!['approved','rejected'].includes(decision))
+        return respond({error:'Confirme os registros selecionados e suas versões.'},400);
+      try{
+        const result=await decidePriceSelection(db,selection,{actor:data.erpApprovalActor,decision});
+        return result.status===200?respond({ok:true,...(decision==='approved'?{approved:result.count}:{rejected:result.count})}):
+          respond({error:'A cotação, o anúncio, a lista ou a versão mudou. Nenhuma decisão foi aplicada. Atualize a página.'},result.status);
+      }catch{return respond({error:'Não foi possível confirmar o lote. Consulte o histórico antes de repetir.'},503);}
+    }
+  }
   if(input?.action==='cycle')return respond(await runErpCycle(env));
   if(input?.action==='confirm_price'){
     const amount=cents(String(input.price_brl??''));

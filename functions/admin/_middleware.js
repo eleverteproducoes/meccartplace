@@ -225,7 +225,7 @@ function securityHeaders(headers, csp) {
   return headers;
 }
 
-export async function onRequest({ request, env, next }) {
+export async function onRequest({ request, env, next, data }) {
   const url = new URL(request.url);
   const path = url.pathname;
   const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
@@ -285,6 +285,15 @@ export async function onRequest({ request, env, next }) {
     return new Response(loginPage({ next: path === '/admin/oauth/callback' ? '/admin/infraestrutura' : safeNext(path + url.search), fields, social, passkeys }), { status: 401, headers });
   }
 
+  // The ERP approval actor comes only from a verified interactive session, never the request body or a collector key.
+  if (data && path === '/admin/erp-data' && url.origin === PASSKEY_ORIGIN) {
+    delete data.erpApprovalActor;
+    const session = await validSessionToken(readCookie(request, COOKIE_NAME), env.ADMIN_PASSWORD);
+    if (session && typeof session.id === 'string' && (!session.passkey || session.origin === PASSKEY_ORIGIN && await activePasskey(env.TRAFFIC_DB, session.passkey))) {
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode('erp-session:' + session.id)));
+      data.erpApprovalActor = 'admin-session:' + [...digest].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  }
   const response = await next();
   securityHeaders(headers);
   if (response.headers.get('Content-Type')?.includes('text/html')) {
