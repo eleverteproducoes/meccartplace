@@ -1092,3 +1092,5 @@ main > .card.panel::before, .workspace-page .card.panel::before {
 .selection-form label{min-width:0}
 .selection-form input:not([type=checkbox]),.selection-form select{margin-top:.18rem}
 @media(max-width:640px){.selection-grid{grid-template-columns:minmax(0,1fr)}.ops-step:not(:has([aria-current])) .ops-shortcuts{display:none}}
+
+.catalog-row-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.catalog-row-actions button{min-height:44px}@media(max-width:760px){.catalog-row-actions{justify-content:flex-start}.catalog-row-actions button{flex:1}}

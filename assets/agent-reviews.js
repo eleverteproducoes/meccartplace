@@ -135,29 +135,17 @@ function votesBlock(item) {
 }
 
 async function removeProposal(item, button) {
-  if (reviewing || loading || !window.confirm('Excluir esta proposta da fila de revisão?')) return;
-  reviewing = true;
-  button.disabled = true;
-  button.textContent = 'Excluindo…';
-  window.adminFeedback.set('review-status', 'Excluindo proposta…', 'loading');
-  try {
-    const response = await fetch('/admin/review-data', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Error(result.error || 'Falha ao excluir.');
-    selectedId = null;
-    await load('Proposta excluída da fila.', 'success');
-  } catch (error) {
-    window.adminFeedback.set('review-status', error.message, 'error');
-    button.disabled = false;
-    button.textContent = 'Excluir';
-  } finally {
-    reviewing = false;
-  }
+ if(reviewing||loading||!['awaiting_review','approved'].includes(item.status)||!window.confirm('Retirar esta proposta da fila? O registro e os votos permanecem no histórico. Nada será publicado.'))return;
+ reviewing=true;button.disabled=true;button.textContent='Retirando…';$('review-refresh').disabled=true;
+ window.adminFeedback.set('review-status','Retirando proposta.','loading');
+ try{
+  const response=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'withdraw',id:item.id,expectedStatus:item.status,expectedTitle:item.title,createdAt:Number(item.created_at),reviewFingerprint:item.reviewFingerprint})});
+  const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||'Falha ao retirar.');
+  selectedId=null;await load('Proposta retirada. Histórico e votos preservados.','success');
+ }catch(error){window.adminFeedback.set('review-status',error.message,'error');button.disabled=false;button.textContent='Tirar da fila';}
+ finally{reviewing=false;$('review-refresh').disabled=false;}
 }
+function withdrawalButton(item){const b=element('button','Tirar da fila','btn btn-outline-danger');b.type='button';b.dataset.intent='withdraw';b.onclick=()=>removeProposal(item,b);return b;}
 
 const autoVitrineKinds=['campaign_draft','organic_editorial'];
 
@@ -423,12 +411,6 @@ function render(item) {
     section.append(text,actions,message);
   }
   if (historyStatuses.has(item.status)) {
-    const doneActions = element('div', undefined, 'actions review-actions');
-    const delBtn = element('button', 'Excluir da fila', 'btn btn-outline-danger');
-    delBtn.type = 'button';
-    delBtn.onclick = () => removeProposal(item, delBtn);
-    if (!modern&&!item.duplicateCount) doneActions.append(delBtn);
-    section.append(doneActions);
     return section;
   }
   if (!item.actionable) section.append(element('p', item.ceoSupported
@@ -452,10 +434,7 @@ function render(item) {
     draft.onclick=()=>submit(item,true,actions);
     actions.append(draft);
   }
-  const delPending = element('button', 'Excluir', 'btn btn-outline-danger');
-  delPending.type = 'button';
-  delPending.onclick = () => removeProposal(item, delPending);
-  if (!modern&&!item.duplicateCount) actions.append(delPending);
+  if(['awaiting_review','approved'].includes(item.status))actions.append(withdrawalButton(item));
   section.append(actions);
   const archive=archiveForm(item);
   if(archive)section.append(archive);

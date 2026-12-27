@@ -289,3 +289,5 @@ html:has(#radar-dialog[open]){overflow:hidden}
 .product-info .offer-proof[data-tone="drop"]{background:#fff4d9;color:#805105}
 .product-info .offer-proof[hidden]{display:none}
 
+
+.product-detail-link{display:inline-block;color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:4px;margin:0 0 12px;min-height:32px}.product-detail-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}

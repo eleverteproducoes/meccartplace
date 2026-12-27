@@ -28,6 +28,28 @@ export async function onRequestPost({request,env}){
  if(request.headers.get('Origin')!==new URL(request.url).origin||request.headers.get('Content-Type')!=='application/json')
   return json({error:'Origem ou formato inválido.'},403);
  const body=await request.json().catch(()=>null);
+ if(body?.action==='withdraw'){
+  if(typeof body.id!=='string'||!body.id||body.id.length>128||!['awaiting_review','approved'].includes(body.expectedStatus)||typeof body.expectedTitle!=='string'||!Number.isSafeInteger(body.createdAt))return json({error:'Proposta inválida. Atualize a fila.'},400);
+  const db=env.TRAFFIC_DB,modern=new URL(request.url).origin===REVIEW_PREVIEW;
+  let key,attempt,done=false;
+  try{
+    await ensureTeam(db);
+    const entry=modern?await reviewRepresentative(db,body.id):await db.prepare('SELECT * FROM ai_proposals WHERE id=?').bind(body.id).first();
+    if(!entry||entry.id!==body.id||entry.status!==body.expectedStatus||entry.title!==body.expectedTitle||Number(entry.created_at)!==body.createdAt)return json({error:'A proposta mudou ou saiu da fila. Atualize antes de retirar.'},409);
+    if(modern&&entry.reviewFingerprint){
+      if(entry.reviewFingerprint!==body.reviewFingerprint)return json({error:'A versão mudou. Atualize a fila.'},409);
+      key=(await db.prepare('SELECT exact_key FROM review_exact_index WHERE proposal_id=?').bind(body.id).first())?.exact_key;
+      if(!key||await reviewHandle(key)!==entry.reviewFingerprint||!(attempt=await claimReview(db,body.id,key)))return json({error:'Outra decisão está em andamento ou já foi registrada.'},409);
+    }
+    const detail='Retirada da fila pela administração. Sem aprovação, publicação ou exclusão de histórico.';
+    const statements=[db.prepare("UPDATE ai_proposals SET status='archived',detail=COALESCE(detail,'') || ' • ' || ? WHERE id=? AND status=? AND title=? AND payload_json=? AND created_at=?").bind(detail,entry.id,entry.status,entry.title,entry.payload_json,entry.created_at)];
+    if(key)statements.push(db.prepare("UPDATE ai_proposals SET status='archived',detail=COALESCE(detail,'') || ' • ' || ? WHERE changes()=1 AND id<>? AND status IN ('approved','awaiting_review') AND id IN (SELECT proposal_id FROM review_exact_index WHERE exact_key=?)").bind(detail,entry.id,key));
+    const result=await db.batch(statements);
+    done=Boolean(result[0].meta.changes);
+    return done?json({ok:true,id:entry.id,status:'archived',detail}):json({error:'A proposta mudou durante a retirada.'},409);
+  }catch{return json({error:'Não foi possível retirar a proposta.'},503);}
+  finally{if(attempt)await releaseReview(db,key,attempt,done).catch(()=>{});}
+ }
  if(body?.action==='archive_version'){
   if(new URL(request.url).origin!==REVIEW_PREVIEW)return json({error:'Disponível apenas no Preview.'},404);
   if(typeof body.id!=='string'||body.id.length>128||!body.id)return json({error:'Proposta inválida.'},400);

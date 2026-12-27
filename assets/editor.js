@@ -1,4 +1,5 @@
 import { mountImporter } from './studio-import.js';
+import { alignPublishedCatalog,publishedImagePath } from './published-catalog.js';
 import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerPositions, palettes, brandValues, validBrand, contrast } from './brand-model.js';
 (() => {
  const $=id=>document.getElementById(id), el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
@@ -35,7 +36,7 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
    else wrap.append(input);
    parent.append(wrap);return input;
  }
- function validImage(v){return /^\/media\/[a-f0-9]{64}\.webp$/.test(v)||/^https:\/\/(images\.unsplash\.com|http2\.mlstatic\.com|http2\.mlstatic\.com\.br)\/[^\s]+$/.test(v)}
+ function validImage(v){return publishedImagePath(v)||/^\/media\/[a-f0-9]{64}\.webp$/.test(v)||/^https:\/\/(images\.unsplash\.com|http2\.mlstatic\.com|http2\.mlstatic\.com\.br)\/[^\s]+$/.test(v)}
  function bannerPreview(className,f){
   const hero=el('div',className+' studio-banner-demo');
   hero.dataset.banner=f.brandBanner;
@@ -200,7 +201,7 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
    const label=el('div','product-label');label.append(el('strong','',p.name||'Novo produto'),el('small','',(p.category||'Sem categoria')+(allPics.length>1?` · ${allPics.length} fotos`:'')));
    if(allPics.length>1){const mini=el('div','');mini.style.cssText='display:flex;gap:4px;margin-top:4px;flex-wrap:wrap';for(const src of allPics){const im=el('img','');im.src=src;im.alt='';im.style.cssText='width:24px;height:24px;object-fit:cover;border-radius:4px;border:1px solid var(--line,#dce3ed)';mini.append(im)}label.append(mini)}
    const badge=el('span',p.visible?'product-state visible':'product-state',p.visible?'Visível':'Oculto');
-   row.append(check,img,label);if(incomplete)row.append(el('span','product-state incomplete','Incompleto'));row.append(badge,action('Editar',()=>open(p.id)));target.append(row);
+   row.append(check,img,label);if(incomplete)row.append(el('span','product-state incomplete','Incompleto'));row.append(badge,action('Editar',()=>open(p.id)));const rowActions=el('div','actions catalog-row-actions');rowActions.append(action(p.visible?'Ocultar da vitrine':'Exibir na vitrine',()=>{p.visible=!p.visible;mark();list();if(editing===p.id)open(p.id)}),action('Excluir produto',()=>ask('Excluir produto?',p.name+' será removido quando você publicar. As versões anteriores e o histórico permanecem.',()=>{site.products=site.products.filter(v=>v.id!==p.id);selected.delete(p.id);if(editing===p.id){editing=null;$('product-detail').hidden=true}mark();list()})));row.append(rowActions);target.append(row);
   }if(!rows.length)target.append(el('p','hint','Nenhum produto encontrado.'));bulkState();
  }
  function bulkState(){for(const id of ['bulk-show','bulk-hide'])$(id).disabled=!selected.size;$('select-visible').textContent=selected.size?'Selecionados: '+selected.size+' · limpar':'Selecionar resultados'}
@@ -274,6 +275,7 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  if(!validImage(f.banner)||!validImage(f.featuredImage))return {tab:'conteudo',message:'Confira as imagens da página inicial.'};
  if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(f.email))return {tab:'seo',message:'Confira o e-mail de contato.'};
  for(const p of site.products){const err=productError(p);if(err)return {tab:'catalogo',productId:p.id,message:err}}return null}
+ $('sync-published-catalog').onclick=()=>ask('Aplicar seleção publicada?','O rascunho ficará com Samsung WindFree, Redmi Buds 6 Play preto e Apple 20 W visíveis. Os demais ficam ocultos, sem exclusão. Publique o rascunho para aplicar.',()=>{site=alignPublishedCatalog(site);selected.clear();editing=null;$('product-detail').hidden=true;mark();list();preview()});
  $('add').onclick=()=>{if(site.products.length>=100){$('message').textContent='Limite atual: 100 produtos.';return}const p={id:newId(),name:'',category:'',description:'',image:'',link:'',visible:false};site.products.unshift(p);$('product-search').value='';$('product-filter').value='all';mark();list();open(p.id)};
  function filterProducts(){
   selected.clear();
