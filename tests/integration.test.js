@@ -2970,3 +2970,30 @@ test('withdraw exact approved pending group without deleting history, and reject
   assert.ok(history.items.some(x=>x.status==='archived'&&x.id.startsWith('withdraw-')));
  }finally{d.close();}
 });
+test('social metrics preserve missing values, source and dates, reject invalid and duplicate snapshots',async()=>{
+ const {normalizeSnapshot,saveSocialMetrics,readSocialMetrics}=await import('../lib/social-metrics.js');
+ const {onRequestPost:post,onRequestGet:get}=await import('../functions/admin/social-metrics-data.js');
+ const d=db(),now=Date.parse('2026-12-27T12:00:00Z'),origin='https://feature-control-theme.meccartplace.pages.dev';
+ const row={network:'instagram',start:'2026-12-20',end:'2026-12-26',captured:'2026-12-27',metrics:{views:42,clicks:0,retained:0}};
+ try{
+ assert.equal((await readSocialMetrics(d)).snapshots.length,0);
+ assert.equal(normalizeSnapshot({...row,metrics:{views:null}},now),null);
+ assert.equal(normalizeSnapshot({...row,metrics:{views:4.5}},now),null);
+ assert.equal(normalizeSnapshot({...row,metrics:{continued:101}},now),null);
+ assert.equal(normalizeSnapshot({...row,metrics:{followersNet:-2}},now).metrics.followersNet,-2);
+ assert.equal(normalizeSnapshot({...row,start:'2026-02-30'},now),null);
+ assert.equal(normalizeSnapshot({...row,network:'unknown'},now),null);
+ assert.equal(normalizeSnapshot({...row,captured:'2027-01-01'},now),null);
+ assert.equal(normalizeSnapshot({...row,metrics:{notKnown:0}},now),null);
+ assert.deepEqual(await saveSocialMetrics(d,[row],now),{inserted:1,received:1});
+ assert.deepEqual(await saveSocialMetrics(d,[row],now+1),{inserted:0,received:1});
+ const snapshot=(await readSocialMetrics(d)).snapshots[0];
+ assert.equal(snapshot.metrics.clicks,0);assert.equal(Object.hasOwn(snapshot.metrics,'reach'),false);
+ assert.equal(snapshot.source,'Meta Business Suite');assert.equal(snapshot.start,row.start);assert.equal(snapshot.end,row.end);
+ const send=(body,host=origin)=>post({env:{TRAFFIC_DB:d},request:new Request(origin+'/admin/social-metrics-data',{method:'POST',headers:{Origin:host,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ assert.equal((await send({action:'import',rows:[row]},'https://untrusted.example')).status,403);
+ assert.equal((await send({action:'import',rows:[{...row,metrics:{views:-1}}]})).status,400);
+ const result=await get({env:{TRAFFIC_DB:d}});assert.equal(result.status,200);assert.equal(result.headers.get('Cache-Control'),'no-store');
+ assert.equal((await result.json()).snapshots.length,1);
+ }finally{d.close()}
+});

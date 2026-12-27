@@ -10,6 +10,8 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/jobs.css">
 <link rel="stylesheet" href="/assets/social-inbox.css">
+<link rel="stylesheet" href="/assets/social-metrics.css">
+<script type="module" src="/assets/social-metrics.js"></script>
 <link rel="stylesheet" href="/assets/team.css">
 <script src="/assets/admin-theme.js"></script>
 <script src="/assets/social-connections.js" defer></script>
@@ -20,7 +22,14 @@ ${preview?'<script type="module" src="/assets/publishing-permissions.js"></scrip
   <div><h1>Redes Sociais e Mídias</h1><p>Organize briefings, criativos e respostas da equipe de redes sociais.</p></div>
   ${preview?'':'<div class="actions"><a href="/admin/marketing#oferta-instagram" class="btn btn-outline-secondary">Preparar oferta no Marketing</a></div>'}
 </header>
-${workspaceLinks([['agentes-sociais','Equipe de redes'],['instagram','Instagram'],['canais','Canais e conexões']])}
+${workspaceLinks([['metricas-redes','Métricas'],['agentes-sociais','Equipe de redes'],['instagram','Instagram'],['canais','Canais e conexões']])}
+<section id="metricas-redes" class="card panel" aria-labelledby="metrics-title">
+ <div class="panel-header"><div><h2 id="metrics-title">Métricas das redes</h2><p class="hint">Acompanhe números reais por plataforma. O acesso aos relatórios completos depende da autorização de leitura de cada rede.</p></div><div class="actions"><label>Rede<select class="form-select" id="metrics-network-filter"><option value="">Todas</option></select></label><button class="btn btn-outline-secondary" id="metrics-refresh" type="button">Atualizar painel</button></div></div>
+ <p id="metrics-status" role="status">Carregando relatórios.</p>
+ <div id="metrics-cards" class="metric-cards"></div>
+ <details id="metrics-entry"><summary>Registrar relatório oficial</summary><p class="hint">Copie apenas métricas verificadas no painel oficial. Deixe em branco o que não estiver disponível. Nunca some alcance entre plataformas.</p>
+ <form id="metrics-form"><div class="metric-form-grid"><label>Rede<select id="metrics-network" class="form-select" required></select></label><label>Início<input type="date" id="metrics-start" class="form-control" required></label><label>Fim<input type="date" id="metrics-end" class="form-control" required></label><label>Data da conferência<input type="date" id="metrics-captured" class="form-control" required></label></div><div class="metric-form-grid mt-3" id="metrics-fields"></div><label class="form-check mt-3"><input type="checkbox" class="form-check-input" required> Conferi os números e o período no relatório oficial.</label><button id="metrics-save" type="submit" class="btn btn-primary mt-2">Salvar relatório</button></form></details>
+</section>
 <section id="agentes-sociais" class="card panel" aria-labelledby="social-team-title">
   <div class="panel-header">
     <div><h2 id="social-team-title">Equipe de redes</h2><p class="hint">Maya lidera a marca e o calendário editorial. Helena faz a revisão final. A equipe prepara rascunhos; o envio continua manual.</p></div>

@@ -92,6 +92,7 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel} f
     '/admin/editor#midias':'fotos imagens',
     '/admin/seguranca':'backup histórico',
     '/admin/conexoes':'instagram facebook oauth',
+    '/admin/conexoes#metricas-redes':'metricas analytics visualizacoes alcance seguidores cliques youtube whatsapp tiktok',
     '/admin/criativos':'vídeo story reel',
     '/admin/publicacao':'publicar agendar liberar materiais',
     '/admin/publicacao#canais-publicacao':'instagram facebook tiktok youtube whatsapp postar',
