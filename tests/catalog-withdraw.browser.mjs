@@ -10,7 +10,7 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(proces
 const browser=await chromium.launch({headless:true,...(process.env.EDGE_EXECUTABLE?{executablePath:process.env.EDGE_EXECUTABLE}:{})});
 try{
 for(const width of [390,1280]){
- const page=await browser.newPage({viewport:{width,height:850}});const errors=[];page.on('pageerror',e=>errors.push(e.message));let withdrawn=false,posts=[];
+ const page=await browser.newPage({viewport:{width,height:850}});const errors=[];page.on('pageerror',e=>errors.push(e.message));let withdrawn=false,posts=[],precheck=true;
  const card={id:'fixture-withdraw',title:'Teste retirada',kind:'campaign_draft',author_id:'copywriter',created_at:Date.now(),status:'awaiting_review',payload:{productId:'redmi-buds-6-play',caption:'Exemplo'},votes:{},reviewFingerprint:'fp',preview:{impact:'marketing',result:{label:'Aguarda revisão'},revision:1,changes:[],alerts:[],path:['Marketing'],editorUrl:'/admin/marketing'},actionable:false,liveEvidence:{ready:false,reason:'Sem cotação disponível.',checks:[]}};
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url()),p=u.pathname;
@@ -19,7 +19,7 @@ for(const width of [390,1280]){
   if(p==='/admin/aprovacoes')return r.fulfill({contentType:'text/html',body:await approvals({request:new Request(u)}).text()});
   if(p==='/admin/revisoes')return r.fulfill({contentType:'text/html',body:await review({request:new Request(u)}).text()});
   if(p==='/admin/site')return r.fulfill({json:{revision:1,...initialSite}});
-  if(p==='/admin/team-data')return r.fulfill({json:{alerts:[],items:[],held:withdrawn?[]:[card]}});
+  if(p==='/admin/team-data')return r.fulfill({json:{alerts:[],items:(!withdrawn&&!precheck)?[{...card,actionable:true,liveEvidence:{ready:true,checks:[]}}]:[],held:(!withdrawn&&precheck)?[card]:[]}});
   if(p==='/admin/review-data'&&r.request().method()==='POST'){const body=r.request().postDataJSON();posts.push(body);assert.equal(body.action,'withdraw');withdrawn=true;return r.fulfill({json:{ok:true,status:'archived'}});}
   if(/^\/assets\/[a-z0-9/._-]+$/i.test(p)&&existsSync('.'+p)){const type=p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.jpg')?'image/jpeg':'application/octet-stream';return r.fulfill({contentType:type,body:readFileSync('.'+p)});}
   return r.fulfill({json:{},status:200});
@@ -45,6 +45,14 @@ for(const width of [390,1280]){
  page.once('dialog',dialog=>dialog.accept());await withdraw.click();
  await page.locator('#review-status').filter({hasText:'Proposta retirada. Histórico e votos preservados.'}).waitFor();
  assert.equal(posts.length,1);assert.equal(posts[0].reviewFingerprint,'fp');assert.equal(posts[0].expectedStatus,'awaiting_review');
+ precheck=false;withdrawn=false;posts=[];
+ await page.goto(REVIEW_PREVIEW+'/admin/revisoes?id='+card.id+'#propostas');
+ await page.getByRole('heading',{name:card.title}).first().waitFor();
+ const more=page.getByText('Mais opções',{exact:true});if(await more.count())await more.first().click();
+ await page.getByRole('button',{name:'Tirar da fila',exact:true}).waitFor();
+ page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'Tirar da fila',exact:true}).click();
+ await page.locator('#review-status').filter({hasText:'Proposta retirada. Histórico e votos preservados.'}).waitFor();
+ assert.equal(posts.length,1);
  assert.deepEqual(errors,[]);await page.close();console.log('OK editor and precheck controls',width);
 }
 }finally{await browser.close();}

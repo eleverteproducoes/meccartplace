@@ -525,13 +525,7 @@ function render(item) {
     section.append(text,actions,message);
   }
   if (historyStatuses.has(item.status)) {
-    const doneActions = element('div', undefined, 'actions review-actions');
-    const delBtn = element('button', 'Excluir da fila', 'btn btn-outline-danger');
-    delBtn.type = 'button';
-    delBtn.onclick = () => removeProposal(item, delBtn);
-    if (!modern&&!item.duplicateCount) doneActions.append(delBtn);
-    if(!cleanReview)section.append(doneActions);
-    else section.append(extra);
+    if(cleanReview)section.append(extra);
     return section;
   }
   if (!item.actionable) section.append(element('p', item.ceoSupported
@@ -559,10 +553,7 @@ function render(item) {
     if(alternatives){alternatives.append(draft);actions.append(alternatives);}
     else actions.append(draft);
   }
-  const delPending = element('button', 'Excluir', 'btn btn-outline-danger');
-  delPending.type = 'button';
-  delPending.onclick = () => removeProposal(item, delPending);
-  if (!modern&&!item.duplicateCount) actions.append(delPending);
+  if(['awaiting_review','approved'].includes(item.status))(alternatives||actions).append(withdrawalButton(item));
   section.append(actions);
   const archive=archiveForm(item);
   if(archive)(cleanReview?extra:section).append(archive);
