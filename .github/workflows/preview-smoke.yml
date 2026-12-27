@@ -62,3 +62,6 @@ jobs:
 
       - name: Conferir expiração da vitrine com relógio e retomada simulados
         run: node tests/store-price-expiry.browser.mjs
+
+      - name: Validar fila unificada de aprovacao sem novas acoes
+        run: node --test tests/approval-overview.test.mjs && node tests/approval-overview.browser.mjs

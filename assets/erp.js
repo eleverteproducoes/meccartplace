@@ -9,7 +9,7 @@ function showMsg(text, ok = true) {
   el.className = `alert ${ok ? 'alert-success' : 'alert-danger'} mb-3`;
   el.textContent = text;
 }
-let productsById=new Map(),busy=false;
+let productsById=new Map(),busy=false,focusedDecision=false;
 async function postErp(body) {
   if(busy)return;
   busy=true;
@@ -65,7 +65,7 @@ function cleanDecision(d, products) {
     <button type="button" class="btn btn-primary" data-eval="approved" data-id="${esc(d.id)}">Aprovar</button>
     <button type="button" class="btn btn-outline-secondary" data-eval="rejected" data-id="${esc(d.id)}">Rejeitar</button>
   </div>`:'';
-  return `<article class="clean-card"><div class="clean-card-top"><h3>${esc(name)}</h3>
+  return `<article class="clean-card" data-approval-record="${esc(d.id)}"><div class="clean-card-top"><h3>${esc(name)}</h3>
     <span class="clean-badge" data-clean-tone="${tone}">${esc(decisionLabel(d))}</span></div>
     ${decisionEvidence(d)}${action}
     ${d.agent_name?`<details class="clean-card-details"><summary>Mais detalhes</summary><p>Agente: ${esc(d.agent_name)}</p></details>`:''}</article>`;
@@ -130,6 +130,13 @@ async function loadErp() {
       <button type="button" class="btn btn-sm btn-danger" ${d.outcome_status==='pending'?'':'disabled'} data-eval="rejected"  data-id="${esc(d.id)}">Rejeitar</button>
     </td>
   </tr>`).join('');
+  if(responsive&&!focusedDecision){
+    const requested=new URLSearchParams(location.search).get('decisao');
+    if(requested){focusedDecision=true;const row=[...decisionsBody.querySelectorAll('[data-approval-record]')].find(x=>x.dataset.approvalRecord===requested);
+      if(row){row.tabIndex=-1;row.focus({preventScroll:true});row.scrollIntoView({block:'center'})}
+      else showMsg('O registro solicitado não está entre as decisões pendentes recentes.',false);
+    }
+  }
   const pendingPricing = decisions.filter(d => d.outcome_status === 'pending' && d.department === 'pricing').length;
   let batchBtn = $('erp-approve-all');
   if (!batchBtn && $('erp-decisions')) {

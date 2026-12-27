@@ -226,7 +226,7 @@ try{
   await details.waitFor({state:'attached'});
   if(await details.getAttribute('open')===null)await details.locator('summary').first().click();
  };
- await page.goto(base+'/admin/revisoes#propostas');
+ await page.goto(base+'/admin/revisoes?view=pending#propostas');
  await page.getByText('1 assunto(s) · 2 versão(ões)',{exact:true}).waitFor();
  await openReviewDetails();
  await page.getByText('Agora: R$ 149,90',{exact:true}).waitFor();

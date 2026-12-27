@@ -15,7 +15,7 @@ const executiveQueue=`<section class="card panel" id="ceo-pendencias">
  <ul id="ceo-pendencias-list" class="list-unstyled"></ul>
 </section>`;
 export const councilApprovalsAssets='<link rel="stylesheet" href="/assets/team.css">'+queueScript+'<script type="module" src="/assets/ceo-pendencias.js"></script>';
-export const councilApprovalsView=()=>'<div id="fila-de-decisoes">'+executiveQueue+councilQueue(false)+'</div>';
+export const councilApprovalsView=()=>councilQueue(true)+executiveQueue;
 
 export function onRequestGet({request,hideApprovalQueue=false}={}) {
   const preview = request?.url && new URL(request.url).origin === PANEL_PREVIEW;

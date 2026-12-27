@@ -640,6 +640,11 @@ function renderFiltered() {
   }else select(exact||[...groups.values()][0][0]);
 }
 
+// Share the same pending-query result with the read-only overview; no change to the decision workflow.
+function publishApprovalSnapshot(data){
+ const root=$('approval-overview');if(!root)return;
+ root.approvalReviewSnapshot=data;root.dispatchEvent(new Event('approval-review-snapshot'));
+}
 async function load(message, tone) {
   if (loading) return;
   loading = true;
@@ -652,7 +657,9 @@ async function load(message, tone) {
       if(modern)params.set('view',selectedView==='precheck'?'pending':selectedView);
       const response=await fetch('/admin/team-data?'+params,{cache:'no-store'});
       if(!response.ok)throw Error('Fila de revisão indisponível.');
-      return response.json();
+      const data=await response.json();
+      if(['pending','precheck'].includes(selectedView))publishApprovalSnapshot(data);
+      return data;
     }
     let data=await fetchView(view);
     if(modern&&view==='pending'&&selectedId&&data.held?.some(x=>x.id===selectedId||focusPending&&x.selected_match))
@@ -678,6 +685,7 @@ async function load(message, tone) {
     }
     window.adminFeedback.set('review-status', message || '', tone);
   } catch (error) {
+    if(['pending','precheck'].includes(view))publishApprovalSnapshot(null);
     window.adminFeedback.set('review-status', error.message, 'error');
   } finally {
     loading = false;
