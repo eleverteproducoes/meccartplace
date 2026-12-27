@@ -54,7 +54,7 @@ export const adminModules={
   [['especialistas','Especialistas'],['desempenho','Metas e aprendizado'],['laboratorio','Testes comerciais'],['team-proposals-panel','Propostas'],['team-conversations-panel','Conversas'],['diario','Diário']],3,'Propostas, conversas e diário'),
  '/admin/conexoes':add('Redes e conexões','Consulte permissões e contas antes de conectar, reconectar ou revogar acesso.',[
   ['Conferir Instagram','#instagram'],['Ver canais conectados','#canais']],
-  [['agentes-sociais','Equipe de redes'],['instagram','Instagram'],['canais','Canais e conexões']]),
+  [['metricas-redes','Métricas das redes'],['agentes-sociais','Equipe de redes'],['instagram','Instagram'],['canais','Canais e conexões']]),
  '/admin/automacoes':add('Automações','Confira as rotinas e o histórico antes de executar ou alterar um agendamento.',[
   ['Consultar rotinas','#rotinas'],['Ver saúde do Worker','#saude-worker']],
   [['rotinas','Rotinas'],['saude-worker','Saúde do Worker'],['execucoes','Histórico'],['copias-programadas','Cópias programadas']],3,'Backups agendados'),

@@ -47,3 +47,6 @@ jobs:
 
       - name: Validar gestão de produtos e retirada da fila
         run: node tests/catalog-withdraw.browser.mjs
+
+      - name: Validar métricas das redes e relatórios
+        run: node tests/social-metrics.browser.mjs
