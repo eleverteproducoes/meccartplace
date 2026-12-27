@@ -36,7 +36,7 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel,da
   function highlight() {
     const alias=path==='/admin/editor'?oldTabAliases[location.hash.slice(1)]:null;
     const hash=alias?'#'+alias:location.hash;
-    const current=phase1?(path==='/admin/aprovacoes'||path==='/admin/sistema'?owner(path,location.hash):owner(bodyRoute,location.hash)):links.find(a=>a.pathname===path&&a.hash===hash)
+    const current=phase1?(path==='/admin/aprovacoes'?owner(path,location.hash):path==='/admin/sistema'&&view?.[0]==='aparencia'?owner('/admin/editor','#painel'):owner(bodyRoute,location.hash)):links.find(a=>a.pathname===path&&a.hash===hash)
       ||links.find(a=>a.pathname===path&&!a.hash)||links.find(a=>a.pathname===path);
     if (!current) return;
     for (const a of links) {

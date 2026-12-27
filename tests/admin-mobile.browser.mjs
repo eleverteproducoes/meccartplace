@@ -13,7 +13,7 @@ import { onRequestGet as publica } from '../functions/admin/publicacao.js';
 import { onRequestGet as offers } from '../functions/admin/ofertas.js';
 
 const require=createRequire(import.meta.url);
-const {chromium}=require('playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_CJS || 'playwright');
 const settleNavigation=page=>page.evaluate(async()=>{
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  const transitions=document.getAnimations().filter(a=>a.effect?.pseudoElement?.startsWith('::view-transition'));
@@ -254,9 +254,9 @@ try{
  });
  await p2.goto(base+'/admin');
  const sidebar=p2.getByRole('navigation',{name:'Administração'});
- await p2.waitForFunction(()=>document.querySelectorAll('#admin-navigation a').length===13);
- assert.deepEqual(await sidebar.locator('summary').allTextContents(),['Operação Diária','Catálogo e Ofertas','Conteúdo e Redes','Estratégia e IA','Sistema']);
- assert.equal(await sidebar.locator('details[open]').count(),1);
+ await p2.waitForFunction(()=>document.querySelectorAll('#admin-navigation a').length===17);
+ assert.deepEqual(await sidebar.locator('summary').allTextContents(),['Operação Diária','Loja','Conteúdo','Dinheiro','Ajustes']);
+ await p2.locator('html.mc-areas .mc-rail').waitFor(); assert.equal(await sidebar.locator('details[open]:not([hidden])').count(),2);
  assert.equal(await sidebar.locator('details').first().getAttribute('open'),'');
  await sidebar.locator('summary').first().click();
  assert.equal(await sidebar.locator('details').first().getAttribute('open'),'');

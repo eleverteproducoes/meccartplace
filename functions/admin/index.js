@@ -72,6 +72,7 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/executive.css">
 <link rel="stylesheet" href="/assets/dashboard.css">
+${preview ? '<link rel="stylesheet" href="/assets/affiliate-overview.css"><script type="module" src="/assets/affiliate-overview.js"></script>' : ''}
 ${preview ? '<script type="module" src="/assets/admin-workdesk.js"></script>' : ''}
 <script src="/assets/operation-audit.js" type="module"></script>
 <script src="/assets/admin.js" defer></script>
@@ -96,6 +97,16 @@ ${preview?`<nav class="command-quick" id="command-quick" aria-label="Ações rá
   <span class="command-action-detail" data-quick-detail>${detail}</span></a>`).join('')}
  </nav>`:''}
 ${preview?compactFunnel():''}
+${preview?`<section id="affiliate-overview" class="affiliate-overview" aria-labelledby="affiliate-overview-title">
+ <header class="affiliate-overview-heading"><div><h2 id="affiliate-overview-title">Resultados dos afiliados</h2><p id="affiliate-overview-status" role="status">Consultando relatórios.</p></div>
+ <div class="affiliate-controls"><label for="affiliate-period">Período</label><select id="affiliate-period" class="form-select" disabled aria-label="Período dos relatórios"><option>Carregando</option></select><button id="affiliate-overview-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button></div></header>
+ <div class="affiliate-graphs">
+ <article class="affiliate-graph"><h3>Visualizações</h3><div id="affiliate-views"></div></article>
+ <article class="affiliate-graph"><h3>Cliques nos links</h3><div id="affiliate-clicks"></div></article>
+ <article class="affiliate-graph"><h3>Comissões recebidas · últimos 7 dias</h3><div id="affiliate-week"></div></article>
+ <article class="affiliate-graph"><h3>Comissões recebidas · mês atual</h3><div id="affiliate-month"></div></article>
+ </div><div class="affiliate-links"><a href="/admin/conexoes#metricas-redes">Relatórios das redes</a><a href="/admin/financeiro#lancamentos">Lançamentos financeiros</a><a href="/admin/publicacao?aba=campanhas#conciliacao">Conciliar vendas e comissões</a></div>
+ </section>`:''}
 ${workspaceLinks([...(preview ? [['acoes','O que fazer agora']] : []),['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
 ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title">

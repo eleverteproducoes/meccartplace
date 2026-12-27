@@ -1,0 +1,25 @@
+/* Preview dashboard; inherits light/dark theme. */
+.affiliate-overview{margin:16px 0 20px;min-width:0}
+.affiliate-overview-heading{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+.affiliate-overview-heading h2{font-size:1.3rem;margin:0 0 3px}
+.affiliate-overview-heading p{font-size:.8rem;margin:0;color:var(--muted)}
+.affiliate-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.affiliate-controls select,.affiliate-controls button{min-height:40px;width:auto;max-width:100%}
+.affiliate-graphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.affiliate-graph{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:16px;min-width:0}
+.affiliate-graph h3{font-size:.95rem;margin:0 0 15px;font-weight:700}
+.affiliate-chart-body{display:flex;align-items:center;gap:14px;min-width:0}
+.affiliate-ring{position:relative;flex:0 1 140px;min-width:95px;max-width:140px;aspect-ratio:1}
+.affiliate-ring svg{display:block;width:100%;height:100%}
+.affiliate-total{position:absolute;inset:30% 9%;display:grid;place-items:center;line-height:1.15;text-align:center;font-weight:750;font-size:clamp(.75rem,1.35vw,1.12rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.affiliate-legend{padding:0;margin:0;list-style:none;flex:1;min-width:0;display:grid;gap:7px;font-size:.79rem}
+.affiliate-legend li{display:flex;gap:7px;align-items:center;justify-content:space-between;min-width:0}
+.affiliate-legend-name{display:flex;gap:6px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.affiliate-dot{width:9px;height:9px;border-radius:3px;flex:none}
+.affiliate-legend strong,.affiliate-legend small{font-variant-numeric:tabular-nums;white-space:nowrap}
+.affiliate-legend small{color:var(--muted);min-width:2.2em;text-align:right}
+.affiliate-note{margin:12px 0 0;font-size:.75rem;line-height:1.45;color:var(--muted)}
+.affiliate-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:.85rem}
+@media(max-width:1100px){.affiliate-graphs{grid-template-columns:1fr}}
+@media(max-width:760px){.affiliate-controls{width:100%}.affiliate-controls select{flex:1 1 170px}.affiliate-graph{padding:13px}.affiliate-ring{flex-basis:115px}}
+@media(max-width:360px){.affiliate-chart-body{flex-direction:column;align-items:stretch}.affiliate-ring{align-self:center;width:120px;flex:none}.affiliate-legend{width:100%}}

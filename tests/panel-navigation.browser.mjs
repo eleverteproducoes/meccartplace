@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {adminModules,PANEL_PREVIEW} from '../assets/panel-navigation-model.js';
-const require=createRequire(import.meta.url),{chromium}=require('playwright');
+const require=createRequire(import.meta.url),{chromium}=require(process.env.PLAYWRIGHT_CJS || 'playwright');
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],executablePath:process.env.TEST_CHROMIUM_PATH});
 const HTML=new Map(),renderers=new Map();
 let phase2Active=false;

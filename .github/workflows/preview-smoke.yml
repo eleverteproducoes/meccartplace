@@ -53,3 +53,6 @@ jobs:
 
       - name: Validar menu por areas e responsividade
         run: node tests/panel-areas.browser.mjs
+
+      - name: Validar gráficos do Comando
+        run: node --test tests/affiliate-overview.test.mjs && node tests/affiliate-overview.browser.mjs

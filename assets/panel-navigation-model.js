@@ -87,35 +87,41 @@ export function panelIntent({label='',intent='',classes=[],submit=false,filter=f
 export const dailyGroup='Operação Diária';
 export const previewNavigation=[
  [dailyGroup,[
-  ['/admin','Comando','layout'],
-  ['/admin/aprovacoes#propostas','Central de Aprovações','message'],
-  ['/admin/publicacao#decisoes-publicacao','Publicação e Campanhas','megaphone'],
+  ['/admin','Início','layout'],
+  ['/admin/aprovacoes#propostas','Aprovações','message'],
+  ['/admin/publicacao#decisoes-publicacao','Publicação','megaphone'],
  ]],
- ['Catálogo e Ofertas',[
+ ['Loja',[
   ['/admin/editor#catalogo','Produtos','box'],
   ['/admin/ofertas','Ofertas','tag'],
   ['/admin/parceiros','Parceiros','compass'],
  ]],
- ['Conteúdo e Redes',[
-  ['/admin/criativos','Estúdio de Criação','image'],
+ ['Conteúdo',[
+  ['/admin/criativos','Estúdio','image'],
+  [workspaceHref('/admin/publicacao','campanhas'),'Campanhas e links','tag'],
   ['/admin/conexoes','Redes Sociais','share'],
- ]],
- ['Estratégia e IA',[
   ['/admin/equipe','Equipe e Conselho','sparkles'],
-  ['/admin/financeiro','Financeiro e Inteligência','chart'],
  ]],
- ['Sistema',[
+ ['Dinheiro',[
+  ['/admin/financeiro','Financeiro','chart'],
+  [workspaceHref('/admin/financeiro','inteligencia'),'Inteligência','activity'],
+ ]],
+ ['Ajustes',[
+  ['/admin/editor#conteudo','Aparência do site','edit'],
   ['/admin/erp','Operação ERP','activity'],
-  ['/admin/sistema','Sistema e Segurança','shield'],
-  ['/admin/editor#conteudo','Editor do Site','edit'],
+  [workspaceHref('/admin/sistema','automacoes'),'Automações','bolt'],
+  [workspaceHref('/admin/sistema','seguranca'),'Segurança','shield'],
+  [workspaceHref('/admin/sistema','infraestrutura'),'Infraestrutura','server'],
  ]],
 ];
+const automatic=workspaceHref('/admin/sistema','automacoes');
 const moduleOwners={
- '/admin/aplicativo':'/admin/sistema',
+ '/admin/aplicativo':automatic,
+ '/admin/sistema':automatic,
  '/admin/revisoes':'/admin/aprovacoes#propostas',
  '/admin/aprovacoes':'/admin/aprovacoes#propostas',
  '/admin/publicacao':'/admin/publicacao#decisoes-publicacao',
- '/admin/marketing':'/admin/publicacao#decisoes-publicacao',
+ '/admin/marketing':workspaceHref('/admin/publicacao','campanhas'),
  '/admin/instagram-feed-preview':'/admin/publicacao#decisoes-publicacao',
  '/admin/vitrine-criativos':'/admin/criativos',
  '/admin/previews-redes':'/admin/conexoes',
@@ -124,19 +130,15 @@ const moduleOwners={
  '/admin/mercado-radar':'/admin/equipe',
  '/admin/radares-agentes':'/admin/equipe',
  '/admin/bases-agentes':'/admin/equipe',
- '/admin/automacoes':'/admin/sistema',
- '/admin/inteligencia':'/admin/financeiro',
- '/admin/seguranca':'/admin/sistema',
- '/admin/infraestrutura':'/admin/sistema',
-};
-const editorOwners={
- catalogo:'/admin/editor#catalogo',importar:'/admin/editor#catalogo',
- midias:'/admin/criativos',painel:'/admin/sistema',
+ '/admin/automacoes':automatic,
+ '/admin/inteligencia':workspaceHref('/admin/financeiro','inteligencia'),
+ '/admin/seguranca':workspaceHref('/admin/sistema','seguranca'),
+ '/admin/infraestrutura':workspaceHref('/admin/sistema','infraestrutura'),
 };
 export function previewModule(path,hash=''){
  if(path==='/admin/editor'){
   const tab=hash.replace(/^#/,'')||'catalogo';
-  return Object.hasOwn(editorOwners,tab)?editorOwners[tab]:'/admin/editor#conteudo';
+  return ['catalogo','importar'].includes(tab)?'/admin/editor#catalogo':'/admin/editor#conteudo';
  }
  if((path==='/admin/sala'&&hash==='#fila-de-decisoes')||(path==='/admin/erp'&&hash==='#erp-decisions-tab'))
   return '/admin/aprovacoes#propostas';

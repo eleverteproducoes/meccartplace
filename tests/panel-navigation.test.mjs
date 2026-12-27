@@ -68,10 +68,10 @@ test('consultar, editar, decidir e excluir recebem tratamento distinto sem alter
  assert.equal(panelIntent({label:'',classes:['btn-outline-danger']}),'critical');
 });
 
-test('Preview menu has five groups, thirteen visible destinations and a single owner per route',async()=>{
- assert.deepEqual(previewNavigation.map(([g])=>g),['Operação Diária','Catálogo e Ofertas','Conteúdo e Redes','Estratégia e IA','Sistema']);
+test('Preview menu has five groups, seventeen visible destinations and a single owner per route',async()=>{
+ assert.deepEqual(previewNavigation.map(([g])=>g),['Operação Diária','Loja','Conteúdo','Dinheiro','Ajustes']);
  const links=previewNavigation.flatMap(([,entries])=>entries.map(([href])=>href));
- assert.equal(new Set(links).size,13);
+ assert.equal(new Set(links).size,17);
  const targets=async href=>{
   const dest=new URL(href,PANEL_PREVIEW);
   const render=handlers.find(([p])=>p===dest.pathname)?.[1];

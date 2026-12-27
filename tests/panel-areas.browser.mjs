@@ -29,11 +29,12 @@ async function fixture(viewport,origin=PANEL_PREVIEW){
  return {page,errors};
 }
 async function visibleLinks(page){return page.locator('#admin-navigation a:not([hidden])').evaluateAll(a=>a.map(x=>x.getAttribute('href')).sort())}
+const fixed=['/admin','/admin/aprovacoes#propostas','/admin/publicacao#decisoes-publicacao'];
 const expected={
- loja:['/admin','/admin/aprovacoes#propostas','/admin/editor#catalogo','/admin/ofertas','/admin/parceiros'],
- conteudo:['/admin/publicacao#decisoes-publicacao','/admin/criativos','/admin/conexoes','/admin/equipe'],
- dinheiro:['/admin/financeiro'],
- ajustes:['/admin/erp','/admin/sistema','/admin/editor#conteudo']
+ loja:[...fixed,'/admin/editor#catalogo','/admin/ofertas','/admin/parceiros'],
+ conteudo:[...fixed,'/admin/publicacao?aba=campanhas#fluxo','/admin/criativos','/admin/conexoes','/admin/equipe'],
+ dinheiro:[...fixed,'/admin/financeiro','/admin/financeiro?aba=inteligencia#prioridades'],
+ ajustes:[...fixed,'/admin/erp','/admin/sistema#rotinas','/admin/sistema?aba=seguranca#saude-plataforma','/admin/sistema?aba=infraestrutura#servicos','/admin/editor#conteudo']
 };
 try{
  const {page,errors}=await fixture({width:1280,height:900});
@@ -52,7 +53,7 @@ try{
  await dialog.locator('button[aria-label="Fechar menu"]').click();
  await page.goto(PANEL_PREVIEW+'/admin/financeiro');await page.locator('.mc-rail button[data-area=dinheiro][aria-pressed=true]').waitFor();
  await page.goto(PANEL_PREVIEW+'/admin/inteligencia#prioridades');await page.locator('.mc-rail button[data-area=dinheiro][aria-pressed=true]').waitFor();assert.ok(page.url().includes('/admin/financeiro?aba=inteligencia'));
- await page.goto(PANEL_PREVIEW+'/admin/editor#conteudo');await page.locator('.mc-rail button[data-area=ajustes][aria-pressed=true]').waitFor();
+ await page.goto(PANEL_PREVIEW+'/admin/publicacao?aba=campanhas#fluxo');await page.locator('.mc-rail button[data-area=conteudo][aria-pressed=true]').waitFor();await page.goto(PANEL_PREVIEW+'/admin/sistema?aba=seguranca#saude-plataforma');await page.locator('.mc-rail button[data-area=ajustes][aria-pressed=true]').waitFor();assert.equal(await page.locator('#admin-navigation a[aria-current=page]').getAttribute('href'),'/admin/sistema?aba=seguranca#saude-plataforma');await page.goto(PANEL_PREVIEW+'/admin/editor#conteudo');await page.locator('.mc-rail button[data-area=ajustes][aria-pressed=true]').waitFor();
  await page.evaluate(()=>location.hash='catalogo');await page.locator('.mc-rail button[data-area=loja][aria-pressed=true]').waitFor();
  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>!document.querySelector('#admin-navigation [hidden]'));
  assert.equal(await rail.isVisible(),false);assert.deepEqual(await visibleLinks(page),urls.sort());
@@ -69,5 +70,5 @@ try{
  const pm=await fixture({width:1280,height:900},prod);
  await pm.page.goto(prod+'/admin');await pm.page.locator('html.mc-ready').waitFor();
  assert.equal(await pm.page.locator('.mc-rail').count(),0);assert.equal(await pm.page.locator('#admin-navigation a').count(),23);assert.deepEqual(pm.errors,[]);await pm.page.close();
- console.log('4 áreas, 13 links preservados, Ctrl+K, hash/aliases, 390/760/761/1024/1280 px, produção sem rail: OK');
+ console.log('4 áreas, 17 links e 3 atalhos fixos, Ctrl+K, hash/aliases, 390/760/761/1024/1280 px, produção sem rail: OK');
 } finally{await browser.close();}
