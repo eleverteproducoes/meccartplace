@@ -27,7 +27,7 @@ try{
   const response=await page.goto(origin+'/produto/'+slug,{waitUntil:'load'});assert.equal(response.status(),200);
   if(!server){assert.match(await response.headerValue('x-robots-tag'),/noindex/i);assert.match(await response.headerValue('content-type'),/text\/html/);}
   assert.equal(await page.locator('h1').count(),1);
-  assert.equal(await page.locator('a.cta').getAttribute('href'),link);
+  assert.deepEqual(await page.locator('a.cta').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),slug==='redmi-buds-6-play'?[link,'https://meli.la/2idUdme']:[link]);
   assert.equal(await page.locator('figure img').evaluate(i=>i.complete&&i.naturalWidth===1200&&i.naturalHeight===800),true);
   assert.match(await page.locator('figure figcaption').innerText(),/Ilustração gerada por IA.*Não é foto oficial/);
   assert.equal(await page.locator('header img').evaluate(i=>i.complete&&i.naturalWidth>0),true);
@@ -35,8 +35,8 @@ try{
   for(const width of [320,390,760,1280]){
    await page.setViewportSize({width,height:900});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),slug+' overflow '+width);
-   assert.ok(await page.locator('a.cta').isVisible());
-   assert.ok(await page.locator('a.cta').evaluate(a=>a.getBoundingClientRect().height>=44));
+   for(const cta of await page.locator('a.cta').all())assert.ok(await cta.isVisible());
+   assert.ok(await page.locator('a.cta').evaluateAll(links=>links.every(a=>a.getBoundingClientRect().height>=44)));
    console.log('OK',slug,width);
   }
  }

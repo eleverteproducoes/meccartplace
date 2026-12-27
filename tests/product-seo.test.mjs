@@ -9,12 +9,12 @@ const imageHashes={"samsung-windfree":"e28c98b48a1fe9e7d0b10768938108760a7499409
 const categoryTitles={'samsung-windfree':'climatização','redmi-buds-6-play':'áudio e fones','apple-usbc-20w':'acessórios para celular'};
 const products={'samsung-windfree':'https://meli.la/1U7jKsB','redmi-buds-6-play':'https://meli.la/2sUpm2o','apple-usbc-20w':'https://meli.la/2YYDww2'};
 for(const [slug,link] of Object.entries(products)){
- test(slug+' page has canonical, one sponsored CTA, factual sources and local assets',async()=>{
+ test(slug+' page has canonical, approved sponsored CTAs, factual sources and local assets',async()=>{
   const h=await readFile(new URL('../produto/'+slug+'.html',import.meta.url),'utf8');
   assert.equal((h.match(/<h1>/g)||[]).length,1);
   assert.ok(h.includes('<link rel="canonical" href="'+prod+'/produto/'+slug+'">'));
   assert.ok(h.includes('href="'+link+'" rel="sponsored nofollow noopener"'));
-  assert.equal((h.match(/href="https:\/\/meli\.la\//g)||[]).length,1);
+  assert.equal((h.match(/href="https:\/\/meli\.la\//g)||[]).length,slug==="redmi-buds-6-play"?2:1); if(slug==="redmi-buds-6-play"){assert.ok(h.includes('href="https://meli.la/2idUdme" rel="sponsored nofollow noopener"'));assert.match(h,/Mercado Livre: preto/);assert.match(h,/Mercado Livre: branco/);}
   assert.ok(h.toLowerCase().includes(categoryTitles[slug]));
   assert.match(h,/meta name="description" content="[^"]+"/);
   assert.match(h,/Publicidade:.*pode receber comissão/);

@@ -7,3 +7,5 @@
 .footer a{color:#dceef0}.related nav{display:flex;gap:12px;flex-wrap:wrap}.related a{display:inline-block;background:white;border:1px solid var(--line);border-radius:12px;padding:10px 14px}.brand{text-decoration:none}header .brand img{object-fit:contain}
 
 .hero figure img{aspect-ratio:3/2;height:auto;max-height:none;object-fit:contain;border-radius:16px}
+
+.cta-white{margin-top:10px;background:#fff;color:var(--deep);border:1px solid #d9e8e9}.cta-white:hover{background:#eaf7f7}
