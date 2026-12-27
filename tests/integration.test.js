@@ -3606,6 +3606,7 @@ test('social metrics preserve missing values, source and dates, reject invalid a
  assert.equal(normalizeSnapshot({...row,metrics:{views:null}},now),null);
  assert.equal(normalizeSnapshot({...row,metrics:{views:4.5}},now),null);
  assert.equal(normalizeSnapshot({...row,metrics:{continued:101}},now),null);
+ assert.equal(normalizeSnapshot({...row,metrics:{followersNet:-2}},now).metrics.followersNet,-2);
  assert.equal(normalizeSnapshot({...row,start:'2026-02-30'},now),null);
  assert.equal(normalizeSnapshot({...row,network:'unknown'},now),null);
  assert.equal(normalizeSnapshot({...row,captured:'2027-01-01'},now),null);

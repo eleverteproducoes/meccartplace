@@ -15,7 +15,7 @@ if(root){
  $('metrics-start').value=day;$('metrics-end').value=day;$('metrics-captured').value=day;
  for(const [key,[label,type]] of Object.entries(definitions)){
   const wrap=el('label',label),input=el('input');
-  input.type='number';input.min='0';input.step=type==='count'?'1':'0.01';input.max=type==='percentage'?(key==='retained'?'1000':'100'):'1000000000';input.id='metric-input-'+key;input.className='form-control';input.placeholder='Não informado';wrap.append(input);fields.append(wrap);
+  input.type='number';input.min=type==='signedCount'?'-1000000000':'0';input.step=['count','signedCount'].includes(type)?'1':'0.01';input.max=type==='percentage'?(key==='retained'?'1000':'100'):'1000000000';input.id='metric-input-'+key;input.className='form-control';input.placeholder='Não informado';wrap.append(input);fields.append(wrap);
  }
  function setStatus(text,tone=''){const node=$('metrics-status');node.textContent=text;node.dataset.tone=tone;}
  function card(network){
@@ -26,7 +26,10 @@ if(root){
   const badge=el('span',latest?'Relatório registrado':oauth?.hasToken?'Token cadastrado':'Sem relatório','metric-badge');head.append(badge);section.append(head);
   section.append(el('p',latest?date(latest.start)+' a '+date(latest.end)+' · Conferido em '+date(latest.captured):'Sem dados oficiais registrados.','metric-period'));
   const grid=el('dl',undefined,'metric-data-grid');
-  for(const [key,[label,type]] of Object.entries(definitions)){
+  const relevant={facebook:['views','uniqueViewers','interactions','clicks','profileVisits','conversations','followersNet','followers','watchHours'],instagram:['views','reach','interactions','clicks','profileVisits','messages','followers','followersNet'],youtube:['views','engagedViews','uniqueViewers','retained','continued','followersNet','watchHours','followers'],tiktok:['views','reach','interactions','clicks','followers','retained','watchHours'],whatsapp:['views','reach','clicks','messages','conversations','followers']}[network];
+  const keys=Object.keys(definitions).filter(k=>relevant.includes(k)||Object.hasOwn(latest?.metrics||{},k));
+  for(const key of keys){
+   const [label,type]=definitions[key];
    const value=latest?.metrics?.[key],pair=el('div');pair.append(el('dt',label),el('dd',typeof value==='number'?number.format(value)+(type==='percentage'?'%':''):'—',typeof value==='number'?'metric-value':'metric-missing'));grid.append(pair);
   }
   section.append(grid);

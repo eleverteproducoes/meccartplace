@@ -7,10 +7,15 @@ export const networks = Object.freeze({
 });
 export const definitions = Object.freeze({
  views: ['Visualizações','count'],
+ engagedViews: ['Visualizações intencionais','count'],
+ uniqueViewers: ['Visualizadores / espectadores únicos','count'],
  reach: ['Alcance / público único','count'],
  interactions: ['Interações','count'],
  clicks: ['Cliques no link','count'],
  messages: ['Mensagens recebidas','count'],
+ conversations: ['Conversas iniciadas','count'],
+ profileVisits: ['Visitas ao perfil','count'],
+ followersNet: ['Seguidores / inscritos líquidos','signedCount'],
  followers: ['Seguidores / inscritos (total)','count'],
  retained: ['Percentual médio assistido (%)','percentage'],
  continued: ['Continuaram assistindo (%)','percentage'],
