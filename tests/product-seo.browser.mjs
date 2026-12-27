@@ -28,7 +28,8 @@ try{
   if(!server){assert.match(await response.headerValue('x-robots-tag'),/noindex/i);assert.match(await response.headerValue('content-type'),/text\/html/);}
   assert.equal(await page.locator('h1').count(),1);
   assert.equal(await page.locator('a.cta').getAttribute('href'),link);
-  assert.equal(await page.locator('figure img').evaluate(i=>i.complete&&i.naturalWidth>0),true);
+  assert.equal(await page.locator('figure img').evaluate(i=>i.complete&&i.naturalWidth===1200&&i.naturalHeight===800),true);
+  assert.match(await page.locator('figure figcaption').innerText(),/Ilustração gerada por IA.*Não é foto oficial/);
   assert.equal(await page.locator('header img').evaluate(i=>i.complete&&i.naturalWidth>0),true);
   const faq=page.locator('details').first();await faq.locator('summary').click();assert.equal(await faq.getAttribute('open'),'');
   for(const width of [320,390,760,1280]){
