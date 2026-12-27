@@ -1,12 +1,15 @@
 import { institutional } from '../lib/brand-render.js';
+const productPaths = new Set(["/produto/samsung-windfree","/produto/samsung-windfree.html","/produto/redmi-buds-6-play","/produto/redmi-buds-6-play.html","/produto/apple-usbc-20w","/produto/apple-usbc-20w.html"]);
 export function publicPath(path){
- return path==='/'||path==='/links'||path==='/guia'||path==='/sitemap.xml'||path==='/admin'||path.startsWith('/admin/')||path==='/api/sync-prices'||path==='/api/offers'||path==='/api/traffic'||path==='/api/price-alert'||/^\/media\/[a-f0-9]{64}\.webp$/.test(path)||['/privacidade','/termos','/privacidade.html','/termos.html','/index.html','/index'].includes(path);
+ return productPaths.has(path)||path==='/'||path==='/links'||path==='/guia'||path==='/sitemap.xml'||path==='/admin'||path.startsWith('/admin/')||path==='/api/sync-prices'||path==='/api/offers'||path==='/api/traffic'||path==='/api/price-alert'||/^\/media\/[a-f0-9]{64}\.webp$/.test(path)||['/privacidade','/termos','/privacidade.html','/termos.html','/index.html','/index'].includes(path);
 }
 export async function onRequest(context){
  const {request,next}=context,url=new URL(request.url),path=url.pathname;
  let response;
  if(!publicPath(path))response=new Response('Página não encontrada.',{status:404,headers:{'Content-Type':'text/plain; charset=utf-8'}});
- else if(['/index.html','/index','/privacidade.html','/termos.html'].includes(path)){
+ else if(productPaths.has(path)&&path.endsWith('.html')){
+  url.pathname=path.slice(0,-5);response=new Response(null,{status:308,headers:{Location:url.href}});
+ }else if(['/index.html','/index','/privacidade.html','/termos.html'].includes(path)){
   url.pathname=path.startsWith('/index')?'/':path.replace(/\.html$/,'');response=new Response(null,{status:308,headers:{Location:url.href}});
  }else try{
   response=['/privacidade','/termos'].includes(path)?await institutional(context):await next();

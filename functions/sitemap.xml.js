@@ -4,7 +4,7 @@ function esc(v) {
 
 export async function onRequestGet({ env, request }) {
   const origin = new URL(request.url).origin;
-  const urls = [`${origin}/`, `${origin}/links`, `${origin}/guia`, `${origin}/privacidade`, `${origin}/termos`];
+  const urls = [`${origin}/`, `${origin}/links`, `${origin}/guia`, `${origin}/privacidade`, `${origin}/termos`,`${origin}/produto/samsung-windfree`,`${origin}/produto/redmi-buds-6-play`,`${origin}/produto/apple-usbc-20w`];
   if (env.TRAFFIC_DB) {
     try {
       const rows = await env.TRAFFIC_DB.prepare('SELECT slug,updated_at FROM seo_guides ORDER BY updated_at DESC LIMIT 250').all();
