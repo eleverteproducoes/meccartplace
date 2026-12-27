@@ -61,7 +61,7 @@ async function validSessionToken(token, secret) {
     const ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), fromBase64Url(sig), encoder.encode(payload));
     if (!ok) return false;
     const data = JSON.parse(new TextDecoder().decode(fromBase64Url(payload)));
-    return Number.isFinite(data?.exp) && data.exp > Date.now();
+    return Number.isFinite(data?.exp) && data.exp > Date.now() && typeof data.id==='string' ? data : false;
   } catch {
     return false;
   }
@@ -215,7 +215,18 @@ function securityHeaders(headers, csp) {
   return headers;
 }
 
-export async function onRequest({ request, env, next }) {
+// Only this middleware can issue a one-use grant. JSON fields and agent options
+// cannot reproduce the identity of the object passed through Pages context.data.
+const catalogGrants = new WeakMap();
+
+export function consumeCatalogGrant(grant, db, id, revision) {
+  const decision = catalogGrants.get(grant);
+  catalogGrants.delete(grant);
+  return !!decision && decision.db === db && decision.id === id &&
+    decision.revision === revision && decision.expires > Date.now();
+}
+
+export async function onRequest({ request, env, next, data }) {
   const url = new URL(request.url);
   const path = url.pathname;
   const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
@@ -262,6 +273,25 @@ export async function onRequest({ request, env, next }) {
     return new Response(loginPage({ next: path === '/admin/oauth/callback' ? '/admin/infraestrutura' : safeNext(path + url.search), fields, social }), { status: 401, headers });
   }
 
+  // Bind a single confirmed decision to the signed session, never to Basic or a collector key.
+  if (data && request.method==='POST' && ['/admin/review-data','/admin/erp-data'].includes(path)) {
+    delete data.catalogGrant;
+    delete data.erpApprovalActor;
+    if (request.headers.get('Origin')===url.origin && request.headers.get('Content-Type')==='application/json') {
+      const session=await validSessionToken(readCookie(request, COOKIE_NAME), env.ADMIN_PASSWORD);
+      if (session && path==='/admin/erp-data') {
+        const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode('erp-session:'+session.id)));
+        data.erpApprovalActor='admin-session:'+Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+      } else if (session) {
+        const body=await request.clone().json().catch(()=>null);
+        if (body?.approve===true && !body.action && typeof body.id==='string' &&
+            Number.isSafeInteger(body.revision) && body.revision>=0) {
+          data.catalogGrant=Object.freeze({});
+          catalogGrants.set(data.catalogGrant,{db:env.TRAFFIC_DB,id:body.id,revision:body.revision,expires:session.exp});
+        }
+      }
+    }
+  }
   const response = await next();
   securityHeaders(headers);
   if (response.headers.get('Content-Type')?.includes('text/html')) {

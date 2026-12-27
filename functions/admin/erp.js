@@ -8,7 +8,7 @@ export function onRequestGet() {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/erp.js?v=sync1" defer></script>
+<script src="/assets/erp.js?v=erp-selection-1" defer></script>
 </head><body>${sidebar('/admin/erp')}<main id="admin-content" tabindex="-1">
 <header class="page-header">
   <div><h1>Operação ERP</h1><p>Controle técnico de sincronização D1, regras operacionais, ordens de serviço e decisões. Aprovar aqui não publica nas redes.</p></div>
@@ -45,6 +45,8 @@ ${workspaceLinks([['erp-sync-tab', 'Preços e sync'], ['erp-policies-tab', 'Regr
 
 <section id="erp-decisions-tab" class="card panel">
   <div class="panel-header"><h2>Revisão de decisões</h2></div>
+  <p>Somente as cotações marcadas serão aprovadas. Confira o anúncio, o valor e a data.</p>
+  <button type="button" id="erp-approve-all" class="btn btn-success btn-sm mb-3" disabled>Aprovar selecionadas (0)</button>
   <div class="table-responsive"><table class="table table-vcenter"><thead><tr><th>Agente</th><th>Alvo</th><th>Decisão</th><th>Situação</th><th></th></tr></thead><tbody id="erp-decisions"></tbody></table></div>
 </section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });

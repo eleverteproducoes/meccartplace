@@ -117,6 +117,9 @@ export async function onRequestPost({ request, env }) {
     try{await ensureCampaignPace(env.TRAFFIC_DB);}
     catch{return Response.json({error:'Limites de campanha indisponíveis. Nenhuma ação foi executada.'},{status:503});}
   }
+  if (['run','agent_task','import_link'].includes(body.action) &&
+      ['approve','catalogGrant','apply','pending','autopilot'].some(key=>Object.hasOwn(body,key)))
+    return Response.json({error:'Confirme a proposta individual na fila de revisão.'},{status:403});
   if (body.action === 'run') {
     const ids = body.id === 'all' ? AGENT_DEFS.map((a) => a.id) : [body.id];
     for (let i = 0; i < ids.length; i += 3) {

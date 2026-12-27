@@ -18,7 +18,7 @@ async function handle({env,request}){
   if(!p||seen.has(p.id)||!Number.isSafeInteger(i.amount)||i.amount<1||i.amount>100000000||
     (a!=null&&(typeof a!=='object'||Array.isArray(a)||a.partner&&a.partner!==partnerOf(p.link))))return reply({error:'Confira produto, link, parceiro e preço em centavos.'},400);
   seen.add(p.id);
-  rows.push(...priceStatements(db,p,i.amount,partnerOf(p.link),'win-collector',now,a));
+  rows.push(...priceStatements(db,p,i.amount,partnerOf(p.link),'win-collector',now,a,true));
  }
  await ensureErp(db);
  await db.batch([...rows,syncEvent(db,"windows",items.length)]);

@@ -1,3 +1,4 @@
+import { catalogChangeKinds } from '../../assets/decision-model.js';
 import { EDITORIAL_WAITING } from '../../lib/organic-editorial.js';
 import { tickAutomaticVitrine } from '../../lib/automatic-publication.js';
 import { ensureCampaignPace, paceError } from '../../lib/campaign-pace.js';
@@ -24,7 +25,7 @@ export async function onRequestGet({env,request}){
  }catch{return json({error:'Fila de revisão indisponível.'},503);}
 }
 
-export async function onRequestPost({request,env}){
+export async function onRequestPost({request,env,data}){
  if(request.headers.get('Origin')!==new URL(request.url).origin||request.headers.get('Content-Type')!=='application/json')
   return json({error:'Origem ou formato inválido.'},403);
  const body=await request.json().catch(()=>null);
@@ -75,6 +76,10 @@ export async function onRequestPost({request,env}){
  if(typeof body?.id!=='string'||body.id.length>128||typeof body.approve!=='boolean'||(body.revision!==undefined&&(!Number.isSafeInteger(body.revision)||body.revision<0)))
   return json({error:'Decisão inválida.'},400);
  const db=env.TRAFFIC_DB;
+ if(body.approve && !data?.catalogGrant){
+  const item=await db.prepare('SELECT kind FROM ai_proposals WHERE id=?').bind(body.id).first();
+  if(catalogChangeKinds.includes(item?.kind))return json({error:'Entre no painel e confirme a revisão atual.'},403);
+ }
  let attempt, key, done=false, expectedProposal;
  try{
   if(new URL(request.url).origin===REVIEW_PREVIEW){
@@ -94,7 +99,7 @@ export async function onRequestPost({request,env}){
   }
   const preview=new URL(request.url).origin===REVIEW_PREVIEW;
   const autoVitrine=preview&&body.approve&&body.autoVitrine===true&&['organic_editorial','campaign_draft'].includes(expectedProposal?.kind);
-  done=await reviewAgentUpdate(env,body.id,body.approve,{expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine,feedback:body.mayaFeedback});
+  done=await reviewAgentUpdate(env,body.id,body.approve,{catalogGrant:data?.catalogGrant,expectedRevision:body.revision,expectedProposal,allowOrganic:preview,autoVitrine,feedback:body.mayaFeedback});
   if(!done)return json({error:'Item já revisado ou indisponível.'},409);
   const item=await env.TRAFFIC_DB.prepare('SELECT status, detail FROM ai_proposals WHERE id=?').bind(body.id).first();
   const waiting=item?.detail===EDITORIAL_WAITING;
