@@ -1,11 +1,44 @@
 ﻿import {setupAlerts} from './price-alerts.js';
 const timers=new WeakMap();
+const expiryPreview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+const priceDeadlines=new Map();
+const radarValidity=r=>expiryPreview&&r?.source==='official'?3600000:86400000;
+function cancelExpiry(node){
+ clearTimeout(timers.get(node));timers.delete(node);priceDeadlines.delete(node);
+}
+function expireDue(){
+ const now=Date.now();let changed=false;
+ for(const [node,entry] of [...priceDeadlines]){
+  if(now<entry.deadline)continue;
+  cancelExpiry(node);entry.expire();changed=true;
+ }
+ if(changed){comparison.recheck?.();alerts.recheck?.();}
+ return changed;
+}
+function watchExpiry(node,deadline,expire){
+ cancelExpiry(node);
+ if(!expiryPreview){timers.set(node,setTimeout(expire,Math.max(0,deadline-Date.now())));return}
+ if(!Number.isFinite(deadline))return;
+ const entry={deadline,expire};priceDeadlines.set(node,entry);
+ const tick=()=>{
+  if(priceDeadlines.get(node)!==entry)return;
+  if(Date.now()>=deadline)expireDue();
+  else timers.set(node,setTimeout(tick,deadline-Date.now()+1));
+ };
+ timers.set(node,setTimeout(tick,Math.max(0,deadline-Date.now()+1)));
+}
+function hideExpiredPrice(node){
+ node.hidden=true;if(expiryPreview)node.textContent='';
+}
+function resumePrices(){
+ if(!expireDue()){comparison.recheck?.();alerts.recheck?.();}
+}
 let busy=false;
 const alerts=setupAlerts(refresh);
 async function refresh(){
   if(busy)return;
   busy=true;
-  try{await updateOffers();}catch{comparison.refresh(null);alerts.update();document.querySelectorAll('.radar-data').forEach(n=>renderRadar(n,null,null,true));}
+  try{await updateOffers();}catch{if(expiryPreview)expireDue();comparison.refresh(null);alerts.update();document.querySelectorAll('.radar-data').forEach(n=>renderRadar(n,null,null,true));}
   finally{busy=false;}
 }
 async function updateOffers() {
@@ -27,9 +60,9 @@ async function updateOffers() {
     if(panel)renderRadar(panel,radar?.[card.dataset.product],button?.getAttribute('href'),radar==null);
     const box=card.querySelector('.buy-verdict');
     const verdict=verdicts?.[card.dataset.product];
-    if(detail){clearTimeout(timers.get(detail));detail.hidden=true;}
+    if(detail){cancelExpiry(detail);detail.hidden=true;}
     if(box){
-      clearTimeout(timers.get(box));
+      cancelExpiry(box);
       box.dataset.kind='pending';
       box.querySelector('strong').textContent='Em análise';
       box.querySelector('.verdict-reason').textContent='Ainda não há dados confirmados suficientes para orientar a compra deste anúncio.';
@@ -44,24 +77,26 @@ async function updateOffers() {
         meta.hidden=true;
         meta.textContent='';
       };
-      const ttl=verdict.expires-Date.now();
+      const deadline=expiryPreview?Math.min(verdict.expires,verdict.checked+86400000):verdict.expires;
+      const ttl=deadline-Date.now();
       if(verdict.kind==='pending')reason.textContent=verdict.reason;
-      else if(ttl>0 && ttl<=86400000){
+      else if(ttl>0 && ttl<=86400000 && (!expiryPreview||Number.isFinite(verdict.checked)&&verdict.checked<=Date.now())){
         box.dataset.kind=verdict.kind;
         title.textContent=verdict.title;
         reason.textContent=verdict.reason;
         meta.textContent='Score '+verdict.score+'/100 · Conferência manual em '+time.format(verdict.checked)+' (Brasília).';
         meta.hidden=false;
-        timers.set(box,setTimeout(expire,ttl));
+        watchExpiry(box,deadline,expire);
       }else expire();
     }
     const proof = card.querySelector('.offer-proof');
     const r = radar?.[card.dataset.product];
     const now = Date.now();
     const radarFresh = Boolean(button && r && r.link === button.getAttribute('href')
-      && Number.isFinite(r.checked) && r.checked <= now && (now - r.checked) < 86400000
+      && Number.isFinite(r.checked) && r.checked <= now && (now - r.checked) < radarValidity(r)
       && !r.changed && r.available !== false && Number.isFinite(r.amount) && r.amount > 0);
     if (proof) {
+      if(expiryPreview)cancelExpiry(proof);
       proof.hidden = true;
       proof.textContent = '';
       delete proof.dataset.tone;
@@ -79,6 +114,7 @@ async function updateOffers() {
           proof.textContent = `Conferido em ${time.format(r.checked)}`;
         }
         proof.hidden = false;
+        if(expiryPreview)watchExpiry(proof,r.checked+radarValidity(r),()=>{hideExpiredPrice(proof);delete proof.dataset.tone});
       }
     }
     if (detail && button && offer && Number.isFinite(offer.price) && offer.price > 0
@@ -88,7 +124,7 @@ async function updateOffers() {
         detail.textContent = currency.format(offer.price) + ' · Verificado em '
           + time.format(offer.checkedAt) + ' · Sem frete';
         detail.hidden = false;
-        timers.set(detail, setTimeout(() => { detail.hidden = true; }, remaining));
+        watchExpiry(detail,offer.checkedAt+3600000,()=>hideExpiredPrice(detail));
         return;
       }
     }
@@ -96,15 +132,21 @@ async function updateOffers() {
       detail.textContent = currency.format(r.amount / 100) + ' · Conferido em '
         + time.format(r.checked) + ' · Sem frete';
       detail.hidden = false;
+      if(expiryPreview)watchExpiry(detail,r.checked+radarValidity(r),()=>hideExpiredPrice(detail));
     }
   });
 }
 
 const comparison=setupComparison();
+if(expiryPreview){
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumePrices()});
+ window.addEventListener('focus',resumePrices);
+ window.addEventListener('pageshow',resumePrices);
+}
 refresh();
 
 function renderRadar(root,r,link,failed){
- clearTimeout(timers.get(root));
+ cancelExpiry(root);
  root.replaceChildren();
  const add=(tag,cls,text)=>{
   const el=document.createElement(tag);el.className=cls;el.textContent=text;root.append(el);return el;
@@ -116,7 +158,7 @@ function renderRadar(root,r,link,failed){
   add('span','radar-range','Sem preço confirmado para este anúncio. Confira o vendedor, o frete e o valor final na loja.');
   return;
  }
- const ttl=r.checked+86400000-Date.now(),fresh=ttl>0&&ttl<=86400000;
+ const validity=radarValidity(r),ttl=r.checked+validity-Date.now(),fresh=ttl>0&&ttl<=validity;
  const trust=fresh&&!r.changed?r.trust:null;
  const status=!fresh?'Cotação vencida':r.changed?'Preço em revisão':r.available===false?'Produto indisponível':fmt(r.amount);
  add('strong','radar-price',status);
@@ -137,7 +179,7 @@ function renderRadar(root,r,link,failed){
  for(const [t,v] of r.points){
   const line=document.createElement('div');line.textContent=date(t)+' · '+fmt(v);details.append(line);
  }
- if(fresh)timers.set(root,setTimeout(()=>renderRadar(root,r,link,false),ttl));
+ if(fresh)watchExpiry(root,r.checked+validity,()=>renderRadar(root,r,link,false));
 }
 
 function setupComparison(){
@@ -175,7 +217,7 @@ function setupComparison(){
   const details=chosen.map(card=>{
    const link=card.querySelector('.product-button').getAttribute('href');
    const r=radar?.[card.dataset.product];
-   const ok=r?.link===link&&r.checked<=now&&now-r.checked<86400000&&!r.changed&&r.available!==false;
+   const ok=r?.link===link&&r.checked<=now&&now-r.checked<radarValidity(r)&&!r.changed&&r.available!==false;
    return {card,r,ok};
   });
   for(const [label,get] of [
@@ -191,13 +233,13 @@ function setupComparison(){
    for(const d of details){const cell=make('div','');cell.append(get(d));row.append(cell)}
    area.append(make('h3',label),row);
   }
-  timer=setTimeout(render,Math.min(60000,...details.filter(d=>d.ok).map(d=>d.r.checked+86400000-now+5)));
+  timer=setTimeout(render,Math.min(60000,...details.filter(d=>d.ok).map(d=>d.r.checked+radarValidity(d.r)-now+5)));
  }
  selectors[0].onchange=()=>{match();render()};
  selectors[1].onchange=render;
  open.onclick=()=>{dialog.showModal();render()};
  close.onclick=()=>dialog.close();
  dialog.onclose=()=>clearTimeout(timer);
- return {refresh(next){radar=next;if(dialog.open)queueMicrotask(render)}};
+ return {refresh(next){radar=next;if(dialog.open)queueMicrotask(render)},recheck(){if(dialog.open)render()}};
 }
 

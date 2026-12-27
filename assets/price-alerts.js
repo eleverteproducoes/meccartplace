@@ -129,7 +129,7 @@ export function setupAlerts(refresh){
   setInterval(poll,30000);
   load();
   render();
-  return {update(offers={},verdicts={}){
+  return {recheck:render,update(offers={},verdicts={}){
     for(const [id,p] of products){p.offer=offers[id];p.verdict=verdicts[id];}
     lastRefresh=Date.now();
     render();

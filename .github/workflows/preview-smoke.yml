@@ -59,3 +59,6 @@ jobs:
 
       - name: Validar catálogo por produto e isolamento de rascunho
         run: node --test tests/catalog-panel.test.mjs && node tests/catalog-panel.browser.mjs
+
+      - name: Conferir expiração da vitrine com relógio e retomada simulados
+        run: node tests/store-price-expiry.browser.mjs
