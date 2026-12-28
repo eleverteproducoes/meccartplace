@@ -182,6 +182,9 @@ function start(){
   }
  }
  function render(){
+  for(const a of document.querySelectorAll('.obs-navlink,.obs-mobile a')){
+   if(matches(a.getAttribute('href')))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+  }
   close();const p=location.pathname.replace(/\/$/,'');const hash=location.hash;const key=p+hash+location.search;
   if(key===mounted)return;mounted=key;ws.replaceChildren();ws.remove();document.body.classList.remove('obs-focus');
   let fn;

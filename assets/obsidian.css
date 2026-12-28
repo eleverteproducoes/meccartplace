@@ -65,7 +65,7 @@ html.obs-theme[data-bs-theme] {
 .obs-theme .obs-secondary {background:transparent;color:var(--accent-gold);border:1px solid var(--border)}
 .obs-theme .obs-card details {flex:1 0 100%;border-top:1px solid var(--border);padding-top:10px}
 .obs-theme .obs-card summary,.obs-theme .obs-box summary {cursor:pointer;color:var(--accent-gold);font-size:14px}
-.obs-theme .obs-workspace :is(.obs-card details,.obs-box) {background:transparent;border-radius:0;margin-top:0;padding:10px 0 0}
+.obs-theme .obs-workspace .obs-card details {background:transparent;border-radius:0;margin-top:0;padding:10px 0 0}
 .obs-theme .obs-workspace .obs-box {padding:19px;border-radius:12px;background:var(--bg-card)}
 .obs-theme .obs-workspace summary {background:transparent!important;color:var(--accent-gold)!important}
 .obs-theme .obs-detail-row {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;overflow-wrap:anywhere}
