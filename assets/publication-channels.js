@@ -70,7 +70,7 @@ if(desk){
     if(action==='record'){
      status.textContent='Envio manual registrado no painel; não confirma publicação na rede.';row=null;
     }else{
-     const content=[data.caption,data.url].filter(Boolean).join('\n\n');
+     const content=[data.caption,data.caption?.includes(data.url)?'':data.url].filter(Boolean).join('\n\n');
      try{await navigator.clipboard.writeText(content);status.textContent='Legenda e link conferido copiados.';}
      catch{fallback.value=content;fallback.hidden=false;fallback.select();status.textContent='Selecione e copie a legenda com o link.';}
     }

@@ -1,3 +1,4 @@
+import { whatsappRedirectUrl, trackedWhatsappCaption } from '../../lib/traffic-redirect.js';
 import { MANUAL_CHANNELS } from '../../lib/social-send-lock.js';
 import { approveExistingVitrine, automaticPublicationSummary } from '../../lib/automatic-publication.js';
 import { ensureBrandSelection } from '../../lib/brand-selection.js';
@@ -30,7 +31,13 @@ export async function onRequestPost({env,request}){
    const result=await approveExistingVitrine(env.TRAFFIC_DB,{id:body.id,version:body.version,url:body.url});
    return result?reply(result):reply({error:'A revisão ou o link mudou, ou esta versão já foi publicada na vitrine.'},409);
   }
-  const packet=await prepareReviewPublication(env.TRAFFIC_DB,body.id,body.version,{record:body.action==='record',channel:body.channel});
+  const track=body.action==='prepare'&&body.channel==='whatsapp';
+  const packet=await prepareReviewPublication(env.TRAFFIC_DB,body.id,body.version,{record:body.action==='record',channel:body.channel,includeTraffic:track});
+  if(track&&packet){
+   const tracked=await whatsappRedirectUrl(LINK_GUARD_PREVIEW,'review',body.id,body.version,packet);
+   if(!tracked)return reply({error:'Não foi possível validar o link rastreado.'},409);
+   return reply({...packet,caption:trackedWhatsappCaption(packet.caption,packet.url,tracked),url:tracked});
+  }
   return packet?reply(packet):reply({error:'Confira se a versão está liberada para este canal e se já existe um envio.'},409);
  }catch{return reply({error:'Não foi possível verificar a publicação.'},503);}
 }

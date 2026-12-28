@@ -1,9 +1,18 @@
 import { readSite } from '../../lib/site.js';
+import { sourceSummary } from '../../lib/traffic-source.js';
 const periods = new Map([['1', [60, 5]], ['6', [360, 15]], ['24', [1440, 60]]]);
 
 export async function onRequestGet({ request, env }) {
   if (!env.TRAFFIC_DB) return Response.json({ error: 'Banco de tráfego ainda não vinculado.' }, { status: 503 });
-  const period = new URL(request.url).searchParams.get('hours') ?? '24';
+  const query=new URL(request.url).searchParams;
+  if(query.get('sources')==='7'){
+   try{
+    const [summary,site]=await Promise.all([sourceSummary(env.TRAFFIC_DB),readSite(env.TRAFFIC_DB)]);
+    const products=site.products.map(({id,name})=>({id,name}));
+    return Response.json({...summary,products,updatedAt:Date.now()},{headers:{'Cache-Control':'no-store'}});
+   }catch{return Response.json({error:'A atribuição está temporariamente indisponível.'},{status:503,headers:{'Cache-Control':'no-store'}});}
+  }
+  const period = query.get('hours') ?? '24';
   if (!periods.has(period)) return Response.json({ error: 'Período inválido.' }, { status: 400 });
 
   const [duration, interval] = periods.get(period);

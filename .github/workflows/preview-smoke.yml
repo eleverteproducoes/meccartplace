@@ -68,3 +68,6 @@ jobs:
 
       - name: Validar seleção explícita de cotações ERP
         run: node tests/erp-price-review.browser.mjs
+
+      - name: Validar atribuição por canal em navegador sem rede externa
+        run: node tests/traffic-sources.browser.mjs

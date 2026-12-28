@@ -76,6 +76,7 @@ ${preview ? '<link rel="stylesheet" href="/assets/affiliate-overview.css"><scrip
 ${preview ? '<script type="module" src="/assets/admin-workdesk.js"></script>' : ''}
 <script src="/assets/operation-audit.js" type="module"></script>
 <script src="/assets/admin.js" defer></script>
+<script type="module" src="/assets/traffic-sources-panel.js"></script><link rel="stylesheet" href="/assets/traffic-sources-panel.css">
 <script src="/assets/operator-queue.js" type="module"></script>
 <script src="/assets/admin-funnel.js" defer></script><script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
@@ -223,6 +224,11 @@ ${preview?`      <div class="clean-card-actions"><button id="audit-toggle" class
       <svg id="activity" viewBox="0 0 720 252" role="img" aria-label="Evolução de visualizações e cliques"></svg>
     </div>
     <p id="empty-chart" hidden>Nenhuma atividade registrada neste período.</p>
+  </section>
+  <section class="card panel" id="traffic-sources-panel" data-workspace-for="trafego" aria-labelledby="traffic-sources-title">
+    <div class="panel-header"><div><h2 id="traffic-sources-title">Origem dos cliques · últimos 7 dias</h2><p>Cliques de saída em ofertas, não vendas nem pessoas únicas.</p></div><button class="btn btn-outline-secondary" type="button" id="traffic-sources-refresh">Atualizar canais</button></div>
+    <p id="traffic-sources-status" role="status">Atribuição ainda não consultada.</p>
+    <div id="traffic-sources-grid" class="traffic-sources-grid"></div>
   </section>
   <div class="distribution" data-workspace-for="produtos">
     <section class="card panel"><h2>Cliques por produto</h2><div id="product-pie" class="pie"></div></section>

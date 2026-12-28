@@ -1,3 +1,4 @@
+import { whatsappRedirectUrl } from '../../lib/traffic-redirect.js';
 import { ensureBrandSelection } from '../../lib/brand-selection.js';
 import { LINK_GATE_ERROR, LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { publicationHandoff, recordManualPublication } from '../../lib/publication-handoff.js';
@@ -20,7 +21,10 @@ export async function onRequestPost({ env,request }) {
     if(origin===LINK_GUARD_PREVIEW)await ensureBrandSelection(env.TRAFFIC_DB);
     const result = action === 'record_published'
       ? await recordManualPublication(env.TRAFFIC_DB,id,version,origin)
-      : await publicationHandoff(env.TRAFFIC_DB,id,version,origin);
+      : await publicationHandoff(env.TRAFFIC_DB,id,version,origin,{includeTraffic:origin===LINK_GUARD_PREVIEW});
+    if(action==='prepare'&&result?.affiliateVerified){
+      result.whatsappUrl=await whatsappRedirectUrl(origin,'creative',id,version,{...result,url:result.shareUrl});
+    }
     return result ? json(action === 'prepare' ? {packet:result} : {ok:true})
       : json({error:origin===LINK_GUARD_PREVIEW?LINK_GATE_ERROR+' Confira também a versão aprovada, as fotos e se as informações batem com a cotação oficial atual.':'Confira a aprovação atual, as fotos da biblioteca, a cotação e a campanha.'},409);
   } catch {

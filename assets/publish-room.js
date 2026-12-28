@@ -549,7 +549,11 @@
     try {
       const {packet} = await handoffRequest('prepare',handoffPacket.id,handoffPacket.version);
       if (ticket !== handoffTicket) return;
-      await navigator.clipboard.writeText(packet.caption + '\n\n' + packet.shareUrl);
+      if(packet.channel==='whatsapp'&&location.origin==='https://feature-control-theme.meccartplace.pages.dev'){
+        if(!packet.whatsappUrl)throw Error('Não foi possível validar o link rastreado do WhatsApp.');
+        const text=packet.caption.split(packet.shareUrl).join(packet.whatsappUrl);
+        await navigator.clipboard.writeText(text.includes(packet.whatsappUrl)?text:text+'\n\n'+packet.whatsappUrl);
+      }else await navigator.clipboard.writeText(packet.caption + '\n\n' + packet.shareUrl);
       $('pub-handoff-status').textContent = 'Legenda aprovada e link copiados.';
     } catch (error) {
       if (ticket !== handoffTicket) return;
@@ -771,8 +775,13 @@
     $('pub-dl-story').onclick = downloadStoryPng;
     $('pub-dl-reel').onclick = downloadReelWebm;
     const previewRelease=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
-    async function verifiedText(id,version){
+    async function verifiedText(id,version,whatsapp=false){
       const {packet}=await handoffRequest('prepare',id,version);
+      if(whatsapp){
+        if(!packet.whatsappUrl)throw Error('Não foi possível validar o link rastreado do WhatsApp.');
+        const caption=packet.caption.split(packet.shareUrl).join(packet.whatsappUrl);
+        return caption.includes(packet.whatsappUrl)?caption:caption+'\n\n'+packet.whatsappUrl;
+      }
       return packet.caption+'\n\n'+packet.shareUrl;
     }
     $('pub-copy-caption').onclick = async () => {
@@ -796,7 +805,7 @@
     if ($('pub-copy-whatsapp')) {
       $('pub-copy-whatsapp').onclick = async () => {
         try {
-          await navigator.clipboard.writeText(previewRelease?await verifiedText(state.currentCreativeId,state.currentVersion):buildWhatsappBlast(getFormCreative()));
+          await navigator.clipboard.writeText(previewRelease?await verifiedText(state.currentCreativeId,state.currentVersion,true):buildWhatsappBlast(getFormCreative()));
           window.adminFeedback.set('pub-status', previewRelease?'Legenda aprovada e link conferido copiados.':'Disparo de WhatsApp copiado com link UTM!', 'success');
         } catch (error) {
           window.adminFeedback.set('pub-status', error.message || 'Erro ao copiar.', 'error');
@@ -809,7 +818,7 @@
           if(previewRelease){
             if(!handoffPacket)throw Error('Prepare a versão aprovada primeiro.');
             const packet=handoffPacket;
-            const content=await verifiedText(packet.id,packet.version);
+            const content=await verifiedText(packet.id,packet.version,true);
             if(handoffPacket!==packet)return;
             await navigator.clipboard.writeText(content);
             window.adminFeedback.set('pub-handoff-status','Legenda aprovada e link conferido copiados.','success');

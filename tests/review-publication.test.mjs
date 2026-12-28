@@ -311,3 +311,23 @@ test('Versão da Maya não promete mídia ou formato que não foi salvo',async()
  assert.equal(v.feed,undefined);
  assert.deepEqual(previewFormats({kind:'organic_editorial'},p,''),{});
 });
+
+test('WhatsApp click revalidates the exact real review and current link before redirect',async()=>{
+ const {db,sql,add}=await fixture();
+ const {publicationFingerprint}=await import('../lib/review-publication.js');
+ const {whatsappRedirectUrl}=await import('../lib/traffic-redirect.js');
+ const {handleRedirect}=await import('../functions/ir.js');
+ await add(old,true);
+ assert.ok(await confirm(db));
+ const version=await publicationFingerprint(old);
+ const packet=await prepareReviewPublication(db,old.id,version,{channel:'whatsapp',includeTraffic:true});
+ const tracked=await whatsappRedirectUrl(LINK_GUARD_PREVIEW,'review',old.id,version,packet);
+ assert.ok(tracked);
+ const headers={'Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document','Sec-Fetch-User':'?1'};
+ let writes=0;
+ const click=()=>handleRedirect({env:{TRAFFIC_DB:db},request:new Request(tracked,{headers})},{write:async(db,id,options)=>{assert.equal(id,product.id);assert.equal(options.src,'whatsapp');writes++;}});
+ const r=await click();assert.equal(r.status,303);assert.equal(r.headers.get('Location'),product.link);assert.equal(writes,1);
+ await add(fresh,true);
+ assert.equal((await click()).status,409);assert.equal(writes,1);
+ sql.close();
+});

@@ -1,0 +1,8 @@
+.traffic-sources-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.traffic-source-card{border:1px solid var(--tblr-border-color,#ddd);border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.traffic-source-card h3{font-size:14px;margin:0 0 8px}
+.traffic-source-card strong{font-size:24px;font-variant-numeric:tabular-nums}
+.traffic-source-card ol{margin:10px 0 0;padding-left:20px;font-size:13px}
+.traffic-source-card p{margin:10px 0 0;font-size:13px}
+@media(max-width:760px){.traffic-sources-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.traffic-source-card{padding:10px}}
+@media(max-width:360px){.traffic-sources-grid{grid-template-columns:1fr}}

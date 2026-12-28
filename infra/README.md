@@ -74,3 +74,44 @@ Business Suite para publicação manual. Instagram mantém os modos de escopo m�
 (leitura/comentários e publicação separada) e as validações de conta/estado existentes.
 Confirme em Redes e conexões que o ID numérico de `instagram_business_account` é o
 mesmo de `instagram_inbox_settings.account`. Não exponha credenciais ou tokens.
+
+## Atribuição por origem (Commit 2)
+
+A migration é aditiva e idempotente, sem alterar a tabela `traffic`. Não renomeie
+nem recalcule os registros antigos: a origem antiga não é conhecida.
+No Windows, após aprovação de cada ambiente, faça backup do D1 correspondente
+fora do repositório, confirme o vínculo TRAFFIC_DB e execute apenas seu comando.
+
+**Preview (somente após autorização):**
+
+```powershell
+npx.cmd wrangler d1 execute meccartplace-preview --remote --file=./infra/002-traffic-sources-preview.sql
+```
+
+**Produção (aprovação independente; nunca durante teste Preview):**
+
+```powershell
+npx.cmd wrangler d1 execute meccartplace-traffic --remote --file=./infra/002-traffic-sources-production.sql
+```
+
+As migrations são iguais por construção e contêm apenas CREATE TABLE IF NOT EXISTS.
+Se a tabela nova faltar, o endpoint continua gravando os totais antigos.
+A tela Tráfego mostra indisponibilidade da atribuição, sem fingir que ela é zero.
+Os registros anteriores à migration ficam sem origem, não classificados como diretos.
+O resumo de sete dias só consulta quando aberto ou ao atualizar, não a cada 15 segundos.
+
+Exemplos para compartilhar (em produção somente após implantação autorizada):
+`/links?src=ig_reels`, `/links?src=ig_stories`, `/links?src=bio`,
+`/guia?src=guia`, `/produto/redmi-buds-6-play?src=whatsapp`.
+A origem é preservada entre páginas internas; a URL externa de afiliado não é modificada.
+Campanhas antigas e UTM continuam sendo aceitos; UTM de rede genérica sem formato
+não comprova Reel/Story. Cliques sem origem conhecida não viram cliques de um canal.
+O canal é sinal de entrada por link, não identidade da pessoa nem prova de venda.
+
+No Preview, o botão de copiar WhatsApp usa /ir com ID, versão e uma impressão
+do anúncio exato aprovado. Nunca aceita uma URL externa fornecida pelo visitante.
+No clique, revalida campanha, revisão, produto e destino, registra src=whatsapp
+e redireciona ao afiliado original. Robôs e prévias sem navegação humana não
+contam como cliques; navegadores que não sinalizam a interação exibem um botão
+explícito. Se a versão ou anúncio mudar, bloqueia o redirecionamento. Não envia
+mensagem nem publica na rede automaticamente.

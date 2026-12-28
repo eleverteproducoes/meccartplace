@@ -1,26 +1,31 @@
-const params = new URLSearchParams(location.search);
-const campaignParam = params.get('mc_campaign');
-const utmSource = (params.get('utm_source') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
-const trackedCampaign = /^c-[a-f0-9]{24}$/.test(campaignParam || '') ? campaignParam : null;
-const explicitPreviewTest=location.hostname==='feature-control-theme.meccartplace.pages.dev'&&/^(qa|teste|smoke)$/.test(utmSource);
-function recordTraffic(event,campaign=trackedCampaign) {
-  if(explicitPreviewTest)return;
-  const suffix = campaign ? '|' + campaign : (utmSource ? '|utm_' + utmSource : '');
-  navigator.sendBeacon('/api/traffic', event + suffix);
+import { internalTrafficHref, previewQA, supportedAffiliateUrl, trafficContext, trafficPayload, validTrafficCampaign, validTrafficProduct } from './traffic-source.js';
+const context=trafficContext(location.href);
+const explicitPreviewTest=location.hostname==='feature-control-theme.meccartplace.pages.dev'&&previewQA(context.utm);
+function recordTraffic(event,campaign=context.campaign){
+ if(explicitPreviewTest)return;
+ const body=trafficPayload(event,{...context,campaign});
+ if(!navigator.sendBeacon?.('/api/traffic',body))
+  fetch('/api/traffic',{method:'POST',body,keepalive:true,credentials:'same-origin'}).catch(()=>{});
 }
-
 recordTraffic('view');
-document.querySelectorAll('[data-product] .product-button').forEach(link => {
-  const product = link.closest('[data-product]').dataset.product;
-  link.addEventListener('click', () => recordTraffic(product));
-  link.addEventListener('auxclick', event => {
-    if (event.button === 1) recordTraffic(product);
-  });
-});
 
-document.querySelectorAll('a[data-editorial-campaign][data-editorial-product]').forEach(link=>{
- const {editorialCampaign,editorialProduct}=link.dataset;
- if(!/^c-[a-f0-9]{24}$/.test(editorialCampaign)||!/^[a-z0-9_-]{1,80}$/.test(editorialProduct))return;
- link.addEventListener('click',()=>recordTraffic(editorialProduct,editorialCampaign));
- link.addEventListener('auxclick',event=>{if(event.button===1)recordTraffic(editorialProduct,editorialCampaign);});
-});
+// Preserve the entry source only on internal buying journeys. Never append a
+// parameter to an external affiliate URL or turn navigation into a sale click.
+for(const link of document.querySelectorAll('a[href]')){
+ const href=link.getAttribute('href');
+ if(href&&!href.startsWith('#'))link.setAttribute('href',internalTrafficHref(href,location.href,context));
+}
+const known=new Map([...document.querySelectorAll('a[data-traffic-product][href]')].filter(a=>validTrafficProduct(a.dataset.trafficProduct)&&supportedAffiliateUrl(a.href)).map(a=>[a.href,a.dataset.trafficProduct]));
+function click(event){
+ if(event.defaultPrevented||event.type==='click'&&event.button!==0||event.type==='auxclick'&&event.button!==1)return;
+ const link=event.target.closest?.('a[href]');
+ if(!link||!supportedAffiliateUrl(link.href))return;
+ const id=link.dataset.editorialProduct||link.dataset.trafficProduct||
+  (link.matches('.product-button')?link.closest('[data-product]')?.dataset.product:null)||known.get(link.href);
+ if(!validTrafficProduct(id))return;
+ const editorial=link.dataset.editorialCampaign;
+ if(editorial&&!validTrafficCampaign(editorial))return;
+ recordTraffic(id,editorial||context.campaign);
+}
+document.addEventListener('click',click);
+document.addEventListener('auxclick',click);

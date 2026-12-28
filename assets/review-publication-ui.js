@@ -66,7 +66,7 @@ if(publication){
         const data=await request('prepare',row,'whatsapp');
         const link=URL.parse(data.url||'');
         if(!data.caption||link?.protocol!=='https:')throw Error('A versão não retornou legenda e link válidos para WhatsApp.');
-        const text=data.caption+'\n\n'+link.href;
+        const text=data.caption.includes(link.href)?data.caption:data.caption+'\n\n'+link.href;
         try{
           await navigator.clipboard.writeText(text);
           help.textContent='Legenda e link copiados. Nenhuma mensagem foi enviada.';

@@ -1,3 +1,5 @@
+import { readSite } from '../lib/site.js';
+import { internalTrafficHref, supportedAffiliateUrl, trafficContext } from '../assets/traffic-source.js';
 function sanitizeHtml(html) {
   return String(html || '')
     .replace(/<\s*script\b[^>]*>[\s\S]*?<\/\s*script\s*>/gi, '')
@@ -16,6 +18,9 @@ function esc(v) {
 export async function onRequestGet({ env, request }) {
   const db = env.TRAFFIC_DB;
   const slug = new URL(request.url).searchParams.get('slug') || '';
+  const nonce=crypto.randomUUID().replaceAll('-','');
+  const context=trafficContext(request.url);
+  const internal=href=>internalTrafficHref(href,request.url,context);
   let guide = null;
   let allGuides = [];
 
@@ -35,6 +40,16 @@ export async function onRequestGet({ env, request }) {
     } catch {}
   }
 
+  // Only products explicitly referenced by the saved guide, still visible in the
+  // catalog, are offered here. Keep the exact affiliate URL and never guess one.
+  let productLinks=[];
+  if(guide&&db){
+    try{
+      const ids=JSON.parse(guide.product_ids_json||'[]');
+      const site=await readSite(db);
+      if(Array.isArray(ids))productLinks=site.products.filter(p=>p.visible&&ids.includes(p.id)&&supportedAffiliateUrl(p.link));
+    }catch{}
+  }
   let faqHtml = '';
   let jsonLd = '';
   if (guide) {
@@ -43,7 +58,7 @@ export async function onRequestGet({ env, request }) {
     faq = Array.isArray(faq) ? faq.filter(f => typeof f?.q === 'string' && typeof f.a === 'string') : [];
     if (faq.length) {
       faqHtml = `<section><h2>Perguntas Frequentes</h2>${faq.map((f) => `<details open><summary><strong>${esc(f.q)}</strong></summary><p>${esc(f.a)}</p></details>`).join('')}</section>`;
-      jsonLd = `<script type="application/ld+json">${JSON.stringify({
+      jsonLd = `<script type="application/ld+json" nonce="${nonce}">${JSON.stringify({
         '@context': 'https://schema.org',
         '@type': 'FAQPage',
         mainEntity: faq.map((f) => ({
@@ -79,12 +94,13 @@ details{background:#12141b;border:1px solid #272c38;border-radius:10px;padding:1
 .mini:hover{border-color:#d6b66b}
 </style></head><body><main class="wrap">
 <header>
-  <a href="/" style="font-weight:800;font-size:18px;text-decoration:none;color:#f8fafc">MECCARTPLACE · Guias</a>
-  <a class="btn" href="/">Abrir Vitrine ↗</a>
+  <a href="${esc(internal('/'))}" style="font-weight:800;font-size:18px;text-decoration:none;color:#f8fafc">MECCARTPLACE · Guias</a>
+  <a class="btn" href="${esc(internal('/'))}">Abrir Vitrine ↗</a>
 </header>
 ${guide ? `<article class="card"><h1>${esc(guide.title)}</h1><p style="color:#94a3b8">${esc(guide.summary)}</p>${sanitizeHtml(guide.body_html)}${faqHtml}</article>` : '<div class="card"><h1>Guias Comparativos MECCARTPLACE</h1><p>' + (slug ? 'Este guia não foi encontrado.' : 'Nenhum guia publicado ainda.') + '</p></div>'}
-${allGuides.length ? `<section><h2>Outros Guias</h2><div class="list">${allGuides.map((g) => `<a class="mini" href="/guia?slug=${encodeURIComponent(g.slug)}"><strong>${esc(g.title)}</strong><p style="margin:6px 0 0;color:#94a3b8;font-size:13px">${esc(g.summary)}</p></a>`).join('')}</div></section>` : ''}
-</main></body></html>`;
+${productLinks.length?`<section><h2>Ofertas dos produtos citados</h2><p>Publicidade: podemos receber comissão. Confira preço, estoque e frete na loja.</p><div class="list">${productLinks.map(p=>`<a class="mini" data-traffic-product="${esc(p.id)}" href="${esc(p.link)}" target="_blank" rel="sponsored nofollow noopener">${esc(p.name)} · Ver oferta ↗</a>`).join('')}</div></section>`:''}
+${allGuides.length ? `<section><h2>Outros Guias</h2><div class="list">${allGuides.map((g) => `<a class="mini" href="${esc(internal('/guia?slug='+encodeURIComponent(g.slug)))}"><strong>${esc(g.title)}</strong><p style="margin:6px 0 0;color:#94a3b8;font-size:13px">${esc(g.summary)}</p></a>`).join('')}</div></section>` : ''}
+</main><script src="/assets/traffic.js" type="module" nonce="${nonce}"></script></body></html>`;
 
-  return new Response(html, { status: slug && !guide ? 404 : 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" } });
+  return new Response(html, { status: slug && !guide ? 404 : 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"' 'strict-dynamic'; connect-src 'self'; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" } });
 }
