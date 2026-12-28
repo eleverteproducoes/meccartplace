@@ -33,3 +33,9 @@ node_modules/
 
 # Saídas locais do renderizador de criativos
 criativos-renderizados/
+
+# Artefatos locais/arquivos soltos de operação (não remover automaticamente)
+/deploy .*
+/*.zip
+/dist/
+/.pages-staging/

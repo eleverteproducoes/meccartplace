@@ -38,3 +38,39 @@
 
 - Prepare a configuração equivalente somente após a aprovação explícita para produção. Use um aplicativo, uma conta e uma chave separados para produção. O redirect de produção é `https://meccartplace.pages.dev/admin/oauth/callback`.
 - As credenciais sociais usam uma chave AES-GCM derivada por HKDF de `MELI_TOKEN_KEY`. Preserve a chave do ambiente para manter os vínculos existentes.
+
+## Deploy seguro: Preview / produção
+
+O Preview usa exclusivamente `feature/control-theme` e o alias
+`https://feature-control-theme.meccartplace.pages.dev`. Não usar a branch `preview`
+nem publicar a raiz do checkout: ela pode conter scripts, arquivos privados e backups.
+
+1. Revise `git status --short --branch`, `git diff` e arquivos não rastreados; mova backups
+   confirmados para fora do repo, sem apagar e sem usar `git clean -fdx`.
+2. Faça um commit local da mudança revisada e rode `./deploy-preview.ps1` no PowerShell.
+   Sem parâmetro, só executa testes e constrói uma pasta temporária, que é descartada.
+3. Antes de qualquer push, confirme no Cloudflare Pages que a branch de produção é
+   `main` e que builds automáticos do Preview estão pausados ou usam uma saída
+   de build segura. Um push pode por si só disparar o deploy Git. Não altere a configuração
+   de produção. Confirme também os vínculos D1 e Worker de cada ambiente.
+4. Com autorização explícita, faça `git push origin feature/control-theme` e, se for
+   o fluxo manual, `./deploy-preview.ps1 -Publicar -ConfirmarProducaoMain`. O script só publica o commit confirmado
+   no remoto, depois da confirmação explícita da configuração e da conferência do último deploy de produção em main. Valide hash implantado, /admin/health,
+   login, vitrine, preço e fila de aprovação no Preview, sem testar mutações com dados reais.
+5. Uma promoção posterior a main é uma decisão independente: revisar divergência,
+   testes e migrations; não mesclar nem publicar automaticamente.
+
+O staging usa exclusivamente blobs registrados no commit. A pasta pública contém os
+arquivos de site permitidos, `assets/` e `produto/`; funções e imports são compilados
+fora da pasta pública. ZIPs/backups, .env, dados locais, scripts, infra, testes e Worker
+não fazem parte do upload. Nenhuma mídia de vídeo é colocada no D1.
+
+## Meta: publicar manualmente no Facebook
+
+O modo de autorização e envio direto do Facebook pelo app foi desativado no Preview;
+callbacks antigos de autorização são bloqueados antes da troca de token, e o publicador
+não usa tokens existentes. Não revogamos conexões salvas nem históricos. Use a Meta
+Business Suite para publicação manual. Instagram mantém os modos de escopo mínimo
+(leitura/comentários e publicação separada) e as validações de conta/estado existentes.
+Confirme em Redes e conexões que o ID numérico de `instagram_business_account` é o
+mesmo de `instagram_inbox_settings.account`. Não exponha credenciais ou tokens.

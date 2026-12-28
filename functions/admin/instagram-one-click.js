@@ -1,4 +1,3 @@
-import { facebookOneClick } from '../../lib/facebook-one-click.js';
 import { LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { oneClick } from '../../lib/instagram-one-click.js';
 import { readLimit } from './affiliate-reconciliation.js';
@@ -7,7 +6,8 @@ const hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 async function run(env,options){
  if(!['instagram','facebook'].includes(options.channel)||!valid(options.id)||!hash(options.version)||(options.send&&!hash(options.seen)))return json({status:'blocked',message:'Versão inválida.'},400);
- try{return json(await (options.channel==='facebook'?facebookOneClick:oneClick)(env,options));}
+ if(options.channel==='facebook')return json({status:'blocked',message:'Publicação direta no Facebook desativada. Use a Meta Business Suite manualmente.'},409);
+ try{return json(await oneClick(env,options));}
  catch{return json({status:'uncertain',message:'Não foi possível confirmar o resultado. Confira o histórico e o perfil antes de repetir.'},503);}
 }
 export async function onRequestGet({env,request}){

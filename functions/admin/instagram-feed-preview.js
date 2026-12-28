@@ -10,8 +10,8 @@ const wrap=(content,review,facebook)=>`<!doctype html><html lang="pt-BR"><head><
 <link rel="stylesheet" href="/assets/instagram-feed-preview.css"><link rel="stylesheet" href="/assets/panel-ux.css"><script type="module" src="/assets/panel-ux.js"></script><script type="module" src="/assets/instagram-one-click-ui.js"></script></head>
 <body><main><nav class="panel-guide" data-panel-standalone aria-label="Caminho desta página">
 <a class="btn btn-outline-secondary" href="${esc(channelHref(review,facebook?'facebook':'instagram'))}">Voltar aos canais da Sala</a></nav>
-<h1>${facebook?'Publicação com link no Facebook':'Prévia do Feed do Instagram'}</h1><p class="flag">A prévia não envia nada · A publicação real exige um clique explícito</p>
-<p>${facebook?'A publicação usa a legenda editorial já revisada e o link exato conferido. A Página pode gerar a própria prévia do anúncio.':'Cada prévia usa uma campanha orgânica recém-liberada na vitrine, junto com o link conferido na bio. O cartão da marca não representa uma foto do produto.'}</p>
+<h1>${facebook?'Publicação com link no Facebook':'Prévia do Feed do Instagram'}</h1><p class="flag">${facebook?'Prévia para revisão · Envio manual pela Meta Business Suite':'A prévia não envia nada · A publicação real exige um clique explícito'}</p>
+<p>${facebook?'Revise a legenda editorial e o link exato conferido. A publicação direta pelo app está desativada.':'Cada prévia usa uma campanha orgânica recém-liberada na vitrine, junto com o link conferido na bio. O cartão da marca não representa uma foto do produto.'}</p>
 ${content}</main></body></html>`;
 export async function onRequestGet({request,env}){
  if(!isFeedPreviewOrigin(request.url))return new Response(null,{status:404});

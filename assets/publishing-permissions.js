@@ -1,5 +1,6 @@
 const btn=document.getElementById('pub-meta-check');
 const notices={
+ disabled:'Publicação direta no Facebook desativada. Use a Meta Business Suite manualmente.',
  app:'O aplicativo da Meta ainda não está configurado no Preview.',
  'not-granted':'A Meta não concluiu o consentimento. A conexão anterior foi preservada.',
  'missing-scope':'A Meta não retornou todas as permissões solicitadas. A conexão anterior foi preservada.',
