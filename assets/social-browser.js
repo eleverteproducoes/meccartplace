@@ -9,7 +9,7 @@ const tabs=root.querySelector('.sb-tabs');
 const make=(tag,txt,cls)=>{const n=document.createElement(tag);n.textContent=txt;if(cls)n.className=cls;return n;};
 const route=new URL(location.href);
 const getChannel=()=>selectedChannel(new URL(location.href).searchParams.get('rede'));
-const pageUrl=key=>{const url=new URL(route);url.searchParams.set('rede',key);return url.pathname+url.search;};
+const pageUrl=key=>{const url=new URL(route);url.searchParams.set('rede',key);return url.pathname+url.search+url.hash;};
 let active=getChannel();
 const review=reviewKey(route.searchParams.get('revisao'));
 const version=route.searchParams.get('versao')||'';

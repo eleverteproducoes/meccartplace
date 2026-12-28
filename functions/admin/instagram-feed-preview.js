@@ -7,7 +7,7 @@ const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>
 const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex'};
 const wrap=(content,review,facebook)=>`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${facebook?'Post do Facebook':'Prévia do Instagram'} | MECCARTPLACE</title>
-<link rel="stylesheet" href="/assets/instagram-feed-preview.css"><link rel="stylesheet" href="/assets/panel-ux.css"><script type="module" src="/assets/panel-ux.js"></script><script type="module" src="/assets/instagram-one-click-ui.js"></script></head>
+<link rel="stylesheet" href="/assets/instagram-feed-preview.css"><link rel="stylesheet" href="/assets/panel-ux.css"><script src="/assets/obsidian-init.js"></script><script type="module" src="/assets/panel-ux.js"></script><script type="module" src="/assets/instagram-one-click-ui.js"></script></head>
 <body><main><nav class="panel-guide" data-panel-standalone aria-label="Caminho desta página">
 <a class="btn btn-outline-secondary" href="${esc(channelHref(review,facebook?'facebook':'instagram'))}">Voltar aos canais da Sala</a></nav>
 <h1>${facebook?'Publicação com link no Facebook':'Prévia do Feed do Instagram'}</h1><p class="flag">${facebook?'Prévia para revisão · Envio manual pela Meta Business Suite':'A prévia não envia nada · A publicação real exige um clique explícito'}</p>
