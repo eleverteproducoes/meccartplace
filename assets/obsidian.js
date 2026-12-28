@@ -1,4 +1,5 @@
 import {trafficSources,trafficLabels} from './traffic-source.js';
+import {normalize,attributionHealth,linkAlerts,prioritize,completedSince} from './obsidian-insights-model.js';
 
 const root=document.documentElement;
 if(root.classList.contains('obs-theme')&&!root.classList.contains('obs-embedded')) start();
@@ -22,6 +23,7 @@ function start(){
   spark:'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z',
   shield:'M12 2l9 4v6c0 5-5 9-9 10-4-1-9-5-9-10V6z M8 12l3 3 5-6',
   settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',
+  search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6',
   more:'M4 12h.1 M12 12h.1 M20 12h.1'
  };
  const icon=k=>'<svg class="obs-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+(paths[k]||paths.more)+'"/></svg>';
@@ -34,6 +36,8 @@ function start(){
  }
  const side=el('aside','obs-sidebar');side.setAttribute('aria-label','Menu administrativo');
  const brand=el('a','obs-brand','MECCARTPLACE');brand.href='/admin';brand.append(el('small','','Central de gestão'));side.append(brand);
+ const searchButton=()=>{const b=el('button','obs-search-trigger');b.type='button';b.innerHTML=icon('search');b.append(document.createTextNode('Buscar'));b.onclick=openSearch;b.setAttribute('aria-label','Buscar no painel (Ctrl ou Command + K)');return b;};
+ side.append(searchButton());
  const nav=el('nav');side.append(nav);
  const homeNav=el('div','obs-group');homeNav.append(navLink('Hoje','/admin','home'));nav.append(homeNav);
  for(const group of ['Loja','Dados','Sistema']){
@@ -65,7 +69,7 @@ function start(){
  document.body.append(side,mobile,pop);
  const ws=el('section','obs-workspace');
  let mounted='';
- const heading=(title,subtitle)=>{const h=el('header','obs-heading'),t=el('div');t.append(el('h1','',title),el('p','',subtitle));h.append(t);return h;};
+ const heading=(title,subtitle)=>{const h=el('header','obs-heading'),t=el('div');t.append(el('h1','',title),el('p','',subtitle));h.append(t,searchButton());return h;};
  const link=(txt,url,cls='obs-primary')=>{const a=el('a',cls,txt);a.href=url;return a;};
  const get=async url=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!r.ok)throw Error('Dados indisponíveis');return r.json();};
  const badge=(txt,tone)=>el('span','obs-badge '+tone,txt);
@@ -94,24 +98,41 @@ function start(){
   const c=el('article','obs-card'),i=el('div','obs-card-info');i.append(el('h3','',title));
   if(meta)i.append(el('div','obs-meta',meta));c.append(i,link(action,url));return c;
  }
+ const cache=new Map();
+ function read(url){
+  const old=cache.get(url);if(old&&Date.now()-old.at<60000)return old.promise;
+  const promise=get(url).catch(e=>{cache.delete(url);throw e;});cache.set(url,{at:Date.now(),promise});return promise;
+ }
+ const sources=['/admin/collection-health','/admin/team-data?scope=reviews&view=pending','/admin/erp-data',
+  '/admin/team-data?scope=council','/admin/review-publication','/admin/affiliate-link-guard','/admin/traffic?sources=7'];
+ async function operations(){
+  const settled=await Promise.allSettled(sources.map(read));
+  return settled.map(r=>r.status==='fulfilled'?r.value:undefined);
+ }
+ const productUrl=name=>'/admin/marketing?'+new URLSearchParams({busca:name||''})+'#links-afiliado';
  function home(){
   ws.append(heading('Hoje','Visão geral e ações pendentes'));
-  const counts=el('div','obs-counts'), labels=['Preços a conferir','Aprovação pendente','Prontos para divulgar'];
+  const counts=el('div','obs-counts'),labels=['Preços a conferir','Aprovação pendente','Prontos para divulgar'];
   const urls=['/admin/ofertas#comparativo','/admin/aprovacoes','/admin/publicacao#decisoes-publicacao'];
   const nums=labels.map((label,i)=>{const a=link('',urls[i],'obs-count'),n=el('strong','','—');a.append(n,el('span','',label));counts.append(a);return n;});
-  ws.append(counts,el('h2','obs-section-title','Ações do dia'));
-  const list=el('div','obs-list');list.append(el('p','obs-sub','Carregando pendências…'));ws.append(list);
-  const more=el('details','obs-box');more.style.marginTop='20px';more.append(el('summary','','Outras tarefas'));
-  const tools=el('div','obs-tools');
-  for(const [name,url] of [['Campanhas','/admin/marketing#campanhas'],['Estúdio','/admin/criativos'],['Vitrine de prévias','/admin/criativos#previa-vitrine'],['Redes sociais','/admin/publicacao#previa-redes'],['Prévia Instagram','/admin/publicacao#previa-instagram'],['Revisões','/admin/revisoes#propostas'],['Equipe','/admin/equipe'],['Financeiro','/admin/financeiro'],['Inteligência','/admin/inteligencia']])tools.append(link(name,url,'obs-secondary'));
-  more.append(tools);ws.append(more);
-  Promise.allSettled([get('/admin/collection-health'),get('/admin/team-data?scope=reviews&view=pending'),get('/admin/erp-data'),
-   get('/admin/team-data?scope=council'),get('/admin/review-publication')]).then(async results=>{
+  const next=el('section','obs-next'),other=el('div','obs-list'),alerts=el('section','obs-box obs-insights-box'),daily=el('section','obs-box obs-insights-box');
+  next.append(el('p','obs-sub','Carregando prioridades…'));ws.append(counts,next,el('h2','obs-section-title','Outras ações do dia'),other,alerts,daily);
+  let since=null;
+  try{
+   const key='obs-last-visit',session='obs-visit-baseline';
+   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+   if(sessionStorage.getItem(session)!==day){
+    const previous=Number(localStorage.getItem(key))||0;
+    sessionStorage.setItem(session,day);sessionStorage.setItem(session+':since',String(previous));localStorage.setItem(key,String(Date.now()));
+   }
+   since=Number(sessionStorage.getItem(session+':since'))||null;
+  }catch{}
+  operations().then(async values=>{
    const {buildApprovalOverview}=await import('./approval-overview-model.js');
-   const values=results.map(r=>r.status==='fulfilled'?r.value:undefined);
    const overview=buildApprovalOverview({reviews:values[1],erp:values[2],ceo:values[3]});
    const prices=values[0]?.status==='available'&&Array.isArray(values[0].items)?values[0].items.filter(x=>['failed','never','unverified','over24h'].includes(x.status)):null;
-   const ready=Array.isArray(values[4]?.items)?values[4].items.filter(x=>x.state==='ready'):null;
+   const pubs=Array.isArray(values[4]?.items)?values[4].items:null;
+   const ready=pubs?.filter(x=>x.state==='ready')??null;
    if(prices)nums[0].textContent=prices.length;
    if(ready)nums[2].textContent=ready.length;
    if(overview.rows.length||!overview.partial)nums[1].textContent=String(overview.rows.length)+(overview.partial?'+':'');
@@ -119,17 +140,74 @@ function start(){
    for(const x of prices||[])tasks.push({rank:x.status==='failed'?0:2,title:x.name||x.id,meta:'Preço a conferir · '+(x.status==='failed'?'Falha na coleta':'Sem conferência recente'),url:urls[0]});
    const rank={urgent:0,today:1,blocked:2,later:3};
    for(const x of overview.rows)tasks.push({rank:rank[x.priority]??3,title:x.title,meta:x.kind+' · '+x.status,url:x.href});
-   for(const x of ready||[])if(typeof x.id==='string'&&/^[a-z0-9_-]{1,128}$/i.test(x.id))
-    tasks.push({rank:3,title:x.title||'Material pronto',meta:'Pronto para divulgar',url:'/admin/publicacao?'+new URLSearchParams({revisao:x.id})+'#decisoes-publicacao'});
-   tasks.sort((a,b)=>a.rank-b.rank);
-   const seen=new Set();const unique=tasks.filter(x=>{if(!x.url?.startsWith('/admin/')||seen.has(x.title+'|'+x.url))return false;seen.add(x.title+'|'+x.url);return true;});
-   list.replaceChildren(...unique.slice(0,6).map(x=>card(x.title,x.meta,'Resolver agora',x.url)));
-   if(!unique.length)list.append(el('p','obs-sub',overview.partial||!prices||!ready?'Algumas fontes estão indisponíveis.':'Nenhuma pendência encontrada.'));
-   if(unique.length>6)list.append(link('Ver todas as aprovações',urls[1],'obs-secondary'));
-  }).catch(()=>{
-   fail(list);
-  });
+   for(const x of ready||[])if(/^[a-z0-9_-]{1,128}$/i.test(x.id||''))tasks.push({rank:3,title:x.title||'Material pronto',meta:'Pronto para divulgar',url:'/admin/publicacao?'+new URLSearchParams({revisao:x.id})+'#decisoes-publicacao'});
+   const ordered=prioritize(tasks);
+   next.replaceChildren(el('p','obs-eyebrow','Próxima ação'));
+   if(ordered.length){const x=ordered[0];next.append(el('h2','',x.title),el('p','obs-sub',x.meta),link('Abrir ação',x.url));}
+   else next.append(el('p','obs-sub',overview.partial||!prices||!ready?'Algumas fontes estão indisponíveis.':'Nenhuma pendência encontrada.'));
+   other.replaceChildren(...ordered.slice(1,6).map(x=>card(x.title,x.meta,'Abrir ação',x.url)));
+   if(!other.children.length)other.append(el('p','obs-sub','Nenhuma outra ação disponível.'));
+   if(ordered.length>6)other.append(link('Ver aprovações','/admin/aprovacoes','obs-secondary'));
+   const notices=[];
+   if(prices)for(const x of prices)notices.push({title:x.name||x.id,reason:'Preço sem conferência recente',url:urls[0],urgent:x.status==='failed'});
+   const links=values[5];
+   if(Array.isArray(links?.products)&&Array.isArray(links?.shopee)){
+    for(const x of linkAlerts([...links.products,...links.shopee]))notices.push({title:x.title,reason:x.reason,urgent:x.urgent,url:productUrl(x.title)});
+   }
+   for(const x of pubs||[])if(x.state==='hold')notices.push({title:x.title||'Publicação',reason:x.reason||'Publicação bloqueada',url:urls[2],urgent:true});
+   const traffic=attributionHealth(values[6]);
+   if(traffic?.unattributed)notices.push({title:'Cliques sem atribuição',reason:traffic.unattributed+' nos últimos 7 dias',url:'/admin/marketing#desempenho',urgent:false});
+   notices.sort((a,b)=>Number(b.urgent)-Number(a.urgent));
+   alerts.replaceChildren(el('h2','','Alertas inteligentes'));
+   if(!notices.length)alerts.append(el('p','obs-sub',values.some(v=>v===undefined)?'Algumas fontes estão indisponíveis.':'Nenhum alerta encontrado nas fontes consultadas.'));
+   for(const x of notices.slice(0,6)){const row=el('div','obs-insight-row');row.append(el('strong','',x.title),el('span','obs-sub',x.reason),link('Conferir',x.url,'obs-secondary'));alerts.append(row);}
+   if(notices.length>6)alerts.append(el('p','obs-sub','Mais '+(notices.length-6)+' alerta(s). Consulte as respectivas áreas do painel.'));
+   if(values.some(v=>v===undefined))alerts.append(el('p','obs-sub','Parte das fontes está indisponível.'));
+   daily.replaceChildren(el('h2','','Resumo diário'));
+   if(!since)daily.append(el('p','obs-sub','Primeira visita registrada neste navegador. O resumo de novos envios aparecerá na próxima visita.'));
+   else{
+    const n=completedSince(pubs,since);
+    daily.append(el('p','obs-sub','Desde '+new Date(since).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília)'));
+    daily.append(el('p','',n===null?'Registros de envio indisponíveis.':n+' envio(s) registrado(s) nas decisões consultadas.'));
+   }
+   if(traffic)daily.append(el('p','obs-sub','Contexto dos últimos 7 dias · '+traffic.total+' clique(s), '+traffic.unattributed+' sem atribuição.'));
+   daily.append(link('Ver desempenho','/admin/marketing#desempenho','obs-secondary'));
+  }).catch(()=>{fail(next);});
  }
+ let searchDialog;
+ function openSearch(){
+  if(!searchDialog){
+   const d=el('dialog','obs-search-dialog');searchDialog=d;
+   const top=el('div','obs-dialog-top'),title=el('h2','','Buscar no painel');title.id='obs-search-title';
+   d.setAttribute('aria-labelledby',title.id);
+   const closeButton=el('button','obs-secondary','Fechar');closeButton.type='button';closeButton.onclick=()=>d.close();top.append(title,closeButton);
+   const input=el('input','obs-search');input.type='search';input.placeholder='Produto, campanha ou área';input.setAttribute('aria-label','Buscar produto, campanha ou área');
+   const status=el('p','obs-sub');status.setAttribute('role','status');
+   const results=el('div','obs-search-results');d.append(top,input,status,results);document.body.append(d);
+   let entries=[];
+   const fixed=[['Hoje','/admin'],...Object.values(groups).flat().map(([name,url])=>[name,url]),
+    ['Aprovações','/admin/aprovacoes'],['Publicações','/admin/publicacao#decisoes-publicacao'],['Campanhas','/admin/marketing#campanhas']];
+   const renderResults=()=>{
+    const q=normalize(input.value),words=q.split(/\s+/).filter(Boolean);
+    const matches=entries.filter(x=>words.every(w=>normalize(x.title+' '+x.type).includes(w))).slice(0,15);
+    results.replaceChildren(...matches.map(x=>{const a=link('',x.url,'obs-search-result');a.append(el('strong','',x.title),el('small','',x.type));return a;}));
+    status.textContent=matches.length?'Selecione um resultado.':'Nenhum resultado encontrado.';
+   };
+   d._load=async()=>{
+    entries=fixed.map(([title,url])=>({title,url,type:'Área do painel'}));renderResults();status.textContent='Carregando produtos e decisões…';
+    const data=await Promise.allSettled([read('/admin/affiliate-link-guard'),read('/admin/marketing-data?days=30'),read('/admin/review-publication')]);
+    if(data[0].status==='fulfilled')for(const x of [...(data[0].value.products||[]),...(data[0].value.shopee||[])])if(x.name)entries.push({title:x.name,type:'Link & afiliado',url:productUrl(x.name)});
+    if(data[1].status==='fulfilled')for(const x of data[1].value.items||[])if(x.title||x.name)entries.push({title:x.title||x.name,type:'Campanha',url:'/admin/marketing?'+new URLSearchParams({campanha:x.id})+'#campanhas'});
+    if(data[2].status==='fulfilled')for(const x of data[2].value.items||[])if(x.title&&/^[a-z0-9_-]{1,128}$/i.test(x.id||''))entries.push({title:x.title,type:'Decisão de publicação',url:'/admin/publicacao?'+new URLSearchParams({revisao:x.id})+'#decisoes-publicacao'});
+    renderResults();if(data.some(r=>r.status==='rejected'))status.append(document.createTextNode(' Algumas fontes estão indisponíveis.'));
+   };
+   input.addEventListener('input',renderResults);
+   d.addEventListener('click',e=>{if(e.target.closest('a'))d.close();});
+   d._input=input;
+  }
+  if(!searchDialog.open){searchDialog.showModal();searchDialog._input.focus();searchDialog._load();}
+ }
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openSearch();}});
  const safeUrl=(v,kind)=>{try{const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||u.port)return '';
   const host=u.hostname.toLowerCase();const allowed=kind==='sale'?['meli.la','shope.ee','s.shopee.com.br']:['mercadolivre.com.br','produto.mercadolivre.com.br','shopee.com.br'];
   return allowed.some(h=>host===h||host.endsWith('.'+h))?u.href:'';}catch{return '';}};
@@ -137,9 +215,8 @@ function start(){
   ws.append(heading('Links & Afiliados','Confira o vínculo e copie apenas links liberados.'));
   const tools=el('div','obs-tools');tools.append(link('Conferir ou registrar link','/admin/marketing?obsEditar=1#links-afiliado','obs-secondary'),
    link('Registrar link Shopee','/admin/marketing?obsEditar=1#links-shopee','obs-secondary'));ws.append(tools);
-  const search=el('input','obs-search');search.type='search';search.placeholder='Buscar produto ou campanha';search.setAttribute('aria-label','Buscar produto ou campanha');
+  const search=el('input','obs-search');search.type='search';search.value=new URLSearchParams(location.search).get('busca')||'';search.placeholder='Buscar produto ou campanha';search.setAttribute('aria-label','Buscar produto ou campanha');
   const status=el('p','obs-sub','Carregando links…'),list=el('div','obs-list');status.style.margin='16px 0';status.setAttribute('role','status');ws.append(search,status,list);
-  const normalize=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
   let entries=[];
   const filter=()=>{const term=normalize(search.value);let count=0;
    for(const {node,text} of entries){node.hidden=!text.includes(term);if(!node.hidden)count++;}
@@ -226,6 +303,8 @@ function start(){
     l.append(dot,el('span','',label),el('strong','',format(n)));legend.append(l);
    }
    visual.append(legend);split.append(visual);
+   const health=attributionHealth(d);
+   if(health){const guide=el('details','obs-chart-details');guide.append(el('summary','','Como melhorar a atribuição'),el('p','obs-sub','Use src=ig_reels, src=ig_stories, src=whatsapp ou outro canal válido nos links internos de novas divulgações. Dados antigos sem origem permanecem sem atribuição.'),link('Abrir campanhas','/admin/marketing#campanhas','obs-secondary'));split.append(guide);}
    if(!total)split.append(el('p','obs-chart-note','Sem cliques registrados neste período.'));
    const grid=el('div','obs-report-grid');grid.append(channels,split);
    const trend=chartBox('Evolução diária','Cliques por dia em horário de Brasília');
