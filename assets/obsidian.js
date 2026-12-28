@@ -54,6 +54,7 @@ function start(){
  const mh=el('a');mh.href='/admin';mh.innerHTML=icon('home');mh.append(document.createTextNode('Hoje'));if(matches('/admin'))mh.setAttribute('aria-current','page');mobile.append(mh);
  for(const [label,key,items] of [['Loja','store',groups.Loja],['Dados','chart',groups.Dados],['Mais','more',groups.Sistema]]){
   const b=el('button');b.type='button';b.innerHTML=icon(key);b.append(document.createTextNode(label));
+  b.dataset.group=label;
   b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls',pop.id);
   b.onclick=()=>{if(opened===label){close();return;}close();opened=label;pop.replaceChildren(el('p','obs-group-label',label==='Dados'?'Desempenho':label));
    for(const [name,url,k] of items)pop.append(navLink(name,url,k));
@@ -69,6 +70,26 @@ function start(){
  const get=async url=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!r.ok)throw Error('Dados indisponíveis');return r.json();};
  const badge=(txt,tone)=>el('span','obs-badge '+tone,txt);
  const fail=n=>n.replaceChildren(el('p','obs-error','Dados indisponíveis. Atualize a página para tentar novamente.'));
+ const groupForLocation=()=>{
+  const exact=Object.entries(groups).find(([,items])=>items.some(([,url])=>matches(url)));
+  if(exact)return exact[0]==='Sistema'?'Mais':exact[0]==='Dados'?'Dados':'Loja';
+  const path=location.pathname;
+  if(['/admin/editor','/admin/marketing','/admin/criativos','/admin/publicacao'].includes(path))return 'Loja';
+  if(['/admin/financeiro','/admin/inteligencia'].includes(path))return 'Dados';
+  return path==='/admin'?'Hoje':'Mais';
+ };
+ // Preserve each visited page's position on back/forward navigation.
+ const scrollKey=()=> 'obs-scroll:'+location.pathname+location.search+location.hash;
+ const saveScroll=()=>{try{sessionStorage.setItem(scrollKey(),String(window.scrollY));}catch{}};
+ const restoreScroll=()=>{try{const y=Number(sessionStorage.getItem(scrollKey()));if(Number.isFinite(y)&&y>0){
+  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,y)));
+  setTimeout(()=>{if(window.scrollY<y-4)window.scrollTo(0,y);},700);
+ }}catch{}};
+ let scrollTimer;
+ window.addEventListener('scroll',()=>{clearTimeout(scrollTimer);scrollTimer=setTimeout(saveScroll,120);},{passive:true});
+ window.addEventListener('pagehide',saveScroll);
+ window.addEventListener('pageshow',e=>{if(e.persisted||performance.getEntriesByType('navigation')[0]?.type==='back_forward')restoreScroll();});
+ window.addEventListener('popstate',()=>{setTimeout(restoreScroll,0);});
  function card(title,meta,action,url,tone=''){
   const c=el('article','obs-card'),i=el('div','obs-card-info');i.append(el('h3','',title));
   if(meta)i.append(el('div','obs-meta',meta));c.append(i,link(action,url));return c;
@@ -76,25 +97,38 @@ function start(){
  function home(){
   ws.append(heading('Hoje','Visão geral e ações pendentes'));
   const counts=el('div','obs-counts'), labels=['Preços a conferir','Aprovação pendente','Prontos para divulgar'];
-  const urls=['/admin/aprovacoes?aba=erp#erp-decisions-tab','/admin/aprovacoes','/admin/publicacao#decisoes-publicacao'];
+  const urls=['/admin/ofertas#comparativo','/admin/aprovacoes','/admin/publicacao#decisoes-publicacao'];
   const nums=labels.map((label,i)=>{const a=link('',urls[i],'obs-count'),n=el('strong','','—');a.append(n,el('span','',label));counts.append(a);return n;});
   ws.append(counts,el('h2','obs-section-title','Ações do dia'));
-  const list=el('div','obs-list');ws.append(list);
-  list.append(card('Conferir preços','Fila de decisões do ERP','Revisar preços',urls[0]),
-   card('Aprovações','Revise as decisões pendentes','Abrir aprovações',urls[1]),
-   card('Publicação','Confira material e vínculos antes de divulgar','Abrir publicação',urls[2]));
+  const list=el('div','obs-list');list.append(el('p','obs-sub','Carregando pendências…'));ws.append(list);
   const more=el('details','obs-box');more.style.marginTop='20px';more.append(el('summary','','Outras tarefas'));
   const tools=el('div','obs-tools');
   for(const [name,url] of [['Campanhas','/admin/marketing#campanhas'],['Estúdio','/admin/criativos'],['Vitrine de prévias','/admin/criativos#previa-vitrine'],['Redes sociais','/admin/publicacao#previa-redes'],['Prévia Instagram','/admin/publicacao#previa-instagram'],['Revisões','/admin/revisoes#propostas'],['Equipe','/admin/equipe'],['Financeiro','/admin/financeiro'],['Inteligência','/admin/inteligencia']])tools.append(link(name,url,'obs-secondary'));
   more.append(tools);ws.append(more);
-  get('/admin/collection-health').then(d=>{if(d.status==='available'&&Array.isArray(d.items))nums[0].textContent=d.items.filter(x=>['failed','never','unverified','over24h'].includes(x.status)).length;}).catch(()=>{});
-  get('/admin/review-publication').then(d=>{if(Array.isArray(d.items))nums[2].textContent=d.items.filter(x=>x.state==='ready').length;}).catch(()=>{});
-  Promise.allSettled([get('/admin/team-data?scope=reviews&view=pending'),get('/admin/erp-data'),get('/admin/team-data?scope=council')]).then(async results=>{
+  Promise.allSettled([get('/admin/collection-health'),get('/admin/team-data?scope=reviews&view=pending'),get('/admin/erp-data'),
+   get('/admin/team-data?scope=council'),get('/admin/review-publication')]).then(async results=>{
    const {buildApprovalOverview}=await import('./approval-overview-model.js');
    const values=results.map(r=>r.status==='fulfilled'?r.value:undefined);
-   const overview=buildApprovalOverview({reviews:values[0],erp:values[1],ceo:values[2]});
+   const overview=buildApprovalOverview({reviews:values[1],erp:values[2],ceo:values[3]});
+   const prices=values[0]?.status==='available'&&Array.isArray(values[0].items)?values[0].items.filter(x=>['failed','never','unverified','over24h'].includes(x.status)):null;
+   const ready=Array.isArray(values[4]?.items)?values[4].items.filter(x=>x.state==='ready'):null;
+   if(prices)nums[0].textContent=prices.length;
+   if(ready)nums[2].textContent=ready.length;
    if(overview.rows.length||!overview.partial)nums[1].textContent=String(overview.rows.length)+(overview.partial?'+':'');
-  }).catch(()=>{});
+   const tasks=[];
+   for(const x of prices||[])tasks.push({rank:x.status==='failed'?0:2,title:x.name||x.id,meta:'Preço a conferir · '+(x.status==='failed'?'Falha na coleta':'Sem conferência recente'),url:urls[0]});
+   const rank={urgent:0,today:1,blocked:2,later:3};
+   for(const x of overview.rows)tasks.push({rank:rank[x.priority]??3,title:x.title,meta:x.kind+' · '+x.status,url:x.href});
+   for(const x of ready||[])if(typeof x.id==='string'&&/^[a-z0-9_-]{1,128}$/i.test(x.id))
+    tasks.push({rank:3,title:x.title||'Material pronto',meta:'Pronto para divulgar',url:'/admin/publicacao?'+new URLSearchParams({revisao:x.id})+'#decisoes-publicacao'});
+   tasks.sort((a,b)=>a.rank-b.rank);
+   const seen=new Set();const unique=tasks.filter(x=>{if(!x.url?.startsWith('/admin/')||seen.has(x.title+'|'+x.url))return false;seen.add(x.title+'|'+x.url);return true;});
+   list.replaceChildren(...unique.slice(0,6).map(x=>card(x.title,x.meta,'Resolver agora',x.url)));
+   if(!unique.length)list.append(el('p','obs-sub',overview.partial||!prices||!ready?'Algumas fontes estão indisponíveis.':'Nenhuma pendência encontrada.'));
+   if(unique.length>6)list.append(link('Ver todas as aprovações',urls[1],'obs-secondary'));
+  }).catch(()=>{
+   fail(list);
+  });
  }
  const safeUrl=(v,kind)=>{try{const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||u.port)return '';
   const host=u.hostname.toLowerCase();const allowed=kind==='sale'?['meli.la','shope.ee','s.shopee.com.br']:['mercadolivre.com.br','produto.mercadolivre.com.br','shopee.com.br'];
@@ -103,16 +137,27 @@ function start(){
   ws.append(heading('Links & Afiliados','Confira o vínculo e copie apenas links liberados.'));
   const tools=el('div','obs-tools');tools.append(link('Conferir ou registrar link','/admin/marketing?obsEditar=1#links-afiliado','obs-secondary'),
    link('Registrar link Shopee','/admin/marketing?obsEditar=1#links-shopee','obs-secondary'));ws.append(tools);
-  const status=el('p','obs-sub','Carregando links…'),list=el('div','obs-list');status.style.margin='16px 0';ws.append(status,list);
+  const search=el('input','obs-search');search.type='search';search.placeholder='Buscar produto ou campanha';search.setAttribute('aria-label','Buscar produto ou campanha');
+  const status=el('p','obs-sub','Carregando links…'),list=el('div','obs-list');status.style.margin='16px 0';status.setAttribute('role','status');ws.append(search,status,list);
+  const normalize=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+  let entries=[];
+  const filter=()=>{const term=normalize(search.value);let count=0;
+   for(const {node,text} of entries){node.hidden=!text.includes(term);if(!node.hidden)count++;}
+   status.textContent=term?count+' de '+entries.length+' vínculo(s).':entries.length+' vínculo(s) no catálogo e nas campanhas.';
+  };
+  search.addEventListener('input',filter);
   get('/admin/affiliate-link-guard').then(d=>{
    if(!Array.isArray(d.products)||!Array.isArray(d.shopee))throw Error();
    const rows=[...d.products.map(x=>({...x,scope:'catalog'})),...d.shopee.map(x=>({...x,scope:'shopee'}))];
-   status.textContent=rows.length+' vínculo(s) no catálogo e nas campanhas.';
+   entries=[];
    for(const x of rows){
     const c=el('article','obs-card'),i=el('div','obs-card-info'),meta=el('div','obs-meta');
     i.append(el('h3','',x.name||x.id));
     const price=el('span','','Preço a conferir · validade não confirmada');meta.append(price);
-    meta.append(badge(x.blocked?'Vínculo bloqueado':x.confirmed?'Vínculo conferido':'Conferência pendente',x.blocked?'error':x.confirmed?'ok':'warn'));i.append(meta);c.append(i);
+    const expired=Number.isSafeInteger(x.expiresAt)&&x.expiresAt<=Date.now();
+    meta.append(badge(x.blocked?'Vínculo bloqueado':x.confirmed?'Vínculo conferido':expired?'Conferência vencida':'Conferência pendente',x.blocked?'error':x.confirmed?'ok':'warn'));
+    if(x.confirmed&&Number.isSafeInteger(x.expiresAt))meta.append(el('span','obs-expiry','Válido até '+new Date(x.expiresAt).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})));
+    i.append(meta);c.append(i);
     if(x.scope==='catalog'){
      const load=()=>get('/admin/offer-history?'+new URLSearchParams({product:x.id})).then(data=>{
       const h=data.history?.[0];
@@ -135,18 +180,35 @@ function start(){
     if(sale){r.append(el('span','obs-sub',x.scope==='catalog'?'Link de venda (meli.la)':'Link de venda (Shopee)'),el('span','obs-sub',new URL(sale).hostname));}
     if(listing){const a=link('Anúncio direto (conferência) ↗',listing,'obs-secondary');a.target='_blank';a.rel='noopener noreferrer';r.append(a);}
     r.append(link('Abrir conferência',edit.pathname+edit.search+edit.hash,'obs-secondary'));details.append(r);c.append(details);list.append(c);
+    entries.push({node:c,text:normalize([x.name,x.id,x.scope].join(' '))});
    }
+   filter();
   }).catch(()=>fail(list));
  }
  function performance(){
-  ws.append(heading('Cliques por canal','Últimos 7 dias · atribuição por src'));
-  const box=el('div','obs-box');box.append(el('p','obs-sub','Carregando métricas…'));ws.append(box);
-  get('/admin/traffic?sources=7').then(d=>{
+  ws.append(heading('Cliques por canal','Atribuição por src · cliques registrados'));
+  const periods=el('div','obs-periods');periods.setAttribute('role','group');periods.setAttribute('aria-label','Período');
+  const box=el('div','obs-box');box.setAttribute('aria-live','polite');ws.append(periods,box);
+  let request=0;
+  function load(days){
+   const id=++request;
+   for(const b of periods.children)b.setAttribute('aria-pressed',String(Number(b.dataset.days)===days));
+   box.replaceChildren(el('p','obs-sub','Carregando métricas…'));
+   get('/admin/traffic?sources='+days).then(d=>{
+   if(id!==request)return;
    if(d.status!=='available'||!Array.isArray(d.channels))throw Error();
-   box.replaceChildren(el('h2','obs-section-title','Cliques por canal'));
-   for(const src of trafficSources){const c=d.channels.find(x=>x.src===src),r=el('div','obs-channel');r.append(el('span','',trafficLabels[src]+' · '+src),el('strong','',String(c?.clicks??0)));box.append(r);}
-   const r=el('div','obs-channel');r.append(el('span','','Sem atribuição'),el('strong','',String(d.unattributed)));box.append(r);
-  }).catch(()=>fail(box));
+   box.replaceChildren(el('h2','obs-section-title','Últimos '+days+' dias'));
+   const max=Math.max(1,...d.channels.map(c=>c.clicks||0));
+   for(const src of trafficSources){
+    const c=d.channels.find(x=>x.src===src),n=c?.clicks??0,r=el('div','obs-chart-row');
+    const label=el('div','obs-channel');label.append(el('span','',trafficLabels[src]+' · '+src),el('strong','',String(n)));
+    const track=el('div','obs-chart-track'),bar=el('div','obs-chart-bar');track.setAttribute('aria-hidden','true');bar.style.width=(100*n/max)+'%';track.append(bar);r.append(label,track);box.append(r);
+   }
+   const r=el('div','obs-channel obs-unattributed');r.append(el('span','','Sem atribuição'),el('strong','',String(d.unattributed)));box.append(r);
+  }).catch(()=>{if(id===request)fail(box);});
+  }
+  for(const days of [7,30]){const b=el('button','obs-secondary',days+' dias');b.type='button';b.dataset.days=days;b.onclick=()=>load(days);periods.append(b);}
+  load(7);
  }
  function history(){
   ws.append(heading('Histórico','Consultas e registros da operação'));
@@ -184,6 +246,11 @@ function start(){
  function render(){
   for(const a of document.querySelectorAll('.obs-navlink,.obs-mobile a')){
    if(matches(a.getAttribute('href')))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+  }
+  const activeGroup=groupForLocation();
+  for(const b of mobile.querySelectorAll('button')){
+   const active=b.dataset.group===activeGroup;b.classList.toggle('is-active',active);
+   b.setAttribute('aria-label',b.dataset.group+(active?', grupo atual':''));
   }
   close();const p=location.pathname.replace(/\/$/,'');const hash=location.hash;const key=p+hash+location.search;
   if(key===mounted)return;mounted=key;ws.replaceChildren();ws.remove();document.body.classList.remove('obs-focus');

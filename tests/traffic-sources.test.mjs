@@ -39,6 +39,19 @@ function db(t,{migrate=true}={}){
 function eventRequest(payload,headers={}){
  return new Request(base+'/api/traffic',{method:'POST',headers:{Origin:base,'Sec-Fetch-Site':'same-origin','Content-Length':String(Buffer.byteLength(payload)),...headers},body:payload});
 }
+test('atribuição de 30 dias inclui eventos antigos sem alterar a janela de 7 dias',async t=>{
+ const {env,d}=db(t),now=Date.now();
+ await writeTraffic(d,pid,{src:'ig_reels',now});
+ await writeTraffic(d,pid,{src:'whatsapp',now:now-10*86400000});
+ await writeTraffic(d,pid,{src:'bio',now:now-31*86400000});
+ const seven=await sourceSummary(d,now),thirty=await sourceSummary(d,now,30);
+ assert.equal(seven.total,1);assert.equal(thirty.total,2);
+ assert.equal(thirty.channels.find(x=>x.src==='whatsapp').clicks,1);
+ assert.equal(thirty.channels.find(x=>x.src==='bio').clicks,0);
+ const response=await admin({request:new Request(base+'/admin/traffic?sources=30'),env});
+ assert.equal((await response.json()).total,2);
+ await assert.rejects(sourceSummary(d,now,90),RangeError);
+});
 test('source allowlist, explicit priority, legacy UTM and campaign remain independent',()=>{
  for(const src of trafficSources){
   const c=trafficContext(base+'/links?src='+src+'&mc_campaign='+cid+'&utm_source=instagram');

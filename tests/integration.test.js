@@ -2904,7 +2904,12 @@ test('the archived Asad–Redmi link can be repaired only to the approved Redmi 
   const record=(await releaseSettings(d,now+2000)).shopee[0];
   assert.equal(record.id,to);assert.equal(record.confirmed,false);
   assert.equal(await saveReleaseLinkProof(d,{scope:'shopee',campaignId:to,productId:product,link,listing:origin,confirmed:true},{now:now+3000}),'saved');
-  assert.equal((await releaseSettings(d,now+3100)).shopee[0].confirmed,true);
+  const confirmed=(await releaseSettings(d,now+3100)).shopee[0];
+  assert.equal(confirmed.confirmed,true);
+  assert.equal(confirmed.verifiedAt,now+3000);
+  assert.equal(confirmed.expiresAt,now+3000+30*86400000);
+  const expired=(await releaseSettings(d,now+3000+30*86400000)).shopee[0];
+  assert.equal(expired.confirmed,false);assert.equal(expired.expiresAt,confirmed.expiresAt);
   assert.equal((await d.prepare('SELECT status FROM marketing_campaigns WHERE id=?').bind(to).first()).status,'planned');
   assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM affiliate_release_links WHERE key=?').bind(from).first()).n,1);
  }finally{d.close();}
