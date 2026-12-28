@@ -27,9 +27,9 @@ async function postErp(body) {
 }
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
 function decisionLabel(d){
- let source;
- try{source=JSON.parse(d.decision_json)?.collector}catch{}
- if(d.outcome_status==='approved'&&(source==='windows'||responsive&&source==='win-collector'))return 'Importada · Windows';
+ let source,executor;
+ try{const info=JSON.parse(d.decision_json);source=info?.collector;executor=info?.executor;}catch{}
+ if(d.outcome_status==='approved'&&(source==='windows'||responsive&&source==='win-collector'))return 'Importada · '+({termux:'Termux / Android',other:'Outro executor'}[executor]||'Windows');
  return ({pending:'Em revisão',approved:'Aprovada',rejected:'Recusada',error:'Falha'})[d.outcome_status]||d.outcome_status;
 }
 function decisionText(d){
@@ -45,7 +45,7 @@ function decisionEvidence(d) {
   if (d.department!=='pricing') return '<span>'+esc(decisionText(d))+'</span>';
   const clean = v => typeof v==='string' ? v.trim() : '';
   const collector = clean(info.collector), source = clean(info.source);
-  const collectLabels = {'win-collector':'Coletor Windows (win-collector)','erp-orchestrator':'Coleta do Worker (erp-orchestrator)','erp-manual':'Confirmação manual (erp-manual)',vitrine:'Vitrine'};
+  const collectLabels = {'win-collector':({termux:'Coletor Termux / Android',other:'Coletor local'}[info.executor]||'Coletor Windows (win-collector)'),'erp-orchestrator':'Coleta do Worker (erp-orchestrator)','erp-manual':'Confirmação manual (erp-manual)',vitrine:'Vitrine'};
   const sourceLabels = {mercadolivre:'Mercado Livre',magalu:'Magalu',facebook:'Meta',manual:'Conferência manual',vitrine:'Vitrine'};
   const sourceName=(labels,key)=>Object.hasOwn(labels,key)?labels[key]:key;
   const origin = [sourceName(collectLabels,collector),sourceName(sourceLabels,source)].filter(Boolean).join(' · ');
@@ -81,18 +81,18 @@ async function loadErp() {
   if (!res.ok) return showMsg(`Erro ao carregar dados (${res.status})`, false);
   const { sync=[],keyConfigured,serverTime, policies = [], tasks = [], decisions = [], products = [] } = await res.json();
   const hours=Math.min(24,Math.max(1,Number(policies.find(p=>p.policy_key==='price_max_age_hours')?.policy_value)||6));
-  if($('erp-sync'))$('erp-sync').replaceChildren(...['windows','worker'].map(source=>{
-    const win=source==='windows',row=sync.find(r=>r.source===source);
+  if($('erp-sync'))$('erp-sync').replaceChildren(...['windows','termux','other','worker'].filter(source=>['windows','termux','worker'].includes(source)||sync.some(r=>r.source===source)).map(source=>{
+    const win=source!=='worker',row=sync.find(r=>r.source===source);
     const late=row&&serverTime-row.at_ms>(win?hours*3600000:900000);
     const box=document.createElement('div');
     box.className='col-md-6';
     const title=document.createElement('strong');
-    title.textContent=win?'Windows · último lote recebido':'Worker · último ciclo automático';
+    title.textContent=win?({windows:'Windows',termux:'Termux / Android',other:'Outro executor'}[source]+' · último lote recebido'):'Worker · último ciclo automático';
     const detail=document.createElement('div');
     detail.className=late||row?.state==='error'||(win&&!keyConfigured)?'text-warning':'text-secondary';
     detail.textContent=(win&&!keyConfigured?'Chave ausente neste ambiente. ':'')+
       (!row?'Sem registro desde a atualização':new Date(row.at_ms).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília) · '+
-      (row.state==='held'?'Freio acionado':row.state==='error'?'Erro no ciclo':row.total+(win?' ofertas recebidas':' tarefas processadas'))+
+      (row.state==='held'?'Freio acionado':row.state==='error'?'Erro no ciclo':row.state==='partial'?'Lote parcial · '+row.total+' cotações recebidas':row.total+(win?' ofertas recebidas':' tarefas processadas'))+
       (late?' · Sem atualização recente':''));
     box.append(title,detail);
     return box;

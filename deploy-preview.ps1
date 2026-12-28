@@ -20,7 +20,7 @@ try {
     if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[a-f0-9]{40}$') { throw "Commit inválido." }
 
     Write-Host "1/3 Testando commit $revision..." -ForegroundColor Cyan
-    node --test tests\integration.test.js tests\facebook-one-click.test.mjs tests\stage-preview.test.mjs tests\erp-price-review.test.mjs tests\traffic-sources.test.mjs tests\review-publication.test.mjs
+    node --test tests\integration.test.js tests\facebook-one-click.test.mjs tests\stage-preview.test.mjs tests\erp-price-review.test.mjs tests\traffic-sources.test.mjs tests\review-publication.test.mjs tests\collector-health.test.mjs
     if ($LASTEXITCODE -ne 0) { throw "Testes falharam." }
 
     Write-Host "2/3 Preparando somente arquivos permitidos do commit..." -ForegroundColor Cyan

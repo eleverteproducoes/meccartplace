@@ -115,3 +115,64 @@ e redireciona ao afiliado original. Robôs e prévias sem navegação humana nã
 contam como cliques; navegadores que não sinalizam a interação exibem um botão
 explícito. Se a versão ou anúncio mudar, bloqueia o redirecionamento. Não envia
 mensagem nem publica na rede automaticamente.
+
+## Coleta robusta e saúde de preços (Commit 3)
+
+Migration **aditiva**, com comandos separados por ambiente. Não executar sem
+autorização e backup D1 prévio.
+
+**Preview (obrigatória antes de usar o novo coletor):**
+```powershell
+npx.cmd wrangler d1 execute meccartplace-preview --remote --file=./infra/003-price-collection-preview.sql
+```
+
+**Produção (somente após aprovação específica da implantação):**
+```powershell
+npx.cmd wrangler d1 execute meccartplace-traffic --remote --file=./infra/003-price-collection-production.sql
+```
+
+O novo protocolo 2 não grava nada sem a migration, não cai silenciosamente no
+coletor antigo e só aceita o Preview. `x-sync-key`, pausa automática e limite de
+15 produtos por envio são preservados. Cada tentativa individual usa uma transação
+D1: histórico pendente de aprovação, reputação e recibo de sucesso juntos; erros
+não renovam a observação. Registra apenas o último resultado por produto, link e
+executor (Windows, Termux ou outro), a última coleta válida anterior, ID do anúncio
+e observação, não HTML, dados pessoais ou tokens. A origem histórica
+`win-collector` continua nas notas para respeitar os triggers ERP; a origem
+efetiva fica em `erp_sync`, na tentativa e nos metadados da decisão.
+
+A extração somente aceita uma oferta JSON-LD em BRL, estoque explícito, título
+e variantes coerentes e identidade do anúncio após redirecionamentos limitados.
+Uma prova existente para o mesmo link restringe a identidade; ela não é renovada.
+Cards recomendados, perfil social, preços agregados/parcelas, CAPTCHA, variantes
+incompatíveis, falta de evidência e rede indisponível resultam em falha individual.
+A reputação vem apenas do vendedor da oferta; nota do produto não é reputação.
+Dados que o vendedor não informa permanecem pendentes. Não usa API/SaaS pago.
+
+Windows PowerShell (Node 22+, sem imprimir a chave):
+```powershell
+Set-Location "$HOME\Desktop\meccartplace"
+node sync-precos.mjs
+# Quando MECCART_SYNC_KEY já estiver carregada de modo seguro:
+node sync-precos.mjs --auto
+# O lançador existente usa agora o mesmo Node:
+.\sync-precos.ps1 -Auto
+```
+
+Termux (Node 22+, mesma chave do Preview carregada com read -s):
+```bash
+cd ~/meccartplace
+node sync-precos.mjs
+# Modo de rotina, apenas se MECCART_SYNC_KEY estiver configurada:
+node sync-precos.mjs --auto
+```
+
+A saúde da coleta usa a última observação tecnicamente válida do link atual:
+coleta estruturada com recibo, cotação exata/manual confirmada ou histórico
+oficial com anúncio correspondente. Uma coleta válida pode estar **pendente de
+aprovação**. A idade não é a validade comercial e não estende os prazos 1h oficial
+e 24h demais. Contagens >12h e >24h são cumulativas e só incluem coletas datadas;
+os nunca coletados, sem evidência e falhas recentes aparecem separadamente.
+Se o anúncio mudar, registro do link anterior não conta. O antigo Windows com
+regex continua compatível no servidor, mas uma observação pendente sem evidência
+não é considerada saúde válida. Use a nova versão nos dois dispositivos.

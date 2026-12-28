@@ -71,3 +71,6 @@ jobs:
 
       - name: Validar atribuição por canal em navegador sem rede externa
         run: node tests/traffic-sources.browser.mjs
+
+      - name: Validar alertas de saúde da coleta em navegador
+        run: node tests/collection-health.browser.mjs

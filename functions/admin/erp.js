@@ -1,16 +1,18 @@
 import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
+import { collectionHealthAssets,collectionHealthView } from '../../lib/collection-health-view.js';
 import { PANEL_PREVIEW } from '../../assets/panel-navigation-model.js';
 
 const decisionAnchor='erp-decisions-tab';
 const decisionsSection=(responsive=false)=>`<section id="${decisionAnchor}" class="card panel${responsive?' erp-approval-table':''}">
   <div class="panel-header"><div><h2>Revisão de decisões${responsive?' do ERP':''}</h2>${responsive?'<p class="hint">Confira a evidência antes de decidir. Essa revisão não publica nas redes.</p>':''}</div>
   ${responsive?'<button id="erp-refresh" type="button" class="btn btn-outline-secondary">Atualizar decisões</button>':''}</div>
+  ${responsive?collectionHealthView():''}
   ${responsive?'<details class="clean-card-details"><summary>Como funciona</summary><p class="hint">A lista mostra os últimos 30 registros. Selecione apenas as cotações válidas que você conferiu. A aprovação não inclui outros registros.</p></details><button type="button" id="erp-approve-all" class="btn btn-success mb-3" hidden disabled>Aprovar selecionadas (0)</button>':''}
   ${responsive?`<div id="erp-decisions"></div>
   <details id="erp-resolved" class="clean-card-details" hidden><summary id="erp-resolved-summary">Histórico recente</summary><div id="erp-resolved-items"></div></details>`:'<div class="table-responsive"><table class="table table-vcenter"><thead><tr><th scope="col">Agente</th><th scope="col">Alvo</th><th scope="col">Decisão</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead><tbody id="erp-decisions"></tbody></table></div>'}
 </section>`;
 const message = '<div id="erp-msg" role="status" class="alert alert-info d-none mb-3"></div>';
-export const erpDecisionsAssets = '<link rel="stylesheet" href="/assets/erp-approvals.css"><script src="/assets/erp.js?v=price-review-v1" defer></script>';
+export const erpDecisionsAssets = '<link rel="stylesheet" href="/assets/erp-approvals.css"><script src="/assets/erp.js?v=price-review-v1" defer></script>'+collectionHealthAssets;
 export const erpDecisionsView = () => message+decisionsSection(true);
 
 export function onRequestGet({request}={}) {
