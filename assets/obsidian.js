@@ -88,7 +88,7 @@ function start(){
  let scrollTimer;
  window.addEventListener('scroll',()=>{clearTimeout(scrollTimer);scrollTimer=setTimeout(saveScroll,120);},{passive:true});
  window.addEventListener('pagehide',saveScroll);
- window.addEventListener('pageshow',e=>{if(e.persisted||performance.getEntriesByType('navigation')[0]?.type==='back_forward')restoreScroll();});
+ window.addEventListener('pageshow',e=>{if(e.persisted||performance.getEntriesByType?.('navigation')?.[0]?.type==='back_forward')restoreScroll();});
  window.addEventListener('popstate',()=>{setTimeout(restoreScroll,0);});
  function card(title,meta,action,url,tone=''){
   const c=el('article','obs-card'),i=el('div','obs-card-info');i.append(el('h3','',title));
