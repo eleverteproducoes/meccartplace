@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {timingSafeEqual} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {initialSite} from '../lib/defaults.js';
+import {readSite} from '../lib/site.js';
+import {ensureErp} from '../lib/erp.js';
+import {ensurePriceReview,priceReviewRows,decidePriceSelection,ERP_REVIEW_PREVIEW as origin} from '../lib/erp-price-review.js';
+import {comparePricesBySource} from '../lib/offer-history.js';
+import {readCollectionHealth} from '../lib/collection-health.js';
+import {browserManualList,saveBrowserManual,manualAmount} from '../lib/browser-manual.js';
+import {onRequestGet as get,onRequestPost as post} from '../functions/admin/browser-manual.js';
+import {onRequest as auth} from '../functions/admin/_middleware.js';
+import {onRequestGet as page} from '../functions/admin/aprovacoes.js';
+const actor='admin-session:'+'a'.repeat(64),pw='test-password-only-'.repeat(3);
+const link='https://meli.la/TestFixture',listing='https://produto.mercadolivre.com.br/MLB-123456789';
+const product={...initialSite.products[0],id:'redmi-buds-6-play',name:'Redmi Buds 6 Play preto',visible:true,link};
+const other={...product,id:'apple-usb-c-20w',name:'Apple USB-C 20W',link:'https://meli.la/OtherFixture'};
+const migration=readFileSync('infra/004-browser-manual-preview.sql','utf8');
+async function fixture(t,install=true){
+ const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec(readFileSync('infra/001-foundation.sql','utf8'));
+ sql.exec(readFileSync('infra/003-price-collection-preview.sql','utf8'));
+ class St{constructor(q,args=[]){this.q=q;this.args=args}bind(...a){return new St(this.q,a)}async first(){return sql.prepare(this.q).get(...this.args)||null}async all(){return {results:sql.prepare(this.q).all(...this.args)}}async run(){return {meta:{changes:Number(sql.prepare(this.q).run(...this.args).changes)}}}}
+ const d={prepare:q=>new St(q),async batch(stmts){sql.exec('BEGIN');try{const out=[];for(const st of stmts)out.push(/^\s*SELECT\b/i.test(st.q)?await st.all():await st.run());sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}};
+ await ensureErp(d);await ensurePriceReview(d);
+ sql.prepare('INSERT INTO site_versions VALUES(1,?)').run(JSON.stringify({fields:initialSite.fields,products:[product,other]}));
+ if(install){sql.exec(migration);sql.exec(migration);sql.prepare('INSERT INTO affiliate_release_links VALUES(?,?,?,?,?,?,?)').run('catalog',product.id,product.id,'test',link,listing,Date.now()-60000);}
+ const env={TRAFFIC_DB:d,ADMIN_PASSWORD:pw};
+ return {d,sql,env,count:t=>sql.prepare('SELECT count(*) AS n FROM '+t).get().n};
+}
+const payload=(changes={})=>({requestId:crypto.randomUUID(),revision:1,productId:product.id,link,listingUrl:listing,condition:'regular',availability:'available',price:'119,90',confirmed:true,seller:'Loja teste',variant:'preto',evidence:'Conferência simulada',...changes});
+function req(body,headers={},base=origin){return new Request(base+'/admin/browser-manual',{method:body?'POST':'GET',headers:{Accept:'application/json',Origin:base,'Content-Type':'application/json',...headers},...(body?{body:JSON.stringify(body)}:{})});}
+const session={erpApprovalActor:actor};
+async function review(d,id,decision='approved',now=Date.now()){
+ const row=(await priceReviewRows(d,await readSite(d),now)).find(x=>x.id===id);
+ return {row,result:await decidePriceSelection(d,[{id,fingerprint:row.priceReview.fingerprint}],{actor,decision,now})};
+}
+test('Preview, login, CSRF, chave de coletor e produção: acesso indevido é recusado',async t=>{
+ if(!crypto.subtle.timingSafeEqual){Object.defineProperty(crypto.subtle,'timingSafeEqual',{configurable:true,value:(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b))});t.after(()=>{delete crypto.subtle.timingSafeEqual});}
+ const {d,env,count}=await fixture(t);
+ const call=(request,data={})=>auth({request,env,data,next:()=>request.method==='POST'?post({request,env,data}):get({request,env,data})});
+ assert.equal((await call(req(payload()))).status,401);
+ assert.equal((await call(req())).status,401);
+ assert.equal((await call(req(payload(),{Authorization:'Basic '+btoa('admin:'+pw)}))).status,403);
+ assert.equal((await post({request:req(payload(),{Origin:'https://evil.test'}),env,data:session})).status,403);
+ assert.equal((await post({request:req(payload(),{},'https://meccartplace.pages.dev'),env,data:session})).status,404);
+ assert.equal((await post({request:req(payload(),{'x-sync-key':'fake'}),env,data:{}})).status,403);
+ const login=await auth({request:new Request(origin+'/admin/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({password:pw,next:'/admin/aprovacoes'})}),env,data:{},next:()=>{throw Error('unexpected')}});
+ assert.equal(login.status,303);
+ const cookie=login.headers.get('set-cookie').split(';')[0];
+ const accepted=await call(req(payload(),{Cookie:cookie}));assert.equal(accepted.status,200);
+ const stored=d.prepare('SELECT actor,executor FROM browser_manual_checks').first();
+ assert.match((await stored).actor,/^admin-session:[a-f0-9]{64}$/);assert.equal((await stored).executor,'browser_manual');
+ assert.equal(count('browser_manual_checks'),1);
+});
+test('migration 004 aditiva e idempotente; 003 não aceita browser_manual; ausência falha fechada',async t=>{
+ const {d,sql,count}=await fixture(t,false);
+ sql.prepare('INSERT INTO price_collection_attempts VALUES(?,?,?,?,?,?,?,?,?)').run(product.id,link,'termux',Date.now(),'error','http_error',null,null,null);
+ assert.throws(()=>sql.prepare('INSERT INTO price_collection_attempts VALUES(?,?,?,?,?,?,?,?,?)').run(product.id,link,'browser_manual',Date.now(),'error','http_error',null,null,null));
+ assert.equal((await browserManualList(d)).ready,false);
+ assert.equal((await saveBrowserManual(d,payload(),actor)).status,409);
+ sql.exec(migration);sql.exec(migration);assert.equal(count('price_collection_attempts'),1);
+ assert.equal((await browserManualList(d)).ready,true);
+});
+test('URL exata pré-preenchida, preço decimal estrito, troca de vendedor/versão, e produto sem prova bloqueados',async t=>{
+ const {d,count}=await fixture(t);
+ const data=await browserManualList(d);assert.equal(data.products[0].listing,listing);assert.equal(data.products[0].condition,'regular');assert.equal(data.products[0].availability,'available');
+ assert.equal(data.products[1].listing,'');
+ for(const value of ['0','-1','1e2','10,000','NaN','1.234,56','1000001,00'])assert.equal(manualAmount(value),null);
+ assert.equal(manualAmount('119,9'),11990);
+ for(const body of [payload({listingUrl:'https://evil.test/MLB-123456789'}),payload({listingUrl:'https://produto.mercadolivre.com.br/MLB-999999999'}),payload({listingUrl:link}),payload({productId:other.id,link:other.link}),payload({revision:2}),payload({link:'https://meli.la/Wrong'}),payload({price:'-1'}),payload({variant:'branco'}),payload({confirmed:false})]){
+  assert.ok([400,409].includes((await saveBrowserManual(d,body,actor)).status));
+ }
+ assert.equal(count('browser_manual_checks'),0);assert.equal(count('offer_price_history'),0);
+});
+test('pendente, idempotência, deduplicação, aprovação separada, rejeitada não renova; falha invalida pendente anterior',async t=>{
+ const {d,sql,count}=await fixture(t);
+ const body=payload(),now=Date.now()-1000;
+ const first=await saveBrowserManual(d,body,actor,now);assert.equal(first.status,200);assert.equal(first.body.pending,true);
+ assert.equal((await saveBrowserManual(d,body,actor,now+1)).body.duplicate,true);
+ assert.equal((await saveBrowserManual(d,payload(),actor,now+2)).status,409);
+ assert.equal(count('offer_price_history'),1);
+ assert.equal(sql.prepare('SELECT outcome_status FROM decision_logs').get().outcome_status,'pending');
+ assert.equal(sql.prepare('SELECT reference_url FROM offer_price_sources').get().reference_url,'');
+ assert.equal((await readCollectionHealth(d)).items[0].checkedAt,null);
+ assert.equal((await comparePricesBySource(d,product)).sources.length,0);
+ const a=await review(d,first.body.id);assert.equal(a.row.priceReview.eligible,true);assert.equal(a.result.status,200);
+ assert.equal((await readCollectionHealth(d)).items[0].checkedAt,now);
+ assert.equal((await comparePricesBySource(d,product)).sources[0].amount,11990);
+ const second=await saveBrowserManual(d,payload({price:'120'}),actor,now+3);assert.equal(second.status,200);
+ assert.equal((await review(d,second.body.id,'rejected')).result.status,200);
+ assert.equal((await readCollectionHealth(d)).items[0].checkedAt,now);
+ const pending=await saveBrowserManual(d,payload({price:'121'}),actor,now+4);assert.equal(pending.status,200);
+ const unavailable=await saveBrowserManual(d,payload({availability:'unavailable',price:''}),actor,now+5);assert.equal(unavailable.status,200);assert.equal(unavailable.body.pending,false);
+ assert.equal(count('offer_price_history'),3);
+ const b=await review(d,pending.body.id);assert.equal(b.row.priceReview.eligible,false);assert.equal(b.result.status,409);
+ const health=(await readCollectionHealth(d)).items[0];assert.equal(health.checkedAt,now);assert.equal(health.failed,true);
+ assert.equal(health.executor,'browser_manual');
+});
+test('Pix condicional fica pendente, 24h manual e troca de referência invalidam, audit antigo não reabre',async t=>{
+ const {d,sql}=await fixture(t);
+ const now=Date.now();
+ const pix=await saveBrowserManual(d,payload({condition:'pix',price:'99,90'}),actor,now-3000);assert.equal(pix.status,200);
+ const blocked=await review(d,pix.body.id);assert.equal(blocked.result.status,409);assert.match(blocked.row.priceReview.reason,/Pix/);
+ const regular=await saveBrowserManual(d,payload({price:'119,90'}),actor,now-2000);assert.equal(regular.status,200);
+ assert.equal((await review(d,regular.body.id)).result.status,200);
+ assert.equal((await readCollectionHealth(d)).items[0].checkedAt,now-2000);
+ assert.equal((await priceReviewRows(d,await readSite(d))).find(x=>x.id===regular.body.id).outcome_status,'approved');
+ sql.prepare('UPDATE affiliate_release_links SET listing=? WHERE key=?').run('https://produto.mercadolivre.com.br/MLB-777777777',product.id);
+ assert.equal((await readCollectionHealth(d)).items[0].checkedAt,null);
+ assert.equal((await saveBrowserManual(d,payload(),actor)).status,409);
+ const next=await saveBrowserManual(d,payload({listingUrl:'https://produto.mercadolivre.com.br/MLB-777777777',price:'123'}),actor,now-86400000-1);assert.equal(next.status,200);
+ const row=(await priceReviewRows(d,await readSite(d),now)).find(x=>x.id===next.body.id);assert.equal(row.priceReview.eligible,false);
+});
+test('UI Preview tem fila, produção não tem endpoint/painel',async()=>{
+ const html=await (await page({request:new Request(origin+'/admin/aprovacoes?aba=erp')})).text();
+ assert.match(html,/Fila de Hoje/);assert.match(html,/browser-manual\.js/);
+ assert.equal((await page({request:new Request('https://meccartplace.pages.dev/admin/aprovacoes?aba=erp')})).status,404);
+});

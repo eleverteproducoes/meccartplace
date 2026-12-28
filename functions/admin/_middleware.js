@@ -314,7 +314,7 @@ export async function onRequest({ request, env, next, data }) {
   }
 
   // The ERP approval actor comes only from a verified interactive session, never the request body or a collector key.
-  if (data && path === '/admin/erp-data' && url.origin === PASSKEY_ORIGIN) {
+  if (data && ['/admin/erp-data','/admin/browser-manual'].includes(path) && url.origin === PASSKEY_ORIGIN) {
     delete data.erpApprovalActor;
     const session = await validSessionToken(readCookie(request, COOKIE_NAME), env.ADMIN_PASSWORD);
     if (session && typeof session.id === 'string' && (!session.passkey || session.origin === PASSKEY_ORIGIN && await activePasskey(env.TRAFFIC_DB, session.passkey))) {

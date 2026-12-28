@@ -22,7 +22,7 @@ for(const panel of document.querySelectorAll('[data-collection-health]')){
    }
    const needs=data.counts.over12h||data.counts.noValid||data.counts.failed;
    advice.textContent=partial?'Finalize a migration do Preview para registrar tentativas individuais. Não interprete a leitura parcial como ausência de falhas.':
-    needs?(data.paused?'Verificação automática pausada. Para conferir manualmente, execute node sync-precos.mjs e revise o lote.':'Execute node sync-precos.mjs agora (ou --auto na rotina de 08h e 18h) e revise as novas cotações.'):
+    needs&&data.items.some(x=>x.failed&&x.lastError==='http_error')?'Há falhas HTTP recentes. Confira o anúncio normalmente pela Fila de Hoje na Central de Aprovações; não repita a coleta se o acesso foi recusado.':needs?(data.paused?'Verificação automática pausada. Para conferir manualmente, execute node sync-precos.mjs e revise o lote.':'Execute node sync-precos.mjs agora (ou --auto na rotina de 08h e 18h) e revise as novas cotações.'):
     'Coleta em dia. Próxima rotina recomendada: 08h e 18h. A validade de preço continua 1h oficial / 24h alternativa.';
    list.replaceChildren();
    for(const item of data.items.filter(x=>x.status!=='recent'||x.over12h)){

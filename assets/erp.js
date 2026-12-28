@@ -45,7 +45,7 @@ function decisionEvidence(d) {
   if (d.department!=='pricing') return '<span>'+esc(decisionText(d))+'</span>';
   const clean = v => typeof v==='string' ? v.trim() : '';
   const collector = clean(info.collector), source = clean(info.source);
-  const collectLabels = {'win-collector':({termux:'Coletor Termux / Android',other:'Coletor local'}[info.executor]||'Coletor Windows (win-collector)'),'erp-orchestrator':'Coleta do Worker (erp-orchestrator)','erp-manual':'Confirmação manual (erp-manual)',vitrine:'Vitrine'};
+  const collectLabels = {'browser-manual':'Conferência no navegador (manual)','win-collector':({termux:'Coletor Termux / Android',other:'Coletor local'}[info.executor]||'Coletor Windows (win-collector)'),'erp-orchestrator':'Coleta do Worker (erp-orchestrator)','erp-manual':'Confirmação manual (erp-manual)',vitrine:'Vitrine'};
   const sourceLabels = {mercadolivre:'Mercado Livre',magalu:'Magalu',facebook:'Meta',manual:'Conferência manual',vitrine:'Vitrine'};
   const sourceName=(labels,key)=>Object.hasOwn(labels,key)?labels[key]:key;
   const origin = [sourceName(collectLabels,collector),sourceName(sourceLabels,source)].filter(Boolean).join(' · ');
@@ -56,6 +56,7 @@ function decisionEvidence(d) {
     <strong class="clean-card-value">${esc(price)}</strong>
     <span class="erp-store-trust"><strong>Confiança da loja:</strong> ${esc(trust)}${store?' · '+esc(store):''}</span>
     <span><strong>Origem do preço:</strong> ${esc(origin||'Não informada')}</span>
+    ${info.executor==='browser_manual'?`<span><strong>Condição:</strong> ${esc(info.condition==='pix'?'Pix (condicional)':'Regular')} · ${esc(info.listingId||'')} ${esc(info.seller||'')}</span><span>${esc(info.variant||'')} ${esc(info.evidence||'')}</span>`:''}
   </div>`;
 }
 function cleanDecision(d, products) {

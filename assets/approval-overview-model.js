@@ -9,7 +9,7 @@ const ts=x=>typeof x==='number'&&Number.isFinite(x)?x:typeof x==='string'?Date.p
 const price=n=>Number.isSafeInteger(n)&&n>0&&n<=100000000?money.format(n/100):'Não confirmado';
 const fact=(label,value)=>({label,value:str(value)||'Não informado'});
 const validHttps=value=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password}catch{return false}};
-const sourceLabels={official:'Monitor oficial',live:'Fonte oficial do anúncio',manual:'Conferência manual',mercadolivre:'Mercado Livre',magalu:'Magalu',facebook:'Meta',shopee:'Shopee',vitrine:'Vitrine','win-collector':'Coletor Windows (win-collector)','erp-orchestrator':'Worker (erp-orchestrator)','erp-manual':'Conferência manual (erp-manual)'};
+const sourceLabels={official:'Monitor oficial',live:'Fonte oficial do anúncio',manual:'Conferência manual',mercadolivre:'Mercado Livre',magalu:'Magalu',facebook:'Meta',shopee:'Shopee',vitrine:'Vitrine','browser-manual':'Conferência manual no navegador','win-collector':'Coletor Windows (win-collector)','erp-orchestrator':'Worker (erp-orchestrator)','erp-manual':'Conferência manual (erp-manual)'};
 const sourceName=x=>Object.hasOwn(sourceLabels,x)?sourceLabels[x]:str(x);
 const href=(view,anchor,query={})=>'/admin/aprovacoes?'+new URLSearchParams({...(view?{aba:view}:{}),...query}).toString()+'#'+anchor;
 const safe=(x)=>Array.isArray(x)?x:[];
