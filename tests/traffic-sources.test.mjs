@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {trafficContext,internalTrafficHref,trafficPayload,parseTraffic,trafficSources,supportedAffiliateUrl} from '../assets/traffic-source.js';
-import {writeTraffic,sourceSummary} from '../lib/traffic-source.js';
+import {writeTraffic,sourceSummary,sourceCharts} from '../lib/traffic-source.js';
 import {onRequestPost as beacon} from '../functions/api/traffic.js';
 import {onRequestGet as admin} from '../functions/admin/traffic.js';
 import {onRequestGet as bio} from '../functions/links.js';
@@ -51,6 +51,20 @@ test('atribuição de 30 dias inclui eventos antigos sem alterar a janela de 7 d
  const response=await admin({request:new Request(base+'/admin/traffic?sources=30'),env});
  assert.equal((await response.json()).total,2);
  await assert.rejects(sourceSummary(d,now,90),RangeError);
+});
+test('gráficos diários e ranking reconciliam atribuição sem contar visualizações',async t=>{
+ const {sql,d}=db(t),now=Date.now();
+ await writeTraffic(d,pid,{src:'ig_reels',now});
+ await writeTraffic(d,pid,{src:'bio',now:now-2*86400000});
+ sql.prepare('UPDATE traffic SET total=total+3 WHERE minute=? AND event=?').run(Math.floor(now/60000),pid);
+ await writeTraffic(d,'view',{src:'bio',now});
+ const chart=await sourceCharts(d,now,7);
+ assert.equal(chart.status,'available');
+ assert.equal(chart.daily.reduce((n,x)=>n+x.clicks,0),5);
+ assert.equal(chart.daily.reduce((n,x)=>n+x.attributed,0),2);
+ assert.equal(chart.daily.reduce((n,x)=>n+x.unattributed,0),3);
+ assert.deepEqual(chart.products,[{id:pid,clicks:5}]);
+ await assert.rejects(sourceCharts(d,now,90),RangeError);
 });
 test('source allowlist, explicit priority, legacy UTM and campaign remain independent',()=>{
  for(const src of trafficSources){

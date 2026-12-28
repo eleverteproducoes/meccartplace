@@ -1,5 +1,5 @@
 import { readSite } from '../../lib/site.js';
-import { sourceSummary } from '../../lib/traffic-source.js';
+import { sourceSummary,sourceCharts } from '../../lib/traffic-source.js';
 const periods = new Map([['1', [60, 5]], ['6', [360, 15]], ['24', [1440, 60]]]);
 
 export async function onRequestGet({ request, env }) {
@@ -7,9 +7,11 @@ export async function onRequestGet({ request, env }) {
   const query=new URL(request.url).searchParams;
   if(['7','30'].includes(query.get('sources'))){
    try{
-    const [summary,site]=await Promise.all([sourceSummary(env.TRAFFIC_DB,Date.now(),Number(query.get('sources'))),readSite(env.TRAFFIC_DB)]);
+    const now=Date.now(),days=Number(query.get('sources'));
+    const [summary,site,charts]=await Promise.all([sourceSummary(env.TRAFFIC_DB,now,days),readSite(env.TRAFFIC_DB),
+     query.get('charts')==='1'?sourceCharts(env.TRAFFIC_DB,now,days).catch(()=>({status:'unavailable'})):null]);
     const products=site.products.map(({id,name})=>({id,name}));
-    return Response.json({...summary,products,updatedAt:Date.now()},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({...summary,products,...(charts?{charts}:{}),updatedAt:now},{headers:{'Cache-Control':'no-store'}});
    }catch{return Response.json({error:'A atribuição está temporariamente indisponível.'},{status:503,headers:{'Cache-Control':'no-store'}});}
   }
   const period = query.get('hours') ?? '24';

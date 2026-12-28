@@ -186,26 +186,91 @@ function start(){
   }).catch(()=>fail(list));
  }
  function performance(){
-  ws.append(heading('Cliques por canal','Atribuição por src · cliques registrados'));
+  ws.append(heading('Desempenho','Cliques registrados por canal, dia e produto'));
   const periods=el('div','obs-periods');periods.setAttribute('role','group');periods.setAttribute('aria-label','Período');
-  const box=el('div','obs-box');box.setAttribute('aria-live','polite');ws.append(periods,box);
+  const report=el('div','obs-report');report.setAttribute('aria-live','polite');ws.append(periods,report);
+  const format=n=>new Intl.NumberFormat('pt-BR').format(n);
+  const chartBox=(title,note)=>{const box=el('section','obs-box obs-report-box');box.append(el('h2','',title),el('p','obs-sub',note));return box;};
+  const track=(value,max,cls='')=>{const t=el('div','obs-chart-track '+cls),b=el('div','obs-chart-bar');
+   t.setAttribute('aria-hidden','true');b.style.width=(100*value/Math.max(1,max))+'%';t.append(b);return t;};
+  const dayLabel=day=>{const [y,m,d]=day.split('-');return d+'/'+m;};
+  function renderReport(d,days){
+   const total=Number(d.total),attributed=Number(d.attributed),unknown=Number(d.unattributed);
+   const kpis=el('div','obs-report-kpis');
+   for(const [label,n] of [['Cliques totais',total],['Com canal identificado',attributed],['Sem atribuição',unknown]]){
+    const k=el('div','obs-report-kpi');k.append(el('span','',label),el('strong','',format(n)));kpis.append(k);
+   }
+   const channels=chartBox('Cliques por canal','Distribuição dos cliques com src registrado');
+   const rows=[...d.channels].sort((a,b)=>b.clicks-a.clicks||trafficSources.indexOf(a.src)-trafficSources.indexOf(b.src));
+   const max=Math.max(1,...rows.map(c=>c.clicks));
+   if(!attributed)channels.append(el('p','obs-chart-note','Nenhum clique com canal identificado neste período.'));
+   const channelList=el('div','obs-report-list');
+   for(const c of rows){
+    const r=el('div','obs-report-row'),label=el('div','obs-report-label');
+    label.append(el('span','',trafficLabels[c.src]||c.src),el('small','',c.src));
+    r.append(label,track(c.clicks,max),el('strong','obs-report-value',format(c.clicks)));channelList.append(r);
+   }
+   channels.append(channelList);
+   const split=chartBox('Atribuição','Proporção de cliques com e sem identificação de canal');
+   const ratio=total?attributed/total:0,visual=el('div','obs-split');
+   const ring=el('div','obs-ring');ring.setAttribute('aria-hidden','true');
+   ring.style.background=total?'conic-gradient(var(--accent-gold) '+(ratio*100)+'%, var(--accent-copper) 0)':'#29282d';
+   const center=el('div','obs-ring-center',total?new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:1}).format(ratio):'—');
+   ring.append(center);visual.append(ring);
+   const legend=el('div','obs-legend');
+   for(const [label,n,cls] of [['Atribuídos',attributed,'gold'],['Sem atribuição',unknown,'copper']]){
+    const l=el('div','obs-legend-row'),dot=el('i','obs-dot '+cls);dot.setAttribute('aria-hidden','true');
+    l.append(dot,el('span','',label),el('strong','',format(n)));legend.append(l);
+   }
+   visual.append(legend);split.append(visual);
+   if(!total)split.append(el('p','obs-chart-note','Sem cliques registrados neste período.'));
+   const grid=el('div','obs-report-grid');grid.append(channels,split);
+   const trend=chartBox('Evolução diária','Cliques por dia em horário de Brasília');
+   const ranking=chartBox('Produtos mais clicados','Até 8 produtos com mais cliques no período');
+   if(d.charts?.status==='available'){
+    const daily=new Map(d.charts.daily.map(x=>[x.day,x]));
+    const dateAt=m=>new Date(m*60000-10800000).toISOString().slice(0,10);
+    const first=Date.parse(dateAt(d.start)+'T00:00:00Z'),last=Date.parse(dateAt(d.end)+'T00:00:00Z');
+    const points=[];
+    for(let t=first;t<=last;t+=86400000){
+     const day=new Date(t).toISOString().slice(0,10);points.push(daily.get(day)||{day,clicks:0,attributed:0,unattributed:0});
+    }
+    const peak=Math.max(1,...points.map(p=>p.clicks));
+    trend.append(el('p','obs-chart-scale',points.some(p=>p.clicks)?'Pico diário · '+format(peak)+' cliques':'Nenhum clique neste período.'));
+    const bars=el('div','obs-daily-bars');bars.setAttribute('aria-hidden','true');
+    for(const p of points){
+     const col=el('div','obs-day-col'),bar=el('div','obs-day-bar');bar.style.height=(100*p.clicks/peak)+'%';
+     col.title=dayLabel(p.day)+' · '+format(p.clicks)+' cliques';col.append(bar);bars.append(col);
+    }
+    trend.append(bars);
+    const axis=el('div','obs-axis');for(const i of [...new Set([0,Math.floor((points.length-1)/2),points.length-1])])if(points[i])axis.append(el('span','',dayLabel(points[i].day)));
+    trend.append(axis);
+    const detail=el('details','obs-chart-details');detail.append(el('summary','','Dados diários'));
+    const table=el('table','obs-data-table'),head=el('thead'),hr=el('tr');
+    for(const label of ['Dia','Cliques','Atribuídos','Sem atribuição']){const th=el('th','',label);th.scope='col';hr.append(th);}head.append(hr);
+    const body=el('tbody');for(const p of points){const row=el('tr');for(const v of [dayLabel(p.day),format(p.clicks),format(p.attributed),format(p.unattributed)])row.append(el('td','',v));body.append(row);}
+    table.append(head,body);detail.append(table);trend.append(detail);
+    const names=new Map((d.products||[]).map(p=>[p.id,p.name]));
+    const products=d.charts.products.filter(p=>names.has(p.id)).slice(0,8),pmax=Math.max(1,...products.map(p=>p.clicks));
+    const list=el('div','obs-report-list');
+    for(const p of products){const r=el('div','obs-report-row');r.append(el('span','obs-product-label',names.get(p.id)),track(p.clicks,pmax),el('strong','obs-report-value',format(p.clicks)));list.append(r);}
+    ranking.append(products.length?list:el('p','obs-chart-note','Nenhum clique de produto identificado no catálogo.'));
+   }else{
+    trend.append(el('p','obs-chart-note','Evolução diária indisponível.'));
+    ranking.append(el('p','obs-chart-note','Ranking indisponível.'));
+   }
+   report.replaceChildren(kpis,grid,trend,ranking);
+  }
   let request=0;
   function load(days){
    const id=++request;
    for(const b of periods.children)b.setAttribute('aria-pressed',String(Number(b.dataset.days)===days));
-   box.replaceChildren(el('p','obs-sub','Carregando métricas…'));
-   get('/admin/traffic?sources='+days).then(d=>{
+   report.replaceChildren(el('p','obs-sub','Carregando métricas…'));
+   get('/admin/traffic?sources='+days+'&charts=1').then(d=>{
    if(id!==request)return;
    if(d.status!=='available'||!Array.isArray(d.channels))throw Error();
-   box.replaceChildren(el('h2','obs-section-title','Últimos '+days+' dias'));
-   const max=Math.max(1,...d.channels.map(c=>c.clicks||0));
-   for(const src of trafficSources){
-    const c=d.channels.find(x=>x.src===src),n=c?.clicks??0,r=el('div','obs-chart-row');
-    const label=el('div','obs-channel');label.append(el('span','',trafficLabels[src]+' · '+src),el('strong','',String(n)));
-    const track=el('div','obs-chart-track'),bar=el('div','obs-chart-bar');track.setAttribute('aria-hidden','true');bar.style.width=(100*n/max)+'%';track.append(bar);r.append(label,track);box.append(r);
-   }
-   const r=el('div','obs-channel obs-unattributed');r.append(el('span','','Sem atribuição'),el('strong','',String(d.unattributed)));box.append(r);
-  }).catch(()=>{if(id===request)fail(box);});
+   renderReport(d,days);
+  }).catch(()=>{if(id===request)fail(report);});
   }
   for(const days of [7,30]){const b=el('button','obs-secondary',days+' dias');b.type='button';b.dataset.days=days;b.onclick=()=>load(days);periods.append(b);}
   load(7);
