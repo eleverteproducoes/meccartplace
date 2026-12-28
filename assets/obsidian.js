@@ -210,7 +210,10 @@ function start(){
     label.append(el('span','',trafficLabels[c.src]||c.src),el('small','',c.src));
     r.append(label,track(c.clicks,max),el('strong','obs-report-value',format(c.clicks)));channelList.append(r);
    }
-   channels.append(channelList);
+   if(attributed)channels.append(channelList);
+   else{
+    const details=el('details','obs-chart-details');details.append(el('summary','','Ver canais disponíveis'),channelList);channels.append(details);
+   }
    const split=chartBox('Atribuição','Proporção de cliques com e sem identificação de canal');
    const ratio=total?attributed/total:0,visual=el('div','obs-split');
    const ring=el('div','obs-ring');ring.setAttribute('aria-hidden','true');
@@ -259,7 +262,7 @@ function start(){
     trend.append(el('p','obs-chart-note','Evolução diária indisponível.'));
     ranking.append(el('p','obs-chart-note','Ranking indisponível.'));
    }
-   report.replaceChildren(kpis,grid,trend,ranking);
+   report.replaceChildren(...(attributed?[kpis,grid,trend,ranking]:[kpis,trend,ranking,grid]));
   }
   let request=0;
   function load(days){
