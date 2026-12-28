@@ -30,7 +30,7 @@ try{for(const width of [360,1280]){
  const rows=page.locator('.studio-product-row');assert.equal(await rows.count(),10);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.equal(await rows.first().locator('[data-price-state]').textContent(),'Conferido');
  assert.equal(await rows.nth(1).locator('[data-price-state]').textContent(),'Desatualizado');assert.equal(await rows.nth(2).locator('[data-price-state]').textContent(),'Desatualizado');
  await page.locator('#product-filter').selectOption('stale');assert.equal(await rows.count(),2);await page.locator('#product-filter').selectOption('all');
- if(process.env.BROWSER_ARTIFACT_DIR){mkdirSync(process.env.BROWSER_ARTIFACT_DIR,{recursive:true});await page.screenshot({path:join(process.env.BROWSER_ARTIFACT_DIR,'catalogo-'+width+'.png')});}
+ if(process.env.BROWSER_ARTIFACT_DIR){mkdirSync(process.env.BROWSER_ARTIFACT_DIR,{recursive:true});await rows.first().waitFor({state:'visible'});await rows.first().scrollIntoViewIfNeeded();await page.waitForTimeout(300);await page.screenshot({animations:'disabled',path:join(process.env.BROWSER_ARTIFACT_DIR,'catalogo-'+width+'.png')});}
  await page.locator('#product-search').fill('Teste');await page.locator('#catalog-next').click();assert.match(await page.locator('#catalog-page-label').textContent(),/Página 2 de 3/);
  const drawer=page.locator('#product-detail');await rows.first().getByRole('button',{name:'Editar',exact:true}).click();await drawer.getByLabel('Nome do produto').fill('Teste 11 alterado');
  assert.match(await drawer.locator('#catalog-edit-note').textContent(),/não salvas/);
