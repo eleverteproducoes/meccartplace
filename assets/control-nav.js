@@ -26,7 +26,7 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel} f
     }
   }
   const links = [...menu.querySelectorAll('a')];
-  const path = location.pathname.replace(/\/$/, '');
+  const path=location.pathname.replace(/\/$/, '');
   const mobile = matchMedia('(max-width: 760px)');
   const footer = document.querySelector('.sidebar-bottom');
   const preview = location.hostname.endsWith('.meccartplace.pages.dev');
@@ -61,6 +61,7 @@ import {adminModules,PANEL_PREVIEW,oldTabAliases,previewOnlyRoutes,panelLabel} f
     }
   }
   const rows = links.map(a=>[a.getAttribute('href'),a.textContent.trim(),section(a),false]);
+  rows.push(['/admin/aprovacoes?aba=erp#fila-hoje','Fila de Hoje','Operação Diária',true],['/admin/aprovacoes?aba=erp#erp-decisions-tab','Decisões de preço','Operação Diária',true]);
   for (const [route,entries] of Object.entries(tabs)) {
     const parent = links.find(a=>a.pathname===route);
     if (!parent) continue;

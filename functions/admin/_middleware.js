@@ -292,6 +292,26 @@ export async function onRequest({ request, env, next, data }) {
       }
     }
   }
+  // A manual evidence actor exists only for a signed interactive session.
+  if (data && path === '/admin/browser-manual') {
+    delete data.erpApprovalActor;
+    if (['https://meccartplace.pages.dev','https://feature-control-theme.meccartplace.pages.dev'].includes(url.origin) &&
+        (request.method==='GET'||request.method==='POST'&&request.headers.get('Origin')===url.origin&&request.headers.get('Content-Type')?.split(';')[0]==='application/json')) {
+      const session=await validSessionToken(readCookie(request, COOKIE_NAME),env.ADMIN_PASSWORD);
+      if(session){
+        const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode('erp-session:'+session.id)));
+        data.erpApprovalActor='admin-session:'+Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+      }
+    }
+  }
+  // The release handoff can copy an exact approved creative, never authorize a post.
+  if (data && path === '/admin/publication-handoff') {
+    delete data.publicationApprovalActor;
+    if (request.method==='POST' && ['https://meccartplace.pages.dev','https://feature-control-theme.meccartplace.pages.dev'].includes(url.origin) && request.headers.get('Origin')===url.origin && request.headers.get('Content-Type')==='application/json') {
+      const session=await validSessionToken(readCookie(request,COOKIE_NAME),env.ADMIN_PASSWORD);
+      if(session){const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode('publication-session:'+session.id)));data.publicationApprovalActor='admin-session:'+Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');}
+    }
+  }
   const response = await next();
   securityHeaders(headers);
   if (response.headers.get('Content-Type')?.includes('text/html')) {

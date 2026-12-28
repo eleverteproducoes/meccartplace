@@ -1,0 +1,20 @@
+.erp-approval-table #erp-decisions,
+.erp-approval-table #erp-resolved-items,
+.erp-approval-table .erp-evidence {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+}
+.erp-approval-table .erp-evidence > span { overflow-wrap: anywhere; }
+.erp-approval-table .erp-store-trust {
+  background: var(--tblr-bg-surface-secondary, #eef2f8);
+  border: 1px solid var(--tblr-border-color, #dadee6);
+  border-radius: .4rem;
+  width: fit-content;
+  padding: .15rem .45rem;
+}
+.erp-approval-table #erp-resolved-items { margin-block-start: .6rem; }
+.erp-approval-table [hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .erp-approval-table button { min-height: 44px; }
+}

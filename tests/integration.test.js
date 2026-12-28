@@ -160,7 +160,7 @@ test('job rules, backup and executive report integrate with D1 schema',async()=>
  }finally{d.close()}
 });
 test('every administrative module renders one active route and valid navigation destinations',async()=>{
- const pages=['index','inteligencia','editor','ofertas','equipe','revisoes','recomendacoes','sala',
+ const pages=['index','inteligencia','editor','ofertas','equipe','revisoes','aprovacoes','recomendacoes','sala',
   'marketing','conexoes','financeiro','erp','automacoes','seguranca','infraestrutura','criativos','publicacao','vitrine-criativos','parceiros'];
  const rendered=new Map();
  for(const name of pages){
@@ -188,7 +188,12 @@ test('every administrative module renders one active route and valid navigation 
   for(const m of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)){
    const url=new URL(m[1],'https://preview.example.test'+path);
    if(url.origin!=='https://preview.example.test'||url.pathname==='/')continue;
-   const target=rendered.get(url.pathname);
+   let target=rendered.get(url.pathname);
+   if(url.pathname==='/admin/aprovacoes'&&url.searchParams.get('aba')==='erp'){
+    const {onRequestGet}=await import('../functions/admin/aprovacoes.js');
+    const body=await onRequestGet({request:new Request('https://meccartplace.pages.dev'+url.pathname+url.search)}).text();
+    target={ids:new Set([...body.matchAll(/\sid="([^"]+)"/g)].map(x=>x[1]))};
+   }
    if(!target){
     if(['/admin/logout','/links','/guia','/privacidade','/termos'].includes(url.pathname))continue;
     assert.ok(url.pathname.startsWith('/admin/'),url.pathname);
@@ -3098,5 +3103,30 @@ test('V4: only a server session can authorize one proposal at the displayed revi
   assert.equal((await send({Cookie:cookie})).status,409);
   assert.equal((await readSite(d)).revision,1);
   assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id='two'").first()).status,'awaiting_review');
+ }finally{d.close()}
+});
+
+test('V4 release: texto e SEO independentes de conferência de preço pendente, com sessão e versão',async t=>{
+ const {onRequestPost:post}=await import('../functions/admin/review-data.js');
+ const {reviewRepresentative}=await import('../lib/review-preview.js');
+ const d=db(),env={TRAFFIC_DB:d};
+ try{
+  await ensureTeam(d);const site=await readSite(d),product=site.products.find(x=>x.visible);assert.ok(product);
+  const cases=[['text-release','update_product',{productId:product.id,changes:{description:'Descrição fictícia revisada sem afirmação de preço.'}}],['seo-release','update_seo',{fields:{seoTitle:'Guia de compras fictício'}}]];
+  for(const [id,kind,payload] of cases){
+   await d.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,1,'siteeditor',?, ?,?,'awaiting_review')").bind(id,kind,id,JSON.stringify(payload)).run();
+   await d.prepare("INSERT INTO ai_executive_decisions VALUES(?,'support','OK','OK','{}',1)").bind(id).run();
+  }
+  const cookie=await v4Session(t,env);
+  for(const [id] of cases){
+   const item=await reviewRepresentative(d,id),revision=(await readSite(d)).revision;
+   const body={id,approve:true,revision,reviewFingerprint:item.reviewFingerprint};
+   const send=(headers,fields=body)=>{const data={},request=v4Post('review-data',fields,headers);return adminAuth({request,env,data,next:()=>post({request,env,data})});};
+   assert.equal((await send({Authorization:'Basic '+btoa('admin:'+env.ADMIN_PASSWORD)})).status,403);
+   const answer=await send({Cookie:cookie});assert.equal(answer.status,200,await answer.text());
+   assert.equal((await readSite(d)).revision,revision+1);
+  }
+  const after=await readSite(d);assert.equal(after.products.find(x=>x.id===product.id).description,cases[0][2].changes.description);assert.equal(after.fields.seoTitle,cases[1][2].fields.seoTitle);
+  assert.equal(after.products.find(x=>x.id===product.id).link,product.link);
  }finally{d.close()}
 });

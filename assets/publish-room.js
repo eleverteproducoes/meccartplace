@@ -547,9 +547,14 @@
     if (!handoffPacket) return;
     const ticket = handoffTicket;
     try {
-      const {packet} = await handoffRequest('prepare',handoffPacket.id,handoffPacket.version);
+      const tracked=handoffPacket.channel==='whatsapp'&&location.origin==='https://meccartplace.pages.dev';
+      const {packet} = await handoffRequest(tracked?'prepare_whatsapp':'prepare',handoffPacket.id,handoffPacket.version);
       if (ticket !== handoffTicket) return;
-      await navigator.clipboard.writeText(packet.caption + '\n\n' + packet.shareUrl);
+      if(tracked){
+        if(!packet.whatsappUrl)throw Error('Não foi possível validar o link rastreado do WhatsApp.');
+        const text=packet.caption.split(packet.shareUrl).join(packet.whatsappUrl);
+        await navigator.clipboard.writeText(text.includes(packet.whatsappUrl)?text:text+'\n\n'+packet.whatsappUrl);
+      }else await navigator.clipboard.writeText(packet.caption + '\n\n' + packet.shareUrl);
       $('pub-handoff-status').textContent = 'Legenda aprovada e link copiados.';
     } catch (error) {
       if (ticket !== handoffTicket) return;
@@ -771,8 +776,14 @@
     $('pub-dl-story').onclick = downloadStoryPng;
     $('pub-dl-reel').onclick = downloadReelWebm;
     const previewRelease=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
-    async function verifiedText(id,version){
-      const {packet}=await handoffRequest('prepare',id,version);
+    async function verifiedText(id,version,whatsapp=false){
+      const tracked=whatsapp&&location.origin==='https://meccartplace.pages.dev';
+      const {packet}=await handoffRequest(tracked?'prepare_whatsapp':'prepare',id,version);
+      if(tracked){
+        if(!packet.whatsappUrl)throw Error('Não foi possível validar o link rastreado do WhatsApp.');
+        const caption=packet.caption.split(packet.shareUrl).join(packet.whatsappUrl);
+        return caption.includes(packet.whatsappUrl)?caption:caption+'\n\n'+packet.whatsappUrl;
+      }
       return packet.caption+'\n\n'+packet.shareUrl;
     }
     $('pub-copy-caption').onclick = async () => {
@@ -784,20 +795,12 @@
         window.adminFeedback.set('pub-status', error.message, 'error');
       }
     };
-    const buildWhatsappBlast = (c, customLink = '') => {
-      const prod = state.catalog.find(p => p.id === c.productId);
-      const affiliateLink = prod?.link || '';
-      const link = affiliateLink || customLink || `${location.origin}/?mc_campaign=${encodeURIComponent(c.campaignId || 'whatsapp')}&utm_source=whatsapp&utm_medium=status${c.productId ? '#' + encodeURIComponent(c.productId) : ''}`;
-      const head = c.storyHeadline || c.title || 'Oferta conferida';
-      const priceLine = c.priceLabel ? `💰 *${c.priceLabel}* (conferido)\n\n` : '\n';
-      const body = (c.caption || c.storyCta || 'Confira os detalhes da oferta.').trim();
-      return `🔥 *${head}*\n${priceLine}${body}\n\n👉 Comprar com desconto: ${link}`;
-    };
+
     if ($('pub-copy-whatsapp')) {
       $('pub-copy-whatsapp').onclick = async () => {
         try {
-          await navigator.clipboard.writeText(previewRelease?await verifiedText(state.currentCreativeId,state.currentVersion):buildWhatsappBlast(getFormCreative()));
-          window.adminFeedback.set('pub-status', previewRelease?'Legenda aprovada e link conferido copiados.':'Disparo de WhatsApp copiado com link UTM!', 'success');
+          await navigator.clipboard.writeText(await verifiedText(state.currentCreativeId,state.currentVersion,true));
+          window.adminFeedback.set('pub-status', 'Legenda aprovada e link copiados. Nenhuma mensagem foi enviada.', 'success');
         } catch (error) {
           window.adminFeedback.set('pub-status', error.message || 'Erro ao copiar.', 'error');
         }
@@ -806,21 +809,12 @@
     if ($('pub-handoff-whatsapp')) {
       $('pub-handoff-whatsapp').onclick = async () => {
         try {
-          if(previewRelease){
-            if(!handoffPacket)throw Error('Prepare a versão aprovada primeiro.');
-            const packet=handoffPacket;
-            const content=await verifiedText(packet.id,packet.version);
-            if(handoffPacket!==packet)return;
-            await navigator.clipboard.writeText(content);
-            window.adminFeedback.set('pub-handoff-status','Legenda aprovada e link conferido copiados.','success');
-            return;
-          }
-          const base = $('pub-handoff-link')?.value || '';
-          const sep = base.includes('?') ? '&' : '?';
-          const waLink = base ? `${base.split('#')[0]}${sep}utm_source=whatsapp&utm_medium=status${base.includes('#') ? '#' + base.split('#')[1] : ''}` : '';
-          const c = { ...getFormCreative(), caption: $('pub-handoff-caption')?.value || getFormCreative().caption };
-          await navigator.clipboard.writeText(buildWhatsappBlast(c, waLink));
-          window.adminFeedback.set('pub-handoff-status', 'Mensagem de WhatsApp copiada!', 'success');
+          if(!handoffPacket)throw Error('Prepare a versão aprovada primeiro.');
+          const packet=handoffPacket;
+          const content=await verifiedText(packet.id,packet.version,true);
+          if(handoffPacket!==packet)return;
+          await navigator.clipboard.writeText(content);
+          window.adminFeedback.set('pub-handoff-status','Legenda aprovada e link copiados. Nenhuma mensagem foi enviada.','success');
         } catch (error) {
           window.adminFeedback.set('pub-handoff-status', error.message || 'Erro ao copiar.', 'error');
         }

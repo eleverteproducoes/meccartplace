@@ -2,7 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {facebookMaterial,facebookOneClick} from '../lib/facebook-one-click.js';
-import {facebookPublishingPage} from '../lib/instagram-inbox.js';
+import {facebookPermission,facebookFeedPublisher} from '../lib/instagram-inbox.js';
+import {onRequestGet as publicationPermission} from '../functions/admin/facebook-publication-permission.js';
+import {onRequestGet as directGet,onRequestPost as directPost} from '../functions/admin/instagram-one-click.js';
 import {oneClick} from '../lib/instagram-one-click.js';
 import {onRequestGet as social} from '../functions/admin/social-data.js';
 import {LINK_GUARD_PREVIEW} from '../lib/affiliate-link-guard.js';
@@ -56,25 +58,60 @@ test('Mudança de Página logo antes do envio não publica',async()=>{
  });
  assert.equal(result.status,'changed');assert.equal(calls.sent,0);
 });
-test('Página exige escopo, tarefa e um único perfil vinculado à marca',async()=>{
- const permissions=['pages_show_list','pages_read_engagement','pages_manage_posts'].map(permission=>({permission,status:'granted'}));
- const page={id:'1234',name:'Página da marca',access_token:'test',tasks:['CREATE_CONTENT'],instagram_business_account:{username:'meccartplace'}};
- const check=(data,grants=permissions)=>facebookPublishingPage('test',{read:async path=>({data:path==='me/permissions'?grants:data})});
- assert.equal((await check([page])).state,'approved');
- assert.equal((await check([page],permissions.slice(0,2))).state,'missing-scope');
- assert.equal((await check([{...page,tasks:['ANALYZE']}])).state,'no-task');
- assert.equal((await check([page,{...page,id:'2345'}])).state,'missing-profile');
- assert.equal((await check([{...page,instagram_business_account:{username:'another'}}])).state,'missing-profile');
+test('Publicador e permissão Facebook desativados, sem usar credenciais existentes',async()=>{
+ const forbidden=new Proxy({},{get(){throw Error('Não pode consultar tokens nem o D1');}});
+ assert.deepEqual(await facebookPermission(forbidden),{state:'disabled',page:''});
+ assert.equal(await facebookFeedPublisher(forbidden),null);
+ const status=await publicationPermission({request:new Request(LINK_GUARD_PREVIEW+'/admin/facebook-publication-permission'),env:forbidden});
+ assert.equal((await status.json()).state,'disabled');
+ const get=await directGet({env:forbidden,request:new Request(LINK_GUARD_PREVIEW+'/admin/instagram-one-click?canal=facebook&id='+id+'&versao='+version)});
+ assert.equal(get.status,409);
+ const post=await directPost({env:forbidden,request:new Request(LINK_GUARD_PREVIEW+'/admin/instagram-one-click',{
+  method:'POST',headers:{Origin:LINK_GUARD_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify({action:'publish',channel:'facebook',id,version,seen:version})
+ })});
+ assert.equal(post.status,409);
 });
-test('OAuth Facebook solicita pages_manage_posts só no Preview, em estado distinto',async()=>{
+test('OAuth Facebook bloqueia início e callback antigo sem solicitar escopo ou trocar token',async()=>{
  const env={TRAFFIC_DB:{},META_APP_ID:'test',META_APP_SECRET:'unused'};
  const path='/admin/social-data?action=start&publishing=facebook';
  const r=await social({env,request:new Request(LINK_GUARD_PREVIEW+path)});
- assert.equal(r.status,302);
- const url=new URL(r.headers.get('Location'));
- assert.equal(url.origin,'https://www.facebook.com');
- assert.ok(url.searchParams.get('scope').split(',').includes('pages_manage_posts'));
- assert.ok(!url.searchParams.get('scope').split(',').includes('instagram_content_publish'));
- assert.match(r.headers.get('Set-Cookie'),/fbpub-/);
+ assert.equal(r.status,303);
+ assert.equal(new URL(r.headers.get('Location')).origin,LINK_GUARD_PREVIEW);
+ assert.match(r.headers.get('Location'),/facebook=disabled/);
+ assert.equal(r.headers.get('Set-Cookie'),null);
  assert.equal((await social({env,request:new Request('https://meccartplace.pages.dev'+path)})).status,404);
+ const orig=globalThis.fetch;
+ try{
+  globalThis.fetch=async()=>{throw Error('Não deve acessar Meta');};
+  const state='fbpub-legacy';
+  const callback=await social({env,request:new Request(LINK_GUARD_PREVIEW+'/admin/social-data?action=callback&state='+state+'&code=old',{headers:{Cookie:'mc_social_state='+state}})});
+  assert.equal(callback.status,303);
+  assert.match(callback.headers.get('Location'),/facebook=disabled/);
+ }finally{globalThis.fetch=orig;}
+});
+test('OAuth Instagram preserva escopos de leitura e autorização separada de publicação',async()=>{
+ const env={TRAFFIC_DB:{},META_APP_ID:'test',META_APP_SECRET:'unused'};
+ for(const mode of ['', '&publishing=1']){
+  const r=await social({env,request:new Request(LINK_GUARD_PREVIEW+'/admin/social-data?action=start'+mode)});
+  assert.equal(r.status,302);
+  const scope=new URL(r.headers.get('Location')).searchParams.get('scope').split(',');
+  assert.deepEqual(scope,['pages_show_list','pages_read_engagement','instagram_basic','instagram_manage_comments',...(mode?['instagram_content_publish']:[])]);
+ }
+});
+
+test('Produção deixa apenas a conexão/consulta Instagram e bloqueia o callback Facebook antigo',async()=>{
+ const env={TRAFFIC_DB:{},META_APP_ID:'test',META_APP_SECRET:'unused'};
+ const origin='https://meccartplace.pages.dev',state='fbpub-legacy';
+ const original=globalThis.fetch;
+ let fetched=0;
+ try{
+  globalThis.fetch=async()=>{fetched++;throw Error('Não pode acessar Meta durante bloqueio');};
+  const callback=await social({env,request:new Request(origin+'/admin/social-data?action=callback&state='+state+'&code=old',{headers:{Cookie:'mc_social_state='+state}})});
+  assert.equal(callback.status,404);
+  const start=await social({env,request:new Request(origin+'/admin/social-data?action=start')});
+  assert.equal(start.status,302);
+  assert.deepEqual(new URL(start.headers.get('Location')).searchParams.get('scope').split(','),['pages_show_list','pages_read_engagement','instagram_basic','instagram_manage_comments']);
+  assert.equal((await social({env,request:new Request(origin+'/admin/social-data?action=start&publishing=1')})).status,404);
+  assert.equal(fetched,0);
+ }finally{globalThis.fetch=original;}
 });

@@ -4,6 +4,7 @@ export const adminModules={
  '/admin':add('Visão geral','Comece pelo que precisa de atenção, antes de abrir relatórios ou ferramentas.',[
   ['Ver prioridades','/admin/inteligencia#prioridades'],['Abrir revisões','/admin/revisoes#propostas']],
   [['acoes','O que fazer agora',true],['comando','Comando'],['auditoria','Auditoria'],['visao-operacional','Operação'],['trafego','Tráfego'],['produtos','Produtos']],3,'Tráfego e operação'),
+ '/admin/aprovacoes':add('Central de Aprovações','Decida cada registro de maneira independente.',[],[]),
  '/admin/aplicativo':add('Aplicativo do painel','Instale o painel no computador ou celular e entre com seu login habitual.',[]),
  '/admin/inteligencia':add('Prioridades','Separe alertas observados, simulações e previsões. Simular não muda a operação.',[
   ['Ver prioridades','#prioridades'],['Consultar Radar de Mercado','/admin/mercado-radar',true]],

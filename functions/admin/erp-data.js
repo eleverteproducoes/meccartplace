@@ -1,11 +1,10 @@
 import {ensurePriceReview,priceReviewRows,decidePriceSelection,validReviewSelection} from '../../lib/erp-price-review.js';
-import {ensureErp,priceStatements} from '../../lib/erp.js';
+import {ensureErp} from '../../lib/erp.js';
 import {runErpCycle} from '../../lib/erp-orchestrator.js';
-import {cents,MAX_CENTS} from '../../assets/finance-model.js';
 import { readSite } from '../../lib/site.js';
 const respond = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ env,request }) {
   const db = env.TRAFFIC_DB;
   if (!db) return respond({ error: 'Banco indisponivel.' }, 503);
   await ensureErp(db);
@@ -15,10 +14,13 @@ export async function onRequestGet({ env }) {
     db.prepare('SELECT id, issued_by, department, task_type, reference_id, status, attempts, last_error, created_at, updated_at FROM agent_tasks ORDER BY created_at DESC LIMIT 30').all(),
     readSite(db).catch(() => ({ products: [] })),
   ]);
+  const requestedDecision=request?.url?new URL(request.url).searchParams.get('decisao'):null;
+  if(requestedDecision!==null&&(!requestedDecision||requestedDecision.length>128))return respond({error:'Decisão inválida.'},400);
   const decisions=await priceReviewRows(db,site);
+  if(requestedDecision&&!decisions.some(x=>x.id===requestedDecision)){const exact=await priceReviewRows(db,site,Date.now(),requestedDecision);if(!exact.length)return respond({error:'Decisão não encontrada.'},404);decisions.unshift(...exact);}
   const products = (site?.products || []).filter(p => p.visible).map(p => ({ id: p.id, name: p.name, link: p.link }));
   const sync=(await db.prepare("SELECT source,at_ms,total,state FROM erp_sync").all()).results;
-  return respond({ sync, keyConfigured:Boolean(env.SYNC_PRICE_KEY),serverTime:Date.now(), policies: policies.results, tasks: tasks.results, decisions, products });
+  return respond({ sync, keyConfigured:Boolean(env.SYNC_PRICE_KEY),serverTime:Date.now(), requestedDecision,policies: policies.results, tasks: tasks.results, decisions, products });
 }
 
 export async function onRequestPost({ env, request, data }) {
@@ -41,19 +43,13 @@ export async function onRequestPost({ env, request, data }) {
     if(input.confirmed!==true||!validReviewSelection(selection)||!['approved','rejected'].includes(decision))
       return respond({error:'Confirme os registros selecionados e suas versões.'},400);
     try{
-      const result=await decidePriceSelection(db,selection,{actor:data.erpApprovalActor,decision});
+      const result=await decidePriceSelection(db,selection,{actor:data.erpApprovalActor,decision,exact:individual&&input.review_scope==='exact'});
       return result.status===200?respond({ok:true,...(decision==='approved'?{approved:result.count}:{rejected:result.count})}):
         respond({error:'A cotação, o anúncio, a lista ou a versão mudou. Nenhuma decisão foi aplicada. Atualize a página.'},result.status);
     }catch{return respond({error:'Não foi possível confirmar o lote. Consulte o histórico antes de repetir.'},503);}
   }
   if(input?.action==='cycle')return respond(await runErpCycle(env));
-  if(input?.action==='confirm_price'){
-    const amount=cents(String(input.price_brl??''));
-    const p=(await readSite(db)).products.find(p=>p.visible&&p.id===input.product_id&&p.link&&p.link===input.link);
-    if(!p||!amount||amount>MAX_CENTS)return respond({error:'Confira o preço e atualize o produto.'},400);
-    await db.batch(priceStatements(db,p,amount,'manual','erp-manual',Date.now()));
-    return respond({ok:true});
-  }
+  if(input?.action==='confirm_price')return respond({error:'Use a Conferência rápida na Fila de Hoje; registre a cotação pendente e depois revise a decisão exata.'},409);
   let r;
   if(input?.action==='update_policy'&&typeof input.policy_value==='string'&&(
     input.policy_key==='price_max_age_hours'&&/^([1-9]|1[0-9]|2[0-4])$/.test(input.policy_value)||

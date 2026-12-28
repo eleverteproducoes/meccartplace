@@ -1,7 +1,7 @@
-﻿(() => {
+(() => {
   const root=document.documentElement, key='meccartplace:control-theme:v1';
   const media=matchMedia('(prefers-color-scheme: dark)');
-  let preference='light';
+  let preference='dark';
   try { const saved=localStorage.getItem(key); if(['light','dark','system'].includes(saved))preference=saved; } catch {}
   function apply() {
     const theme=preference==='system'?(media.matches?'dark':'light'):preference;

@@ -1,7 +1,7 @@
 import { institutional } from '../lib/brand-render.js';
 const productPaths = new Set(["/produto/samsung-windfree","/produto/samsung-windfree.html","/produto/redmi-buds-6-play","/produto/redmi-buds-6-play.html","/produto/apple-usbc-20w","/produto/apple-usbc-20w.html"]);
 export function publicPath(path){
- return productPaths.has(path)||path==='/'||path==='/links'||path==='/guia'||path==='/sitemap.xml'||path==='/admin'||path.startsWith('/admin/')||path==='/api/sync-prices'||path==='/api/offers'||path==='/api/traffic'||path==='/api/price-alert'||/^\/media\/[a-f0-9]{64}\.webp$/.test(path)||['/privacidade','/termos','/privacidade.html','/termos.html','/index.html','/index'].includes(path);
+ return productPaths.has(path)||path==='/'||path==='/links'||path==='/guia'||path==='/ir'||path==='/sitemap.xml'||path==='/admin'||path.startsWith('/admin/')||path==='/api/sync-prices'||path==='/api/offers'||path==='/api/traffic'||path==='/api/price-alert'||/^\/media\/[a-f0-9]{64}\.webp$/.test(path)||['/privacidade','/termos','/privacidade.html','/termos.html','/index.html','/index'].includes(path);
 }
 export async function onRequest(context){
  const {request,next}=context,url=new URL(request.url),path=url.pathname;

@@ -12,10 +12,11 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/executive.css">
-<link rel="stylesheet" href="/assets/dashboard.css">
+<link rel="stylesheet" href="/assets/dashboard.css"><link rel="stylesheet" href="/assets/affiliate-overview.css"><script type="module" src="/assets/affiliate-overview.js"></script>
 ${preview ? '<script type="module" src="/assets/admin-workdesk.js"></script>' : ''}
 <script src="/assets/operation-audit.js" type="module"></script>
 <script src="/assets/admin.js" defer></script>
+<script type="module" src="/assets/traffic-sources-panel.js"></script><link rel="stylesheet" href="/assets/traffic-sources-panel.css">
 <script src="/assets/operator-queue.js" type="module"></script>
 <script src="/assets/admin-funnel.js" defer></script><script src="/assets/admin-theme.js"></script></head>
 <body class="layout-fluid">
@@ -35,6 +36,16 @@ ${sidebar('/admin',{appPreview:preview})}
       <label><input type="radio" name="period" value="24" checked><span>24 h</span></label>
     </fieldset>
   </header>
+<section id="affiliate-overview" class="affiliate-overview" aria-labelledby="affiliate-overview-title">
+ <header class="affiliate-overview-heading"><div><h2 id="affiliate-overview-title">Resultados dos afiliados</h2><p id="affiliate-overview-status" role="status">Consultando relatórios.</p></div>
+ <div class="affiliate-controls"><label for="affiliate-period">Período</label><select id="affiliate-period" class="form-select" disabled aria-label="Período dos relatórios"><option>Carregando</option></select><button id="affiliate-overview-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button></div></header>
+ <div class="affiliate-graphs">
+ <article class="affiliate-graph"><h3>Visualizações</h3><div id="affiliate-views"></div></article>
+ <article class="affiliate-graph"><h3>Cliques nos links</h3><div id="affiliate-clicks"></div></article>
+ <article class="affiliate-graph"><h3>Comissões recebidas · últimos 7 dias</h3><div id="affiliate-week"></div></article>
+ <article class="affiliate-graph"><h3>Comissões recebidas · mês atual</h3><div id="affiliate-month"></div></article>
+ </div><div class="affiliate-links"><a href="/admin/conexoes#metricas-redes">Relatórios das redes</a><a href="/admin/financeiro#lancamentos">Lançamentos financeiros</a></div>
+ </section>
 ${preview?operationRail(''):''}
 ${workspaceLinks([...(preview ? [['acoes','O que fazer agora']] : []),['comando','Comando'],['auditoria','Auditoria'],['visao-operacional', 'Operação'], ['trafego', 'Tráfego'], ['produtos', 'Produtos']])}
 
@@ -179,6 +190,11 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
       <svg id="activity" viewBox="0 0 720 252" role="img" aria-label="Evolução de visualizações e cliques"></svg>
     </div>
     <p id="empty-chart" hidden>Nenhuma atividade registrada neste período.</p>
+  </section>
+  <section class="card panel" id="traffic-sources-panel" data-workspace-for="trafego" aria-labelledby="traffic-sources-title">
+    <div class="panel-header"><div><h2 id="traffic-sources-title">Origem dos cliques · últimos 7 dias</h2><p>Cliques de saída em ofertas, não vendas nem pessoas únicas.</p></div><button class="btn btn-outline-secondary" type="button" id="traffic-sources-refresh">Atualizar canais</button></div>
+    <p id="traffic-sources-status" role="status">Atribuição ainda não consultada.</p>
+    <div id="traffic-sources-grid" class="traffic-sources-grid"></div>
   </section>
   <div class="distribution" data-workspace-for="produtos">
     <section class="card panel"><h2>Cliques por produto</h2><div id="product-pie" class="pie"></div></section>

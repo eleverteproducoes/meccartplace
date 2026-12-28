@@ -1,0 +1,15 @@
+.approval-center-tabs,.erp-queue-nav{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
+.approval-center-tabs [aria-current="location"]{font-weight:700;border-color:var(--accent);background:var(--accent-soft)}
+.clean-card{display:grid;gap:10px;min-width:0;padding:clamp(12px,2vw,18px);border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.clean-card-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem}
+.clean-card-top h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
+.clean-card-value{font-size:1.3rem;font-variant-numeric:tabular-nums}
+.clean-card-actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.clean-badge{display:inline-flex;align-items:center;max-width:100%;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--text);font-size:.8rem}
+.clean-badge[data-clean-tone="blocked"]{color:#934c12;background:#fff2dc}.clean-badge[data-clean-tone="ready"]{color:#14603a;background:#e6f6ed}
+.clean-card[data-exact="true"]{outline:2px solid var(--accent);outline-offset:2px}
+#erp-decisions-tab,#fila-hoje{scroll-margin-top:85px}
+.erp-approval-table [hidden],[data-browser-manual] [hidden]{display:none!important}
+.approval-defer{margin-top:.5rem}
+.approval-record [data-defer],.bm-skip,.bm-resume,.erp-skip{min-height:44px}
+@media(max-width:760px){.erp-queue-nav,.approval-center-tabs{display:grid;grid-template-columns:minmax(0,1fr)}.approval-center-tabs>a,.erp-queue-nav>a,.clean-card-actions>button{min-height:44px;max-width:100%;white-space:normal}.clean-card-actions>button{flex:1}.clean-card{padding:.75rem}}

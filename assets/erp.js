@@ -68,9 +68,6 @@ async function loadErp() {
     return box;
   }));
   productsById=new Map(products.map(p=>[p.id,p.link]));
-  $('erp-price').value='';
-  $('erp-prod').onchange=()=>{$('erp-price').value=''};
-  $('erp-prod').innerHTML = products.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   $('erp-policies').innerHTML = policies.map(p => `<tr>
     <td><code>${esc(p.policy_key)}</code></td>
     <td><input class="form-control form-control-sm" data-key="${esc(p.policy_key)}" value="${esc(p.policy_value)}"></td>
@@ -101,7 +98,7 @@ async function loadErp() {
 }
 document.addEventListener('click', e => {
   if(e.target.id==='erp-cycle')return postErp({action:'cycle'});
-  if (e.target.id === 'erp-confirm-price' && confirm('Confirmar este preço em reais para o produto selecionado?')) return postErp({ action: 'confirm_price', product_id: $('erp-prod').value, link:productsById.get($('erp-prod').value),price_brl: $('erp-price').value });
+
   const save = e.target.closest('[data-save]')?.dataset.save;
   if (save) return postErp({ action: 'update_policy', policy_key: save, policy_value: document.querySelector(`[data-key="${save}"]`).value });
   const retry = e.target.closest('[data-retry]')?.dataset.retry;

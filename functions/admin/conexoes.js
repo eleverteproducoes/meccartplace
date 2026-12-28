@@ -154,7 +154,7 @@ ${workspaceLinks([['metricas-redes','Métricas'],['agentes-sociais','Equipe de r
  <div class="actions"><button type="button" class="btn btn-outline-secondary" id="pub-meta-check">Checar permissões de publicação</button></div>
  <div class="row g-3 mt-1">
   <section class="col-sm-6"><h3>Instagram</h3><p id="pub-meta-status" role="status"></p><a class="btn btn-outline-primary" href="/admin/social-data?action=start&amp;publishing=1">Autorizar publicação no Instagram</a></section>
-  <section class="col-sm-6"><h3>Facebook</h3><p id="pub-facebook-status" role="status"></p><a class="btn btn-outline-primary" href="/admin/social-data?action=start&amp;publishing=facebook">Autorizar publicação no Facebook</a></section>
+  <section class="col-sm-6"><h3>Facebook</h3><p id="pub-facebook-status" role="status"></p><span class="hint">Publicação direta desativada. Use a Meta Business Suite manualmente.</span></section>
  </div>`:''}
   <p id="social-oauth-status" role="status">Verificando credenciais…</p>
   <p class="hint">URL de redirecionamento (Callback): <code id="social-callback">…</code></p>

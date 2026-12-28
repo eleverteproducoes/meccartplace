@@ -1,6 +1,7 @@
 import { automaticVitrine, vitrinePreviewOrigin } from '../lib/automatic-publication.js';
 import { readSite } from '../lib/site.js';
 import { campaignId } from '../assets/marketing-model.js';
+import { internalTrafficHref, trafficContext } from '../assets/traffic-source.js';
 
 function esc(v) {
   return String(v || '')
@@ -14,6 +15,8 @@ const fmtPrice = cents => (Number(cents) / 100).toLocaleString('pt-BR', { style:
 
 export async function onRequestGet({ env,request }) {
   const db = env.TRAFFIC_DB;
+  const source=request?trafficContext(request.url):null;
+  const internal=href=>source?internalTrafficHref(href,request.url,source):href;
   let site = { fields: {}, products: [] };
   let creatives = [];
   const priceStats = new Map();
@@ -31,7 +34,7 @@ export async function onRequestGet({ env,request }) {
     try {
       const since = Date.now() - 30 * 86400 * 1000;
       const hist = await db
-        .prepare('SELECT product_id, reference_url, amount, checked_at FROM offer_price_history WHERE checked_at >= ? ORDER BY checked_at DESC')
+        .prepare("SELECT h.product_id, h.affiliate_link AS reference_url, h.amount, h.checked_at, s.source FROM offer_price_history h JOIN offer_price_sources s USING(observation_id) WHERE h.checked_at >= ? AND s.reference_url=h.affiliate_link AND s.source IN ('official','manual','mercadolivre','magalu','facebook') AND h.amount BETWEEN 1 AND 100000000 ORDER BY h.checked_at DESC,h.observation_id DESC")
         .bind(since)
         .all();
       const grouped = new Map();
@@ -42,10 +45,10 @@ export async function onRequestGet({ env,request }) {
       const now = Date.now();
       for (const [pid, list] of grouped.entries()) {
         const prod = (site.products || []).find(p => p.id === pid);
-        const matching = prod ? list.filter(r => !r.reference_url || r.reference_url === prod.link) : list;
-        const rows = matching.length ? matching : list;
+        if (!prod?.visible) continue;
+        const rows = list.filter(r => r.reference_url === prod.link && Number.isSafeInteger(r.checked_at) && r.checked_at<=now);
         const latest = rows[0];
-        if (!latest || (now - Number(latest.checked_at)) > 86400000) continue;
+        if (!latest || (now - latest.checked_at) >= (latest.source==='official'?3600000:86400000)) continue;
         const amounts = rows.map(r => Number(r.amount)).filter(n => Number.isFinite(n) && n > 0);
         if (!amounts.length) continue;
         const min30 = Math.min(...amounts);
@@ -111,7 +114,7 @@ export async function onRequestGet({ env,request }) {
     const st = priceStats.get(prod.id);
     cards.push({
       title: prod.name,
-      subtitle: st ? `${fmtPrice(st.amount)} · Conferido hoje` : (prod.category || 'Ver na vitrine'),
+      subtitle: st ? `${fmtPrice(st.amount)} · Conferido recentemente` : (prod.category || 'Ver na vitrine'),
       img: prod.image || '',
       href: `/#${encodeURIComponent(prod.id)}`,
       badge: 'Vitrine',
@@ -153,13 +156,13 @@ body{margin:0;min-height:100vh;background:#0e1015;color:#f8fafc;font:15px/1.45 s
 ${editorial.length?`<section aria-label="Campanhas aprovadas"><h2>Da nossa vitrine</h2>${editorial.map(item=>
   `<a class="card" data-editorial-campaign="${esc(item.campaignId)}" data-editorial-product="${esc(item.productId)}" href="${esc(item.url)}" target="_blank" rel="noopener sponsored"><div class="info"><span class="tag">Link de afiliado</span><strong>${esc(item.name||item.title)}</strong><small>Ver anúncio conferido</small></div><span aria-hidden="true">↗</span></a>`
  ).join('')}</section>`:''}
-${cards.map((c) => `<a class="card" href="${c.href}">${c.img ? `<img src="${esc(c.img)}" alt="${esc(c.title)}">` : ''}<div class="info"><span class="tag">${esc(c.badge)}</span><strong>${esc(c.title)}</strong><small>${esc(c.subtitle)}</small></div><span>↗</span></a>`).join('')}
+${cards.map((c) => `<a class="card" href="${esc(internal(c.href))}">${c.img ? `<img src="${esc(c.img)}" alt="${esc(c.title)}">` : ''}<div class="info"><span class="tag">${esc(c.badge)}</span><strong>${esc(c.title)}</strong><small>${esc(c.subtitle)}</small></div><span>↗</span></a>`).join('')}
 ${waHref ? `<a class="cta-vip" href="${waHref}" target="_blank" rel="noopener noreferrer">Pedir ofertas pelo WhatsApp</a>` : ''}
-<a class="cta" href="/">Abrir Vitrine Completa ↗</a>
+<a class="cta" href="${esc(internal('/'))}">Abrir Vitrine Completa ↗</a>
 <p class="foot">Divulgação de links de afiliado · ${brandName}</p>
-</main>${editorial.length?'<script src="/assets/traffic.js"></script>':''}</body></html>`;
+</main><script src="/assets/traffic.js" type="module"></script></body></html>`;
 
-  const tracker=editorial.length?"; script-src 'self'; connect-src 'self'":"";
+  const tracker="; script-src 'self'; connect-src 'self'";
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://images.unsplash.com https://http2.mlstatic.com https://http2.mlstatic.com.br; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"+tracker } });
 }
 

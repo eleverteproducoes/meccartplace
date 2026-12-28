@@ -8,6 +8,7 @@ for(const [path,render] of handlers){
  const response=await render({request:new Request(PANEL_PREVIEW+path),env:{}});
  pages.set(path,await response.text());
 }
+const centralErp=await (await handlers.find(([path])=>path==='/admin/aprovacoes')[1]({request:new Request(PANEL_PREVIEW+'/admin/aprovacoes?aba=erp'),env:{}})).text();
 const title=(n)=>n.replace(/&amp;/g,'&');
 const anchorExists=(html,id)=>(html.match(new RegExp('\\bid="'+id+'"','g'))||[]).length===1;
 test('cobertura de todas as páginas HTML do painel, exceto login e iframe auxiliar',()=>{
@@ -41,7 +42,7 @@ test('todas as abas e os destinos estáticos internos levam a páginas e âncora
    const actions=[...steps.map(s=>s[1]),...[...html.matchAll(/\bhref="([^"]+)"/g)].map(m=>title(m[1]))];
    for(const value of actions){
     if(!value.startsWith('#')&&!value.startsWith('/admin'))continue;
-    const dest=new URL(value,PANEL_PREVIEW+path),target=pages.get(dest.pathname);
+    const dest=new URL(value,PANEL_PREVIEW+path),target=dest.pathname==='/admin/aprovacoes'&&dest.searchParams.get('aba')==='erp'?centralErp:pages.get(dest.pathname);
     if(target&&dest.hash)assert.ok(anchorExists(target,dest.hash.slice(1)),path+' -> '+value);
    }
  }
