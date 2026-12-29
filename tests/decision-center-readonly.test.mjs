@@ -118,3 +118,15 @@ test('Central separates commercial outside before its cap: active, new product, 
  const other=await get('outside');assert.equal(other.reviews.items.length,40);assert.ok(other.reviews.items.every(x=>x.id.startsWith('hidden-')));assert.equal(other.erp.decisions.length,30);assert.ok(other.erp.decisions.every(x=>x.id.startsWith('hidden-quote-')));
  assert.ok(f.calls.every(q=>/^\s*(SELECT|WITH)\b/i.test(q)));
 });
+
+test('ERP canonical revision zero is not a fallback for unreadable or malformed catalogue',async t=>{
+ const {readPublishedQueueSite}=await import('../lib/review-product-scope.js');
+ const f=fixture(t);f.seal();
+ await assert.rejects(readPublishedQueueSite(f.db));
+ const baseline=await readPublishedQueueSite(f.db,{allowRevisionZero:true});
+ assert.equal(baseline.revision,0);assert.deepEqual(baseline.products,initialSite.products);
+ f.fail(/site_versions/);await assert.rejects(readPublishedQueueSite(f.db,{allowRevisionZero:true}));f.fail(null);
+ f.sql.prepare('INSERT INTO site_versions VALUES(1,?)').run('{}');
+ await assert.rejects(readPublishedQueueSite(f.db,{allowRevisionZero:true}));
+ assert.ok(f.calls.every(q=>/^\s*SELECT\b/i.test(q)));
+});

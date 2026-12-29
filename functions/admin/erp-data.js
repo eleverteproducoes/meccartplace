@@ -16,7 +16,7 @@ export async function onRequestGet({ env,request }) {
   const [policies, tasks, site] = await Promise.all([
     db.prepare("SELECT policy_key, policy_value, description, updated_at FROM company_policies WHERE policy_key IN ('price_max_age_hours','auto_reply_meta_enabled') ORDER BY policy_key").all(),
     db.prepare('SELECT id, issued_by, department, task_type, reference_id, status, attempts, last_error, created_at, updated_at FROM agent_tasks ORDER BY created_at DESC LIMIT 30').all(),
-    (salesReview?readPublishedQueueSite(db):readSite(db)).catch(() => salesReview?null:({products:[]})),
+    (salesReview?readPublishedQueueSite(db,{allowRevisionZero:true}):readSite(db)).catch(() => salesReview?null:({products:[]})),
   ]);
   const requestedDecision=request?.url?new URL(request.url).searchParams.get('decisao'):null;
   if(requestedDecision!==null&&(!requestedDecision||requestedDecision.length>128))return respond({error:'Decisão inválida.'},400);
