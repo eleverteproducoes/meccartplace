@@ -100,6 +100,7 @@ function changesOf(x){
 }
 function buildDecisionCenter(input,now){
  const {reviews,erp,ceo,sourceMeta}=input;
+ const scopeQuery=input.visibility==='outside'||input.visibility==='all'?{vitrine:input.visibility}:{};
  const sources={};
  for(const [key,label] of Object.entries({reviews:'Propostas e ocorrências',erp:'ERP',ceo:'CEO'})){
   const m=sourceMeta?.[key],state=['loaded','partial','unavailable'].includes(m?.state)?m.state:'unavailable';
@@ -122,7 +123,7 @@ function buildDecisionCenter(input,now){
   const reason=!fingerprint?'Identidade da versão indisponível.':catalog&&alerts.length?str(alerts[0]):catalog&&x.ceoSupported!==true?'Decisão favorável do Conselho não confirmada.':
    dependent&&x.centralPriceAvailable!==true?'Fonte de conferência indisponível.':dependent&&x.centralPriceExact!==true?'A revisão de oferta e vínculo ainda precisa ser concluída.':
    blocked?'Condições da proposta ainda não confirmadas.':'Abra a revisão exata; esta visão não autoriza aplicação nem publicação.';
-  rows.push(record('reviews',{id:x.id,key:'proposal:'+x.id,group:str(x.versionGroup)||x.id,category,priority:blocked?'blocked':'today',title:str(x.title)||'Proposta sem título',kind:decisionNames[x.kind]||'Proposta',subtitle:str(p?.title)||agentNames[x.author_id]||'',status:blocked?'Aguardando conferência':'Aguardando revisão',tone:blocked?'blocked':'pending',when:stamp(x.created_at),checked:evidence?.checkedAt??null,reason,facts,changes:changesOf(x),identity:identity('reviews',x.id,version,fingerprint),evidence,href:'/admin/revisoes?'+new URLSearchParams({id:x.id,exata:'1',...(fingerprint?{versao:fingerprint}:{})})+'#propostas',cta:'Abrir revisão exata'}));
+  rows.push(record('reviews',{id:x.id,key:'proposal:'+x.id,group:str(x.versionGroup)||x.id,category,priority:blocked?'blocked':'today',title:str(x.title)||'Proposta sem título',kind:decisionNames[x.kind]||'Proposta',subtitle:str(p?.title)||agentNames[x.author_id]||'',status:blocked?'Aguardando conferência':'Aguardando revisão',tone:blocked?'blocked':'pending',when:stamp(x.created_at),checked:evidence?.checkedAt??null,reason,facts,changes:changesOf(x),identity:identity('reviews',x.id,version,fingerprint),evidence,href:'/admin/revisoes?'+new URLSearchParams({id:x.id,exata:'1',...scopeQuery,...(fingerprint?{versao:fingerprint}:{})})+'#propostas',cta:'Abrir revisão exata'}));
  }
  const agents=new Set();
  for(const x of safe(reviews?.alerts)){
@@ -141,7 +142,7 @@ function buildDecisionCenter(input,now){
   const blocked=isPrice?!ready:x.department!=='sales_meta'||!fingerprint;
   const evidence=isPrice&&r?{checkedAt:checked,expiresAt:expires,source:sourceName(r.source)||null,link:validHttps(r.link)?r.link:null,listingId:ready&&typeof q.listingId==='string'?str(q.listingId):null}:null;
   const facts=isPrice?[fact('Valor submetido à revisão',price(q.amount)),fact('Condição informada',q.condition==='pix'?'Pix condicional':q.condition==='regular'?'Regular':'Não informada')]:[];
-  rows.push(record('erp',{id:x.id,key:'erp:'+x.id,category:isPrice?'price':'operation',priority:blocked?'blocked':'today',title:str(p?.name)||str(x.reference_id)||'Decisão do ERP',kind:isPrice?'Cotação no ERP':'Decisão ERP',status:blocked?'Conferência necessária':'Pendente no ERP',tone:blocked?'blocked':'pending',when:stamp(x.created_at),checked,reason:blocked?(str(r?.reason)||'Evidência ou identidade não confirmada; confira a decisão original.'):isPrice?'Consulte a decisão exata e confira o recibo antes da aprovação.':'Consulte a versão exata. A revisão não publica nas redes.',facts,changes:[],identity:identity('erp',x.id,isPrice?erp.siteRevision:null,fingerprint),evidence,href:href('erp','erp-decisions-tab',{decisao:x.id,...(fingerprint?{versao:fingerprint}:{})}),cta:'Abrir decisão ERP'}));
+  rows.push(record('erp',{id:x.id,key:'erp:'+x.id,category:isPrice?'price':'operation',priority:blocked?'blocked':'today',title:str(p?.name)||str(x.reference_id)||'Decisão do ERP',kind:isPrice?'Cotação no ERP':'Decisão ERP',status:blocked?'Conferência necessária':'Pendente no ERP',tone:blocked?'blocked':'pending',when:stamp(x.created_at),checked,reason:blocked?(str(r?.reason)||'Evidência ou identidade não confirmada; confira a decisão original.'):isPrice?'Consulte a decisão exata e confira o recibo antes da aprovação.':'Consulte a versão exata. A revisão não publica nas redes.',facts,changes:[],identity:identity('erp',x.id,isPrice?erp.siteRevision:null,fingerprint),evidence,href:href('erp','erp-decisions-tab',{decisao:x.id,...scopeQuery,...(fingerprint?{versao:fingerprint}:{})}),cta:'Abrir decisão ERP'}));
  }
  for(const x of safe(ceo?.proposals)){
   if(x.status!=='executive_review'||!validId(x.id))continue;

@@ -1,3 +1,4 @@
+import {visibleQueueScope,readPublishedQueueSite} from '../../lib/review-product-scope.js';
 import {ERP_REVIEW_PREVIEW,ensurePriceReview,priceReviewRows,decidePriceSelection,validReviewSelection} from '../../lib/erp-price-review.js';
 import {ensureErp} from '../../lib/erp.js';
 import {runErpCycle} from '../../lib/erp-orchestrator.js';
@@ -11,19 +12,22 @@ export async function onRequestGet({ env,request }) {
   if (!db) return respond({ error: 'Banco indisponivel.' }, 503);
   await ensureErp(db);
   try{await ensurePriceReview(db)}catch{return respond({error:'Revisão de preços indisponível.'},503)}
+  const salesReview=request?.url&&new URL(request.url).origin===ERP_REVIEW_PREVIEW;
   const [policies, tasks, site] = await Promise.all([
     db.prepare("SELECT policy_key, policy_value, description, updated_at FROM company_policies WHERE policy_key IN ('price_max_age_hours','auto_reply_meta_enabled') ORDER BY policy_key").all(),
     db.prepare('SELECT id, issued_by, department, task_type, reference_id, status, attempts, last_error, created_at, updated_at FROM agent_tasks ORDER BY created_at DESC LIMIT 30').all(),
-    readSite(db).catch(() => ({ products: [] })),
+    (salesReview?readPublishedQueueSite(db):readSite(db)).catch(() => salesReview?null:({products:[]})),
   ]);
   const requestedDecision=request?.url?new URL(request.url).searchParams.get('decisao'):null;
   if(requestedDecision!==null&&(!requestedDecision||requestedDecision.length>128))return respond({error:'Decisão inválida.'},400);
-  const salesReview=request?.url&&new URL(request.url).origin===ERP_REVIEW_PREVIEW;
-  const decisions=await priceReviewRows(db,site,Date.now(),null,{salesReview,requireOfficialIdentity:salesReview});
+  if(!site)return respond({error:'Vitrine vigente indisponível. Não foi possível classificar cotações.'},503);
+  const visibility=salesReview?visibleQueueScope(new URL(request.url).searchParams.get('vitrine')):'all';
+  const decisions=await priceReviewRows(db,site,Date.now(),null,{salesReview,requireOfficialIdentity:salesReview,visibility});
   if(requestedDecision&&!decisions.some(x=>x.id===requestedDecision)){const exact=await priceReviewRows(db,site,Date.now(),requestedDecision,{salesReview,requireOfficialIdentity:salesReview});if(!exact.length)return respond({error:'Decisão não encontrada.'},404);decisions.unshift(...exact);}
-  const products = (site?.products || []).filter(p => p.visible).map(p => ({ id: p.id, name: p.name, link: p.link }));
+  const products = (site?.products || []).filter(p => p.visible).map(p => ({id:p.id,name:p.name,link:p.link}));
+  const catalogProducts=salesReview?site.products.map(({id,name,visible})=>({id,name,visible})):null;
   const sync=(await db.prepare("SELECT source,at_ms,total,state FROM erp_sync").all()).results;
-  return respond({ sync, keyConfigured:Boolean(env.SYNC_PRICE_KEY),serverTime:Date.now(), requestedDecision,policies: policies.results, tasks: tasks.results, decisions, products });
+  return respond({ sync, keyConfigured:Boolean(env.SYNC_PRICE_KEY),serverTime:Date.now(), requestedDecision,...(salesReview?{visibility,catalogProducts}:{}),policies: policies.results, tasks: tasks.results, decisions, products });
 }
 
 export async function onRequestPost({ env, request, data }) {
@@ -53,7 +57,7 @@ export async function onRequestPost({ env, request, data }) {
     if(input.confirmed!==true||!validReviewSelection(selection)||!['approved','rejected'].includes(decision))
       return respond({error:'Confirme os registros selecionados e suas versões.'},400);
     try{
-      const result=await decidePriceSelection(db,selection,{actor,decision,exact:individual&&input.review_scope==='exact',requireOfficialIdentity:preview});
+      const result=await decidePriceSelection(db,selection,{actor,decision,exact:individual&&input.review_scope==='exact',requireOfficialIdentity:preview,visibility:preview?visibleQueueScope(input?.review_list):'all'});
       return result.status===200?respond({ok:true,...(decision==='approved'?{approved:result.count}:{rejected:result.count})}):
         respond({error:'A cotação, o anúncio, a lista ou a versão mudou. Nenhuma decisão foi aplicada. Atualize a página.'},result.status);
     }catch{return respond({error:'Não foi possível confirmar o lote. Consulte o histórico antes de repetir.'},503);}

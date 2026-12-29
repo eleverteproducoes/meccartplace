@@ -22,10 +22,11 @@ const validFingerprint=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const previewDecision=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
 const exactVersionOk=item=>(!previewDecision||(validFingerprint(item.reviewFingerprint)&&validFingerprint(item.reviewDecisionVersion)))&&(!exactMode||(item.id===requested&&
  (!expectedVersion||item.reviewFingerprint===expectedVersion)));
-const exactHref=item=>'/admin/revisoes?'+new URLSearchParams({id:item.id,exata:'1',...(validFingerprint(item.reviewFingerprint)?{versao:item.reviewFingerprint}:{})})+'#propostas';
+const exactHref=item=>'/admin/revisoes?'+new URLSearchParams({id:item.id,exata:'1',...(visibility!=='active'?{vitrine:visibility}:{}),...(validFingerprint(item.reviewFingerprint)?{versao:item.reviewFingerprint}:{})})+'#propostas';
 const areaFilters=$('review-area-filters');
 const areas=areaFilters?[...areaFilters.querySelectorAll('[data-area]')]:[];
 let selectedArea=!requested&&modern&&Object.hasOwn(decisionAreas,query.get('area'))?query.get('area'):'';
+let visibility=modern&&['active','outside','all'].includes(query.get('vitrine'))?query.get('vitrine'):'active';
 let view=modern&&['pending','history','changes'].includes(query.get('view'))?query.get('view'):'pending';
 let subject=modern&&view==='history'&&/^[a-f0-9]{64}$/.test(query.get('assunto')||'')?query.get('assunto'):'';
 
@@ -572,13 +573,14 @@ function renderFiltered() {
 async function load(message, tone) {
   if (loading) return;
   loading = true;
+  if($('review-visibility'))$('review-visibility').disabled=true;
   $('review-refresh').disabled = true;
   window.adminFeedback.set('review-status', 'Buscando propostas…', 'loading');
   try {
     async function fetchView(selectedView){
       const params=new URLSearchParams({scope:'reviews'});
       if(exactMode||selectedId)params.set('id',exactMode?requested:selectedId);
-      if(modern)params.set('view',selectedView);
+      if(modern){params.set('view',selectedView);params.set('vitrine',selectedView==='history'?'all':visibility);}
       const response=await fetch('/admin/team-data?'+params,{cache:'no-store'});
       if(!response.ok)throw Error('Fila de revisão indisponível.');
       return response.json();
@@ -607,6 +609,7 @@ async function load(message, tone) {
     window.adminFeedback.set('review-status', error.message, 'error');
   } finally {
     loading = false;
+    if($('review-visibility'))$('review-visibility').disabled=false;
     $('review-refresh').disabled = reviewing;
   }
 }
@@ -615,6 +618,7 @@ for(const b of areas)b.addEventListener('click',()=>{
  if(loading||reviewing)return;
  selectedArea=b.dataset.area;selectedId=exactMode?requested:null;renderFiltered();
 });
+const scopeSelect=$('review-visibility');if(scopeSelect){scopeSelect.value=visibility;scopeSelect.addEventListener('change',()=>{if(loading||reviewing){scopeSelect.value=visibility;return}visibility=scopeSelect.value;selectedId=exactMode?requested:null;load()})}
 for (const id of filters) $(id).addEventListener('change', renderFiltered);
 $('review-search').addEventListener('input', renderFiltered);
 $('review-refresh').onclick = () => load();

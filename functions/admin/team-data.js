@@ -80,10 +80,10 @@ const getScope = request => {
   return supportedScopes.has(value) ? value : undefined;
 };
 
-async function responseData(env, scope, selected, site, dedupe=false, reviewView='legacy') {
+async function responseData(env, scope, selected, site, dedupe=false, reviewView='legacy',visibility='all') {
   const db = env.TRAFFIC_DB;
   if (scope === 'council' || scope === 'reviews')
-    return { configured: Boolean(env.GEMINI_API_KEY), ...await teamStatus(db, scope, { selected,dedupe,reviewView }) };
+    return { configured: Boolean(env.GEMINI_API_KEY), ...await teamStatus(db, scope, { selected,dedupe,reviewView,visibility }) };
   const [data, insights] = await Promise.all([teamStatus(db, scope,{human:humanPublicationRequired(env)}), loadInsights(db, { scope, site })]);
   return { configured: Boolean(env.GEMINI_API_KEY), ...data, insights };
 }
@@ -95,8 +95,9 @@ export async function onRequestGet({ env, request }) {
   if(request&&!humanPublicationRequired(env,request))env={...env,MELI_OAUTH_ORIGIN:PRODUCTION_ORIGIN};
   const dedupe=url?.origin===REVIEW_PREVIEW;
   const view=url?.searchParams.get('view');
-  return Response.json(await responseData(env,getScope(request),selected?.length<=128?selected:'',undefined,dedupe,
-    dedupe&&reviewViews.has(view)?view:'legacy'),{headers:{'Cache-Control':'no-store'}});
+  const visibility=dedupe&&getScope(request)==='reviews'&&['active','outside','all'].includes(url.searchParams.get('vitrine'))?url.searchParams.get('vitrine'):'all';
+  try{return Response.json(await responseData(env,getScope(request),selected?.length<=128?selected:'',undefined,dedupe,
+    dedupe&&reviewViews.has(view)?view:'legacy',visibility),{headers:{'Cache-Control':'no-store'}});}catch(error){if(visibility!=='all')return Response.json({error:'Vitrine vigente ou fila indisponível. Atualize a consulta.'},{status:503,headers:{'Cache-Control':'no-store'}});throw error;}
 }
 
 export async function onRequestPost({ request, env, data }) {

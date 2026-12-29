@@ -9,7 +9,7 @@ const button=(content,fn)=>{const b=el('button',content,'btn btn-outline-seconda
 if(root){
  const get=id=>document.getElementById(id),state={},pending=new Set(Object.keys(paths));
  const counts=get('approval-priority-counts'),filters=get('approval-type-filters'),list=get('approval-overview-list'),search=get('approval-overview-search'),status=get('approval-overview-status'),refresh=get('approval-overview-refresh'),sources=get('approval-source-status');
- let category='all',term='',lastUpdate=null,serial=0,loadRequest=null,priorityFilter='all',showDeferred=false,previewSnapshot=null;
+ let category='all',term='',lastUpdate=null,serial=0,loadRequest=null,priorityFilter='all',visibility=['active','outside','all'].includes(new URLSearchParams(location.search).get('vitrine'))?new URLSearchParams(location.search).get('vitrine'):'active',showDeferred=false,previewSnapshot=null;
  const limits=new Map(),deferred=new Set(),step=10;
  for(const [key,label] of Object.entries(approvalCategories)){
   const b=button(label,()=>{category=key;limits.clear();render()});b.dataset.approvalCategory=key;b.setAttribute('aria-pressed',String(key===category));filters.append(b);
@@ -56,7 +56,11 @@ if(root){
   for(const [value,title] of [['all','Todas as prioridades'],...Object.entries(approvalPriorities)]){const opt=el('option',title);opt.value=value;select.append(opt);}
   select.addEventListener('change',()=>{priorityFilter=select.value;limits.clear();render()});
   const toggle=button('Ver adiados (0)',()=>{showDeferred=!showDeferred;limits.clear();render();});toggle.id='approval-toggle-deferred';toggle.setAttribute('aria-pressed','false');
-  row.append(label,toggle);tools.append(row);
+  const scopeLabel=el('label'),scope=el('select');scope.className='form-select';scope.id='approval-visibility';scope.setAttribute('aria-label','Vitrine vigente');scopeLabel.append(el('span','Vitrine vigente'),scope);
+  for(const [value,title] of [['active','Publicados e tarefas independentes'],['outside','Fora da vitrine'],['all','Todos os registros']]){const opt=el('option',title);opt.value=value;scope.append(opt)}scope.value=visibility;
+  scope.addEventListener('change',()=>{visibility=scope.value;limits.clear();load()});
+  row.append(scopeLabel,label,toggle);tools.append(row);
+  const scopeNote=el('p','Fora da vitrine: pendências comerciais de produtos ocultos ou removidos. Novas candidaturas, tarefas independentes e SEO permanecem na fila principal.','decision-filter-note');scopeNote.id='approval-visibility-note';root.querySelector('.approval-top').after(scopeNote);
   const disclosure=el('details',undefined,'decision-filter-disclosure'),summary=el('summary','Buscar e filtrar decisões');disclosure.append(summary);
   const mobile=matchMedia('(max-width:760px)');disclosure.open=!mobile.matches;
   tools.before(disclosure);disclosure.append(tools);
@@ -158,7 +162,7 @@ if(root){
   if(preview)previewSnapshot=null;
   render();
   if(preview){
-   try{const response=await fetch('/admin/decision-center-data',{cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});if(!response.ok)throw Error();const data=await response.json();if(id!==serial)return;previewSnapshot=data;}
+   try{const response=await fetch('/admin/decision-center-data'+(visibility==='active'?'':'?'+new URLSearchParams({vitrine:visibility})),{cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});if(!response.ok)throw Error();const data=await response.json();if(id!==serial)return;previewSnapshot=data;}
    catch{if(id!==serial)return;previewSnapshot=null;}
    if(id===serial){pending.clear();lastUpdate=Date.now();render();}return;
   }

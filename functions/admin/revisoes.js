@@ -28,6 +28,7 @@ ${workspaceLinks([['propostas','Fila de revisão'],['ocorrencias','Ocorrências'
   ${Object.entries(decisionAreas).map(([key,title])=>`<button class="btn btn-outline-secondary" data-area="${key}" type="button" aria-pressed="false">${title}</button>`).join('')}
  </div><p class="hint">A área indica o que está sendo decidido. Use Pendentes ou Histórico para mudar a situação.</p>`:''}
  <div class="decision-filters">
+ ${modern?'<label>Vitrine vigente<select id="review-visibility" class="form-select"><option value="active">Publicados e tarefas independentes</option><option value="outside">Fora da vitrine</option><option value="all">Todos os registros</option></select></label>':''}
  <label>Buscar proposta<input id="review-search" type="search" class="form-control" placeholder="Produto ou proposta"></label>
  ${modern?'<details class="review-comparison review-filters-extra"><summary>Mais filtros</summary>':''}
  <label>Agente<select id="review-agent" class="form-select"><option value="">Todos</option><option value="researcher">Lívia</option><option value="copywriter">Maya</option>

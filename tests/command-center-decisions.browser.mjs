@@ -30,7 +30,7 @@ async function setup(page){
   if(u.origin!==origin){externals.push(u.hostname);return route.abort();}
   if(req.method()==='GET')gets.push([u.pathname,u.search]);else posts.push([u.pathname,req.postDataJSON()]);
   if(u.pathname==='/admin/aprovacoes'){const r=approvals({request:new Request(u)});return route.fulfill({status:r.status,contentType:'text/html',body:await r.text()});}
-  if(u.pathname==='/admin/decision-center-data'){queueCount++;return queueFail?route.fulfill({status:503,json:{}}):route.fulfill({json:snapshot()});}
+  if(u.pathname==='/admin/decision-center-data'){queueCount++;return queueFail?route.fulfill({status:503,json:{}}):route.fulfill({json:u.searchParams.get('vitrine')==='outside'?{...snapshot(),visibility:'outside',reviews:{items:[{...img,id:'fixture-hidden',title:'Produto fora da vitrine TESTE'}],alerts:[]},erp:{decisions:[],products,serverTime:now},ceo:{proposals:[]}}:snapshot()});}
   if(u.pathname==='/admin/erp-data'){
    if(req.method()==='POST'){
     if(postConflict){erpFail=true;return route.fulfill({status:409,json:{error:'Cotação mudou. Nenhuma decisão aplicada.'}});}
@@ -76,6 +76,8 @@ try{
  await page.getByRole('button',{name:/Site e SEO/}).click();
  await seoCard.waitFor();assert.equal(await page.locator('[data-approval-key="erp:fixture-pix"]').count(),0);
  await page.getByRole('button',{name:/Todas/}).click();
+ await page.locator('#approval-visibility').selectOption('outside');const hidden=page.locator('[data-approval-key="proposal:fixture-hidden"]');await hidden.waitFor();assert.equal(await seoCard.count(),0);assert.match(await hidden.getByRole('link',{name:'Abrir revisão exata'}).getAttribute('href'),/vitrine=outside/);assert.equal(posts.length,0);
+ await page.locator('#approval-visibility').selectOption('active');await seoCard.waitFor();assert.equal(await hidden.count(),0);
  for(const width of [320,360,390,760,1280]){await page.setViewportSize({width,height:780});await noOverflow(page,width);}
  await page.setViewportSize({width:360,height:780});await capture(page,'p3-mobile-fila-fixture');await capture(page,'p3-mobile-card-fixture',seoCard);
  await page.locator('.approval-center-tabs').getByRole('link',{name:'Fila de Hoje e preços'}).click();

@@ -97,3 +97,24 @@ test('recorte excessivo indisponibiliza apenas a fonte afetada; resposta total l
  assert.equal(data.sourceMeta.ceo.state,'loaded');assert.equal(data.ceo.proposals.length,1);
  assert.ok(f.calls.length<=20);assert.ok(f.calls.every(q=>/^\s*(SELECT|WITH)\b/i.test(q)));
 });
+
+test('Central separates commercial outside before its cap: active, new product, text/SEO stay readable',async t=>{
+ const f=fixture(t);await ensureTeam(f.db);await ensureReviewDedupe(f.db);await ensureErp(f.db);
+ f.sql.exec(readFileSync('infra/production-erp-price-review.sql','utf8'));f.sql.exec(readFileSync('infra/003-price-collection-preview.sql','utf8'));f.sql.exec(readFileSync('infra/004-browser-manual-preview.sql','utf8'));
+ const site=structuredClone(initialSite),p=site.products[0],h=site.products[1];p.visible=true;h.visible=false;
+ f.sql.prepare('INSERT INTO site_versions VALUES(1,?)').run(JSON.stringify(site));
+ const statement=f.sql.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES(?,?,'copywriter',?,?,?,'awaiting_review')");
+ const add=(id,kind,payload,created=Date.now())=>statement.run(id,created,kind,id,JSON.stringify(payload));
+ add('main-review','campaign_draft',{productId:p.id,link:p.link});
+ add('seo-independent','update_seo',{fields:{seoTitle:'SEO'}});add('text-independent','update_product',{productId:h.id,changes:{description:'Texto'}});
+ add('new-product','create_product',{product:{id:'new',name:'Candidato',visible:true}});f.sql.prepare("INSERT INTO ai_executive_decisions VALUES('new-product','support','OK','OK','{}',1)").run();
+ for(let i=0;i<101;i++)add('hidden-'+i,'social_creative',{productId:h.id,story:'Unique '+i},Date.now()+i);
+ const quote=f.sql.prepare("INSERT INTO decision_logs(id,department,reference_id,input_summary,decision_json,outcome_status,created_at) VALUES(?,'pricing',?,?,?,'pending',?)");
+ quote.run('active-quote',p.id,p.link,'{}','2026-12-01 00:00:00');for(let i=0;i<35;i++)quote.run('hidden-quote-'+i,h.id,h.link,JSON.stringify({amount:i+1}), '2026-12-28 12:00:00');
+ const cookie=await f.login();f.seal();
+ const get=async v=>(await f.call(new Request(REVIEW_PREVIEW+'/admin/decision-center-data?vitrine='+v,{headers:{Accept:'application/json',...cookie}}))).json();
+ const active=await get('active');assert.deepEqual(new Set(active.reviews.items.map(x=>x.id)),new Set(['main-review','seo-independent','text-independent','new-product']));
+ assert.equal(active.erp.decisions.some(x=>x.id==='active-quote'),true);assert.ok(!active.erp.decisions.some(x=>x.id.startsWith('hidden-')));
+ const other=await get('outside');assert.equal(other.reviews.items.length,40);assert.ok(other.reviews.items.every(x=>x.id.startsWith('hidden-')));assert.equal(other.erp.decisions.length,30);assert.ok(other.erp.decisions.every(x=>x.id.startsWith('hidden-quote-')));
+ assert.ok(f.calls.every(q=>/^\s*(SELECT|WITH)\b/i.test(q)));
+});

@@ -265,6 +265,7 @@ function start(){
     if(Number.isSafeInteger(d.observedAt)&&d.observedAt>0&&d.observedAt<=8640000000000000)daily.append(el('p','obs-sub','Consulta em '+new Date(d.observedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' · Brasília'));
     if(partial)daily.append(el('p','obs-sub','Fontes parcialmente disponíveis. O resumo não garante liberação ou ausência de pendências.'));
     for(const note of Array.isArray(d.notes)?d.notes.filter(n=>typeof n==='string').slice(0,8):[])daily.append(el('p','obs-sub',note));
+    if(d.outsideReviews){const count=d.outsideReviews.state==='available'&&Number.isSafeInteger(d.outsideReviews.value)?' ('+d.outsideReviews.value+')':'';daily.append(link('Fora da vitrine'+count,'/admin/aprovacoes?vitrine=outside#approval-overview','obs-secondary'));}
     const reload=el('button','obs-secondary','Atualizar fila');reload.type='button';reload.onclick=()=>{reload.disabled=true;queue(true);};daily.append(reload);
    }).catch(()=>{
     for(const [i,t] of tiles.entries()){t.n.textContent='—';t.note.textContent=descriptions[i]+' · indisponível';}

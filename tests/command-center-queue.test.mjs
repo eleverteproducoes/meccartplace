@@ -25,7 +25,10 @@ function fixture(t,products=[product('redmi-buds-6-play','Redmi')]){
  CREATE TABLE affiliate_release_links(scope TEXT,key TEXT,product_id TEXT,link TEXT,listing TEXT,snapshot TEXT,verified_at INTEGER);
  CREATE TABLE company_policies(policy_key TEXT PRIMARY KEY,policy_value TEXT);
  CREATE TABLE ai_agents(id TEXT PRIMARY KEY,name TEXT,enabled INTEGER,status TEXT);
- CREATE TABLE ai_proposals(id TEXT PRIMARY KEY,title TEXT,kind TEXT,status TEXT,created_at INTEGER);
+ CREATE TABLE ai_proposals(id TEXT PRIMARY KEY,title TEXT,kind TEXT,status TEXT,created_at INTEGER,payload_json TEXT NOT NULL DEFAULT '{}');
+ CREATE TABLE review_exact_index(proposal_id TEXT PRIMARY KEY,exact_key TEXT NOT NULL,family_key TEXT NOT NULL);
+ CREATE TABLE review_exact_decisions(exact_key TEXT PRIMARY KEY,proposal_id TEXT NOT NULL,state TEXT NOT NULL);
+ CREATE TABLE ai_executive_decisions(proposal_id TEXT PRIMARY KEY,outcome TEXT NOT NULL);
  INSERT INTO company_policies VALUES('automatic_price_verification','0');`);
  sql.prepare('INSERT INTO site_versions VALUES(?,?)').run(1,JSON.stringify({fields:{},products}));
  const queries=[],attempts=[];
@@ -72,13 +75,13 @@ test('critical collection and raw review occurrences use real SELECT evidence; d
  const failed=product('redmi-buds-6-play','R'),never=product('apple-usb-c-20w','A'),stale=product('lattafa-asad','B'),invalid=product('lattafa-yara','C');
  const f=fixture(t,[failed,never,stale,invalid]);f.history(failed,'obs-a',now-2*hour);f.history(stale,'obs-b',now-25*hour);f.history(invalid,'obs-c',now-hour,false);
  f.sql.prepare('INSERT INTO price_collection_attempts(product_id,affiliate_link,executor,attempted_at,result,error_code) VALUES(?,?,?,?,?,?)').run(failed.id,failed.link,'windows',now-hour,'error','private-error');
- const proposal=f.sql.prepare('INSERT INTO ai_proposals VALUES(?,?,?,?,?)');
+ const proposal=f.sql.prepare('INSERT INTO ai_proposals(id,title,kind,status,created_at) VALUES(?,?,?,?,?)');
  proposal.run('id1','Mesma proposta','social_creative','awaiting_review',now);proposal.run('id2','Mesma proposta','social_creative','awaiting_review',now);
- proposal.run('id3','Já reviewed','social_creative','reviewed',now);proposal.run('id4','private reply content','social_reply','approved',now);
+ proposal.run('id3','Já reviewed','social_creative','reviewed',now);proposal.run('id4','private reply content','social_reply','awaiting_review',now);
  const decision=f.sql.prepare('INSERT INTO decision_logs(id,department,reference_id,outcome_status,created_at) VALUES(?,?,?,?,?)');decision.run('decisao1','pricing','redmi-buds-6-play','pending','2026-12-28 08:00:00');decision.run('decisao2','pricing','apple-usb-c-20w','approved','2026-12-28 08:00:00');
  f.sql.exec("INSERT INTO ai_agents VALUES('ag1','Ana',1,'error'),('ag2','Desativado',0,'blocked')");f.lock();
  const data=await readCommandCenterQueue(f.db,now);assertPayload(data);assertReadOnly(f);
- assert.equal(data.counts.criticalPrices.value,4);assert.equal(data.counts.reviewItems.value,5);assert.match(data.counts.reviewItems.note,/sem deduplicação/);
+ assert.equal(data.counts.criticalPrices.value,4);assert.equal(data.counts.reviewItems.value,5);assert.match(data.counts.reviewItems.note,/não equivale à fila elegível/);
  assert.equal(data.counts.publications.value,null);assert.ok(data.alerts.some(x=>x.title==='R'&&x.urgent));assert.ok(data.alerts.some(x=>x.title==='Ana'&&x.urgent));
  assert.ok(!JSON.stringify(data).includes('private-error'));assert.ok(!JSON.stringify(data).includes('private reply content'));
  assert.ok(data.tasks.some(x=>x.url.includes('decisao=decisao1')));assert.ok(data.shortcuts.some(x=>x.url.endsWith('#links-afiliado')));
@@ -108,7 +111,7 @@ test('older schema missing price attempt evidence and oversized per-source query
 });
 
 test('bounded review sample over 100 cannot masquerade as completed total, payload and query budget are bounded',async t=>{
- const f=fixture(t);const proposal=f.sql.prepare('INSERT INTO ai_proposals VALUES(?,?,?,?,?)');
+ const f=fixture(t);const proposal=f.sql.prepare('INSERT INTO ai_proposals(id,title,kind,status,created_at) VALUES(?,?,?,?,?)');
  for(let i=0;i<101;i++)proposal.run('prop'+i,'Título '+('x'.repeat(1000)),'social_creative','awaiting_review',now+i);
  f.lock();const data=await readCommandCenterQueue(f.db,now);assertPayload(data);assertReadOnly(f);
  assert.equal(data.counts.reviewItems.state,'unavailable');assert.equal(data.counts.reviewItems.value,null);assert.ok(data.notes.some(x=>x.includes('100 registros')));
@@ -128,9 +131,41 @@ test('endpoint rejects production, foreign Origin and mutation before touching D
 
 test('executive-review Home shortcut preserves exact proposal identity and real council anchor',async t=>{
  const f=fixture(t);
- f.sql.prepare('INSERT INTO ai_proposals VALUES(?,?,?,?,?)').run('ceo-123','Pauta','council_decision','executive_review',now);
+ f.sql.prepare('INSERT INTO ai_proposals(id,title,kind,status,created_at) VALUES(?,?,?,?,?)').run('ceo-123','Pauta','council_decision','executive_review',now);
  f.lock();
  const data=await readCommandCenterQueue(f.db,now);
  assert.ok(data.tasks.some(x=>x.url==='/admin/sala?proposta=ceo-123#deliberacoes'));
  assertReadOnly(f);
+});
+
+test('Home ignores completed exact versions and approved generic council; separates 101 hidden records before limit',async t=>{
+ const p=product('redmi-buds-6-play','Publicado'),h=product('lattafa-asad','Oculto',false);
+ const f=fixture(t,[p,h]);f.history(p,'obs',now-hour);
+ const insert=f.sql.prepare('INSERT INTO ai_proposals(id,title,kind,status,created_at,payload_json) VALUES(?,?,?,?,?,?)');
+ const add=(id,kind,status,payload,time=now)=>insert.run(id,id,kind,status,time,JSON.stringify(payload));
+ add('ghost','social_creative','awaiting_review',{productId:h.id});
+ f.sql.prepare('INSERT INTO review_exact_index VALUES(?,?,?)').run('ghost','done-key','f');
+ f.sql.prepare('INSERT INTO review_exact_decisions VALUES(?,?,?)').run('done-key','ghost','done');
+ add('council-old','council_decision','approved',{topic:'generic'});
+ add('council-new','council_decision','executive_review',{topic:'generic'});
+ add('new-product','create_product','executive_review',{product:{id:'candidate',visible:true}});
+ add('seo','update_seo','awaiting_review',{fields:{seoTitle:'SEO'}});
+ add('text-independent','update_product','awaiting_review',{productId:h.id,changes:{description:'Texto'}});
+ add('unknown','social_creative','awaiting_review',{caption:'No product id'});
+ add('published','social_creative','awaiting_review',{productId:p.id});
+ for(let i=0;i<101;i++)add('hidden-'+i,'social_creative','awaiting_review',{productId:h.id},now-i-1);
+ const quote=f.sql.prepare("INSERT INTO decision_logs(id,department,reference_id,outcome_status,created_at) VALUES(?,'pricing',?,'pending',?)");
+ quote.run('active-quote',p.id,'2026-12-29 12:00:00');for(let i=0;i<101;i++)quote.run('hidden-quote-'+i,h.id,'2026-12-01 12:00:00');
+ f.lock();const result=await readCommandCenterQueue(f.db,now);assertReadOnly(f);
+ assert.equal(result.counts.reviewItems.value,7);assert.equal(result.outsideReviews.state,'unavailable');assert.ok(result.tasks.some(x=>x.url.includes('active-quote')));assert.ok(!result.tasks.some(x=>x.url.includes('hidden-')||x.url.includes('ghost')||x.url.includes('council-old')));
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM ai_proposals').get().n,109);assert.equal(f.sql.prepare('SELECT count(*) n FROM decision_logs').get().n,102);
+});
+test('Home counts scoped records independently and keeps explicit removed product outside without deleting history',async t=>{
+ const p=product('redmi-buds-6-play'),h=product('lattafa-asad','Oculto',false),f=fixture(t,[p,h]);f.history(p,'obs',now-hour);
+ const insert=f.sql.prepare('INSERT INTO ai_proposals(id,title,kind,status,created_at,payload_json) VALUES(?,?,?,?,?,?)');
+ insert.run('hidden','Old','campaign_draft','awaiting_review',now,JSON.stringify({productId:h.id}));
+ insert.run('removed','Old removed','social_creative','awaiting_review',now,JSON.stringify({productId:'missing-explicit'}));
+ insert.run('published','Published','campaign_draft','awaiting_review',now,JSON.stringify({productId:p.id}));
+ f.lock();const result=await readCommandCenterQueue(f.db,now);assertReadOnly(f);
+ assert.equal(result.counts.reviewItems.value,1);assert.equal(result.outsideReviews.value,2);assert.ok(result.shortcuts.some(x=>x.url.includes('vitrine=outside')));
 });

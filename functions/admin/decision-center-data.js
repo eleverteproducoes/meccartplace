@@ -1,3 +1,4 @@
+import {proposalOutsideSQL,visibleProductIds,scopeWhere,visibleQueueScope} from '../../lib/review-product-scope.js';
 import { REVIEW_PREVIEW } from '../../lib/review-dedupe.js';
 import { selectOnlyDb } from '../../lib/operator-queue.js';
 import { loadReviewQueue } from '../../lib/review-preview.js';
@@ -46,18 +47,20 @@ export async function onRequest({request,env}) {
   return protect(statement);
  }},now=Date.now();
  const site=await attempt(()=>siteSnapshot(db));
+ const visibility=visibleQueueScope(new URL(request.url).searchParams.get('vitrine'));
+ const executiveRestriction=site&&visibility!=='all'?' AND '+scopeWhere(proposalOutsideSQL(),visibility):'';
  const [items,alerts,decisions,proposals]=await Promise.all([
-  attempt(()=>loadReviewQueue(db,'',{dedupe:true,view:'pending',readOnly:true,currentSite:site,now})),
+  site||visibility==='all'?attempt(()=>loadReviewQueue(db,'',{dedupe:true,view:'pending',readOnly:true,currentSite:site,now,visibility})):null,
   attempt(()=>bounded(db,"SELECT id,substr(name,1,120) AS name,status,last_run FROM ai_agents WHERE enabled=1 AND status IN ('error','blocked') ORDER BY name,id LIMIT 31")),
-  site?attempt(async()=>{await ensurePriceReview(db);return priceReviewRows(db,site,now,null,{readOnly:true,salesReview:true,requireOfficialIdentity:true})}):null,
-  attempt(()=>bounded(db,"SELECT id,kind,substr(title,1,180) AS title,status,created_at FROM ai_proposals WHERE status='executive_review' ORDER BY created_at,id LIMIT 31"))
+  site?attempt(async()=>{await ensurePriceReview(db);return priceReviewRows(db,site,now,null,{readOnly:true,salesReview:true,requireOfficialIdentity:true,visibility})}):null,
+  site||visibility==='all'?attempt(async()=>{const stmt=db.prepare("SELECT id,kind,substr(title,1,180) AS title,status,created_at FROM ai_proposals WHERE status='executive_review'"+executiveRestriction+" ORDER BY created_at,id LIMIT 31");return (await (executiveRestriction?stmt.bind(visibleProductIds(site)):stmt).all()).results;}):null
  ]);
  const reviewPartial=!items||!alerts||items?.length>40||alerts?.length>30||items?.some(x=>!x.reviewFingerprint||!x.centralPriceAvailable||(!site&&x.kind!=='social_reply'));
  let reviews=items||alerts?{items:items?.slice(0,40).map(({id,kind,title,status,created_at,author_id,reviewFingerprint,versionGroup,actionable,ceoSupported,preview,centralPriceDependent,centralPriceAvailable,centralPriceExact,payload})=>({
   id,kind,title,status,created_at,author_id,reviewFingerprint,versionGroup,actionable,ceoSupported,preview:{revision:preview.revision,alerts:preview.alerts,changes:preview.changes,product:preview.product?{title:preview.product.title,price:preview.product.price,listing:preview.product.listing}:null},centralPriceDependent,centralPriceAvailable,centralPriceExact,
   ...(kind==='update_product'&&(payload?.changes||payload?.product)?.price!==undefined?{payload:{changes:{price:true}}}:{})
  }))??null,alerts:alerts?.slice(0,30)??null}:null;
- let erp=decisions?{decisions:decisions.map(({id,department,reference_id,decision_json,input_summary,outcome_status,created_at,priceReview,salesReview})=>({id,department,reference_id,decision_json:slimQuotation(decision_json),input_summary,outcome_status,created_at,priceReview,salesReview})),products:site.products.map(({id,name,link})=>({id,name,link})),siteRevision:site.revision,serverTime:now}:null;
+ let erp=decisions?{decisions:decisions.map(({id,department,reference_id,decision_json,input_summary,outcome_status,created_at,priceReview,salesReview})=>({id,department,reference_id,decision_json:slimQuotation(decision_json),input_summary,outcome_status,created_at,priceReview,salesReview})),products:site.products.map(({id,name,link,visible})=>({id,name,link,visible})),siteRevision:site.revision,serverTime:now}:null;
  let ceo=proposals?{proposals:proposals.slice(0,30)}:null;
  const oversize={
   reviews:!fits(reviews,118000),erp:!fits(erp,24000),ceo:!fits(ceo,12000)
@@ -70,7 +73,7 @@ export async function onRequest({request,env}) {
   erp:meta(Boolean(erp),decisions?.length>=30,'Últimos 30 registros do ERP',oversize.erp?'Recorte excedeu o limite de leitura segura.':decisions?.length>=30?'Pode haver registros fora do recorte.':!erp?'Catálogo ou proteção de revisão indisponível.':null),
   ceo:meta(Boolean(ceo),proposals?.length>30,'Até 30 deliberações',oversize.ceo?'Recorte excedeu o limite de leitura segura.':proposals?.length>30?'Há deliberações fora do recorte.':null)
  };
- const response={now,reviews,erp,ceo,sourceMeta};
+ const response={now,visibility,reviews,erp,ceo,sourceMeta};
  if(!fits(response,160000))return Response.json({error:'Recorte excedeu o limite de leitura segura.'},{status:503,headers});
  return Response.json(response,{headers});
 }

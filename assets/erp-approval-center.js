@@ -3,7 +3,7 @@ const host=$('erp-decisions');
 const preview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
 if(host){
  const requested=new URLSearchParams(location.search).get('decisao')||'',expectedFingerprint=preview?new URLSearchParams(location.search).get('versao'):null,selected=new Set(),deferred=new Set(),pricing=new Map();
- let current=[],products=[],busy=false,loaded=false,loading=false,fresh=false,resolvedFocus=false,filter='all',term=preview?(new URLSearchParams(location.search).get('busca')||''):'';
+ let current=[],products=[],busy=false,loaded=false,loading=false,fresh=false,resolvedFocus=false,filter='all',visibility=preview&&['active','outside','all'].includes(new URLSearchParams(location.search).get('vitrine'))?new URLSearchParams(location.search).get('vitrine'):'active',term=preview?(new URLSearchParams(location.search).get('busca')||''):'';
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const status=(text,error=false)=>{const el=$('erp-msg');el.className='alert '+(error?'alert-danger':'alert-info');el.textContent=text};
  const fingerprint=d=>d.department==='pricing'?d.priceReview?.fingerprint:d.salesReview?.fingerprint;
@@ -12,7 +12,7 @@ if(host){
  const chosen=d=>d.id===requested;
  function info(d){try{return JSON.parse(d.decision_json)||{}}catch{return {}}}
  const isManual=d=>{const q=info(d);return Object.hasOwn(d,'obs_note')?d.obs_note==='browser-manual':q.executor==='browser_manual'&&q.collector==='browser-manual'&&typeof d.priceReview?.fingerprint==='string';};
- const recentUrl=id=>'/admin/aprovacoes?aba=erp&busca='+encodeURIComponent(id)+'#erp-decisions-tab';
+ const recentUrl=id=>'/admin/aprovacoes?'+new URLSearchParams({aba:'erp',busca:id,...(visibility!=='active'?{vitrine:visibility}:{})})+'#erp-decisions-tab';
  const versionMatches=d=>!preview||d.id!==requested||expectedFingerprint===null||/^[a-f0-9]{64}$/.test(expectedFingerprint)&&fingerprint(d)===expectedFingerprint;
  const canDecide=d=>!preview||versionMatches(d)&&fresh&&!loading&&!busy&&(d.department==='pricing'?(d.id!==requested||isManual(d))&&validFingerprint(d):d.department==='sales_meta'&&validFingerprint(d));
  const filterText=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -41,8 +41,10 @@ if(host){
  }
  if(preview){
   const tools=document.createElement('div');tools.className='approval-tools';
-  tools.innerHTML='<label for="erp-decision-search">Buscar decisão exata</label><input type="search" id="erp-decision-search" class="form-control" placeholder="Produto, ID ou anúncio"><div class="decision-filter-row"><label><span>Tipo e situação</span><select id="erp-decision-filter" class="form-select" aria-label="Filtrar decisões"><option value="all">Todas</option><option value="price">Cotações</option><option value="independent">Independentes de preço</option><option value="ready">Prontas para revisão</option><option value="blocked">Exigem conferência</option></select></label></div><p class="decision-filter-note">Filtros são locais. Alterar o filtro limpa a seleção de cotações; a decisão exata continua destacada.</p>';
+  tools.innerHTML='<label for="erp-decision-search">Buscar decisão exata</label><input type="search" id="erp-decision-search" class="form-control" placeholder="Produto, ID ou anúncio"><div class="decision-filter-row"><label><span>Vitrine vigente</span><select id="erp-visibility" class="form-select" aria-label="Vitrine vigente"><option value="active">Publicados e tarefas independentes</option><option value="outside">Fora da vitrine</option><option value="all">Todos os registros</option></select></label><label><span>Tipo e situação</span><select id="erp-decision-filter" class="form-select" aria-label="Filtrar decisões"><option value="all">Todas</option><option value="price">Cotações</option><option value="independent">Independentes de preço</option><option value="ready">Prontas para revisão</option><option value="blocked">Exigem conferência</option></select></label></div><p class="decision-filter-note">Vitrine vigente consulta um recorte separado; os outros filtros são locais. Alterar o filtro limpa a seleção de cotações; a decisão exata continua destacada.</p>';
   host.before(tools);
+  $('erp-visibility').value=visibility;
+  $('erp-visibility').addEventListener('change',()=>{if(loading||busy){$('erp-visibility').value=visibility;return}visibility=$('erp-visibility').value;selected.clear();load().catch(e=>status(e.message,true))});
   $('erp-decision-search').value=term;
   const updateFilter=()=>{term=$('erp-decision-search').value;filter=$('erp-decision-filter').value;selected.clear();render();};
   $('erp-decision-search').addEventListener('input',updateFilter);$('erp-decision-filter').addEventListener('change',updateFilter);
@@ -73,18 +75,18 @@ if(host){
   if(focus&&requested){const target=[...host.querySelectorAll('[data-approval-record]')].find(n=>n.dataset.approvalRecord===requested);if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'center'})}}
  }
  async function load(){
-  if(preview){if(loading)return;loading=true;fresh=false;selected.clear();render();$('erp-refresh').disabled=true;}
+  if(preview){if(loading)return;loading=true;fresh=false;selected.clear();render();$('erp-refresh').disabled=true;if($('erp-visibility'))$('erp-visibility').disabled=true;}
   try{
-  const query=requested?'?decisao='+encodeURIComponent(requested):'';
+  const params=new URLSearchParams();if(preview&&visibility!=='active')params.set('vitrine',visibility);if(requested)params.set('decisao',requested);const query=params.size?'?'+params:'';
   let r=await fetch('/admin/erp-data'+query,{cache:'no-store'});
-  if(requested&&r.status===404){r=await fetch('/admin/erp-data',{cache:'no-store'});status('A cotação selecionada não está disponível. As demais decisões permanecem independentes.',true)}
+  if(requested&&r.status===404){r=await fetch('/admin/erp-data'+(preview?'?vitrine='+visibility:''),{cache:'no-store'});status('A cotação selecionada não está disponível. As demais decisões permanecem independentes.',true)}
   if(!r.ok){status('Não foi possível consultar decisões ('+r.status+').',true);return;}
   const d=await r.json();
   if(preview&&(!Array.isArray(d?.decisions)||!Array.isArray(d?.products)))throw Error('Resposta da fila não validada.');
-  current=Array.isArray(d.decisions)?d.decisions:[];products=Array.isArray(d.products)?d.products:[];
+  current=Array.isArray(d.decisions)?d.decisions:[];products=preview&&Array.isArray(d.catalogProducts)?d.catalogProducts:Array.isArray(d.products)?d.products:[];
   pruneDeferred();pricing.clear();selected.clear();for(const item of current)if(item.department==='pricing'&&item.outcome_status==='pending')pricing.set(item.id,item.priceReview);
   if(preview){fresh=true;loading=false;}render(!loaded);loaded=true;
-  }finally{if(preview){loading=false;$('erp-refresh').disabled=false;if(!fresh)render();}}
+  }finally{if(preview){loading=false;$('erp-refresh').disabled=false;if($('erp-visibility'))$('erp-visibility').disabled=false;if(!fresh)render();}}
  }
  async function post(body){
   if(busy)return;busy=true;if(preview)render();sync();status('Registrando decisão humana…');
@@ -98,11 +100,11 @@ if(host){
   const skip=b.dataset.erpSkip,resume=b.dataset.erpResume;
   if(skip){const row=current.find(d=>d.id===skip);if(!row)return;deferred.add(deferKey(row));saveDeferred();selected.delete(skip);render();host.querySelector('article')?.focus();return}
   if(resume){const row=current.find(d=>d.id===resume);if(!row)return;deferred.delete(deferKey(row));saveDeferred();render();[...host.querySelectorAll('[data-approval-record]')].find(n=>n.dataset.approvalRecord===resume)?.focus();return}
-  if(b.id==='erp-approve-all'&&!requested){if(preview&&(!fresh||loading))return;const rows=[...selected].filter(id=>pricing.get(id)?.eligible&&(!preview||current.some(d=>d.id===id&&matches(d)&&!deferred.has(deferKey(d))&&canDecide(d)))).map(id=>({id,fingerprint:pricing.get(id).fingerprint}));if(rows.length&&confirm('Aprovar somente as '+rows.length+' cotações selecionadas?'+(preview?'\nRegistros: '+rows.map(r=>r.id).join(', '):'')))post({action:'approve_selected_pricing',rows,confirmed:true});return}
+  if(b.id==='erp-approve-all'&&!requested){if(preview&&(!fresh||loading))return;const rows=[...selected].filter(id=>pricing.get(id)?.eligible&&(!preview||current.some(d=>d.id===id&&matches(d)&&!deferred.has(deferKey(d))&&canDecide(d)))).map(id=>({id,fingerprint:pricing.get(id).fingerprint}));if(rows.length&&confirm('Aprovar somente as '+rows.length+' cotações selecionadas?'+(preview?'\nRegistros: '+rows.map(r=>r.id).join(', '):'')))post({action:'approve_selected_pricing',rows,confirmed:true,...(preview&&visibility!=='active'?{review_list:visibility}:{})});return}
   const id=b.dataset.id,item=current.find(d=>d.id===id),review=pricing.get(id),decision=b.dataset.eval;
   if(!item||!canDecide(item)||item.outcome_status!=='pending'||!['approved','rejected'].includes(decision)||(decision==='approved'&&!eligible(item)))return;
   if(item.department==='pricing'&&!review?.fingerprint||preview&&!validFingerprint(item)){status(preview?'Atualize a decisão exata antes de decidir.':'Atualize a cotação exata antes de decidir.',true);return}
-  if(confirm(preview?'Confirmar '+(decision==='approved'?'aprovação':'rejeição')+' do registro '+id+'? Esta decisão não publica nas redes.':'Confirmar esta decisão exata?'))post({action:'evaluate_decision',id,outcome_status:decision,...(review?{fingerprint:review.fingerprint,confirmed:true,...(id===requested?{review_scope:'exact'}:{})}:preview?{fingerprint:fingerprint(item),confirmed:true}:{})});
+  if(confirm(preview?'Confirmar '+(decision==='approved'?'aprovação':'rejeição')+' do registro '+id+'? Esta decisão não publica nas redes.':'Confirmar esta decisão exata?'))post({action:'evaluate_decision',id,outcome_status:decision,...(preview&&visibility!=='active'?{review_list:visibility}:{}),...(review?{fingerprint:review.fingerprint,confirmed:true,...(id===requested?{review_scope:'exact'}:{})}:preview?{fingerprint:fingerprint(item),confirmed:true}:{})});
  });
  $('erp-refresh').addEventListener('click',()=>load().catch(e=>status(e.message,true)));
  load().catch(e=>status(e.message,true));
