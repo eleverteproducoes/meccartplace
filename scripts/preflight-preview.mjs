@@ -48,8 +48,8 @@ export function validatePreviewProject(projectEnvelope){
 }
 
 // Cloudflare Pages lists at most 25 deployments per request. Bound each scan
-// to 20 pages; an incomplete or changing list cannot authorize deployment.
-export const deploymentPageSize=25, deploymentMaxPages=20;
+// to 40 pages; an incomplete or changing list cannot authorize deployment.
+export const deploymentPageSize=25, deploymentMaxPages=40;
 const pageFailure=()=>error('Paginacao Preview incompleta, divergente ou acima do limite. Sem deploy.');
 function validateDeploymentRows(rows,seen=new Set()){
   if(!Array.isArray(rows))pageFailure();

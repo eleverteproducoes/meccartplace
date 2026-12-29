@@ -121,8 +121,9 @@ function pagesFixture(rows,{mutate=()=>{},mutateProject=()=>{}}={}){
  }};return {calls,run:()=>runPreviewCheck({...input,phase:'inspect'},opts)};
 }
 
-test('complete pagination finds later exact alias, never selects idle first; exact 25 and 500 limit',async()=>{
- for(const count of [25,26,50,500]){
+test('complete pagination finds later exact alias, never selects idle first; exact 25, observed 508 / 21 pages and 1000 limit',async()=>{
+ assert.equal(deploymentMaxPages,40);assert.equal(deploymentPageSize,25);
+ for(const count of [25,26,50,500,508,1000]){
   const rows=manyRows(count);rows[0].aliases=null;
   const x=pagesFixture(rows),result=await x.run();assert.equal(result.current.id,ids.old);
   const nums=x.calls.filter(c=>c.url.includes('/deployments?')).map(c=>Number(new URL(c.url).searchParams.get('page')));
@@ -148,7 +149,7 @@ test('pagination refuses missing, malformed, incomplete or inconsistent metadata
   (e,p)=>{if(p===2)e.result[0].aliases=null;},
  ];
  for(const mutate of cases){const x=pagesFixture(manyRows(26),{mutate});await assert.rejects(x.run(),/Paginacao Preview/,String(mutate));assert.ok(x.calls.length<=3);}
- const x=pagesFixture(manyRows(deploymentPageSize*deploymentMaxPages+1));await assert.rejects(x.run(),/Paginacao Preview/);assert.equal(x.calls.length,2);
+ const x=pagesFixture(manyRows(1001));await assert.rejects(x.run(),/Paginacao Preview/);assert.equal(x.calls.length,2);
 });
 
 test('exact alias must be unique across every page, and missing alias never authorizes deployment',async()=>{
