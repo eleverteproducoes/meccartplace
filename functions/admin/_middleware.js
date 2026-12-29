@@ -304,13 +304,14 @@ export async function onRequest({ request, env, next, data }) {
   // C1: only issue a verified human context on the isolated Preview for
   // explicit JSON decisions (including legacy DELETE, which the handler blocks).
   // Keep legacy production and non-decision endpoints unchanged.
-  if (data && url.origin===decisionPreviewOrigin && humanDecisionPaths.has(path)) {
+  const cleanupRead=path==='/admin/product-cleanup-plan'&&request.method==='GET'&&(!request.headers.get('Origin')||request.headers.get('Origin')===url.origin)&&request.headers.get('Sec-Fetch-Site')!=='cross-site';
+  if (data && url.origin===decisionPreviewOrigin && (humanDecisionPaths.has(path)||cleanupRead)) {
     delete data.humanDecisionActor;
     delete data.humanDecisionGrant;
-    if (['POST','PUT','PATCH','DELETE'].includes(request.method) &&
+    if (cleanupRead||(['POST','PUT','PATCH','DELETE'].includes(request.method) &&
         request.headers.get('Origin')===url.origin &&
         request.headers.get('Sec-Fetch-Site')!=='cross-site' &&
-        /^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||'')) {
+        /^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))) {
       const token=readCookie(request, COOKIE_NAME);
       const session=await validSessionToken(token,env.ADMIN_PASSWORD);
       if(session) {

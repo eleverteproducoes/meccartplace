@@ -95,3 +95,11 @@ main.catalog-mode .studio-tabs a,main.catalog-mode .studio-tabs summary{min-heig
 html[data-bs-theme=light] .catalog-v2 .catalog-price [data-price-state=stale]{color:#875300}
 html[data-bs-theme=light] .catalog-v2 .catalog-price [data-price-state=confirmed]{color:#167647}
 @media(max-width:760px){main.catalog-mode .studio-tabs .workspace-more summary{font-size:.7rem;min-height:34px;padding:6px 7px}.catalog-v2 .catalog-row-menu details.catalog-actions-more summary{min-height:44px;display:flex;align-items:center}}
+
+.product-cleanup-dialog{width:min(600px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;border-radius:12px}
+.product-cleanup-dialog h2{font-size:1.25rem}
+.product-cleanup-section{margin:12px 0;border-top:1px solid var(--tblr-border-color);padding-top:10px}
+.product-cleanup-section h3{font-size:1rem}
+.product-cleanup-section li{overflow-wrap:anywhere}
+.product-cleanup-dialog .actions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:760px){.product-cleanup-dialog{padding:14px}.product-cleanup-dialog .actions>*{flex:1 0 100%;white-space:normal}}

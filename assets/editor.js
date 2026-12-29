@@ -23,7 +23,35 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  function closeProduct(){const box=$('product-detail');if(box.open)box.close();box.hidden=true;editing=null;working=null;baseline=null;box.replaceChildren();list()}
  function requestClose(){if(editDirty()&&!confirm('Descartar somente as alterações não salvas deste produto?'))return false;closeProduct();return true;}
  function removeDraftProduct(id){const p=site.products.find(x=>x.id===id);if(!p)return;ask('Excluir produto?',p.name+' será removido somente quando você publicar. O histórico permanece.',()=>{if(editing===id&&!requestClose())return;site.products=site.products.filter(x=>x.id!==id);selected.delete(id);mark();list()});}
- const catalogPanel=mountCatalogPanel({getSite:()=>site,getPublished:()=>published,selection:selected,open,remove:removeDraftProduct,validImage,productError,bulkState,toggle:id=>{const p=site.products.find(x=>x.id===id);if(!p)return;p.visible=!p.visible;mark();list()}});
+ const catalogPanel=mountCatalogPanel({getSite:()=>site,getPublished:()=>published,selection:selected,open,remove:removeDraftProduct,prepareCleanup:stagedEditor?prepareCleanup:undefined,validImage,productError,bulkState,toggle:id=>{const p=site.products.find(x=>x.id===id);if(!p)return;p.visible=!p.visible;mark();list()}});
+ // The cleanup plan is read-only; the only follow-up is the existing local draft removal.
+ let cleanupRun=0;
+ const cleanupDialog=$('product-cleanup-dialog');
+ const cleanupReady=id=>stagedEditor&&site&&published&&!dirty&&!busy&&!localConflict&&!staleDraft&&!serverDraft&&!editDirty()&&localUnchanged()&&same(site,published)&&published.products.some(p=>p.id===id&&p.visible===false);
+ async function prepareCleanup(id){
+  if(!cleanupReady(id)){statusMessage('Salve ou descarte o rascunho atual e recarregue o catálogo antes de preparar a exclusão.','error');return;}
+  const run=++cleanupRun,status=$('product-cleanup-status'),groups=$('product-cleanup-groups'),proceed=$('product-cleanup-prepare');
+  proceed.disabled=true;proceed.onclick=null;groups.replaceChildren();status.textContent='Consultando os registros do produto oculto...';cleanupDialog.showModal();
+  try{
+   const plan=await api('/admin/product-cleanup-plan?id='+encodeURIComponent(id),{headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
+   if(run!==cleanupRun||!cleanupDialog.open)return;
+   if(!cleanupReady(id)||plan.product?.id!==id||plan.product.currentState!=='hidden'||plan.siteRevision!==published.revision||plan.releaseFingerprint!==releaseFingerprint||!plan.canPrepareRemoval||plan.canCleanup!==false)throw Error('Catálogo ou plano mudou. Recarregue antes de continuar.');
+   status.textContent=plan.product.name+' · Versão '+plan.siteRevision+' · '+(plan.coverage==='partial'?'Consulta parcial (há fontes indisponíveis).':'Registros listados, não auditoria completa.');
+   for(const [kind,label] of [['candidate','Dados operacionais candidatos à limpeza futura'],['review','Referências que exigem revisão'],['preserve','Histórico a preservar']]){
+    const section=el('section','product-cleanup-section');section.append(el('h3','',label));
+    const list=el('ul');for(const row of plan.groups.filter(g=>g.kind===kind))list.append(el('li','',row.label+': '+(row.count===null?'Indisponível':row.count)));
+    section.append(list);groups.append(section);
+   }
+   groups.append(el('p','hint',plan.reason));
+   for(const warning of plan.blockers||[])groups.append(el('p','hint',warning));
+   proceed.disabled=false;
+   proceed.onclick=()=>{if(!cleanupReady(id)||!cleanupDialog.open)return;cleanupDialog.close();removeDraftProduct(id)};
+  }catch(e){if(run===cleanupRun&&cleanupDialog.open)status.textContent=e.message||'Consulta indisponível.';}
+ }
+ if(cleanupDialog){
+  $('product-cleanup-cancel').onclick=()=>cleanupDialog.close();
+  cleanupDialog.addEventListener('close',()=>{cleanupRun++;$('product-cleanup-prepare').disabled=true;});
+ }
  const groups=[['Abertura',[['headline','Título principal'],['accent','Trecho em destaque'],['intro','Texto de abertura','textarea'],['banner','Imagem principal','url'],['heroButton','Texto do botão']]],['Catálogo',[['catalogTitle','Título da seleção']]],['Destaques',[['featuredTitle','Título'],['featuredText','Descrição','textarea'],['featuredImage','Imagem','url']]],['Sobre e rodapé',[['about','Sobre a marca','textarea'],['footer','Texto do rodapé','textarea']]]];
  const sectionNames={categories:'Categorias',featured:'Destaques',how:'Como funciona',about:'Sobre a marca'};
  const normalize=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();

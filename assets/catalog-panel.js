@@ -5,7 +5,7 @@ const norm=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
 const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const date=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'});
 async function read(url){try{const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000)});return r.ok?await r.json():null}catch{return null}}
-export function mountCatalogPanel({getSite,getPublished,selection,open,toggle,remove,validImage,productError,bulkState}){
+export function mountCatalogPanel({getSite,getPublished,selection,open,toggle,remove,prepareCleanup,validImage,productError,bulkState}){
  let page=1,quotes=new Map(),serial=0,loading=false,expiryTimer;
  const stateKey='meccartplace:catalog-filters:v1',search=id('product-search'),filter=id('product-filter'),target=id('items');
  try{const v=JSON.parse(sessionStorage.getItem(stateKey)||'null');if(v){search.value=String(v.search||'');if([...filter.options].some(o=>o.value===v.filter))filter.value=v.filter;page=Number.isSafeInteger(v.page)?v.page:1}}catch{}
@@ -45,6 +45,7 @@ export function mountCatalogPanel({getSite,getPublished,selection,open,toggle,re
    const act=el('div','catalog-row-menu'),menu=el('details','catalog-actions-more'),summary=el('summary','','Mais'),options=el('div','catalog-dropdown');
    summary.setAttribute('aria-label','Mais ações: '+p.name);
    options.append(button(p.visible?'Ocultar da vitrine':'Exibir na vitrine',()=>{menu.open=false;toggle(p.id)}),button('Excluir produto',()=>{menu.open=false;remove(p.id)},'btn btn-outline-danger'));
+   if(prepareCleanup&&state==='hidden')options.append(button('Preparar exclusão e limpeza',()=>{menu.open=false;prepareCleanup(p.id)},'btn btn-outline-danger'));
    menu.append(summary,options);act.append(button('Editar',()=>open(p.id)),menu);
    row.append(check,item,qbox,st,act);target.append(row);
   }
