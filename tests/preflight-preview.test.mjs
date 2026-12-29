@@ -146,7 +146,8 @@ test('pagination refuses missing, malformed, incomplete or inconsistent metadata
   (e,p)=>{if(p===2)e.result[0].project_name='other';},
   e=>e.result[0].id='invalid',e=>{delete e.result[0].aliases;},
   e=>e.result[0].aliases=['bad',null],e=>e.result[0].aliases=[' '],
-  (e,p)=>{if(p===2)e.result[0].aliases=null;},
+  (e,p)=>{if(p===2)e.result[0].aliases=undefined;},
+  e=>e.result[0].aliases={},e=>e.result[0].aliases=''+preview.alias,e=>e.result[0].aliases=[1],
  ];
  for(const mutate of cases){const x=pagesFixture(manyRows(26),{mutate});await assert.rejects(x.run(),/Paginacao Preview/,String(mutate));assert.ok(x.calls.length<=3);}
  const x=pagesFixture(manyRows(1001));await assert.rejects(x.run(),/Paginacao Preview/);assert.equal(x.calls.length,2);
@@ -157,6 +158,35 @@ test('exact alias must be unique across every page, and missing alias never auth
  await assert.rejects(pagesFixture(duplicate).run(),/univocamente/);
  const missing=manyRows(26);missing.at(-1).aliases=['https://different.pages.dev'];
  await assert.rejects(pagesFixture(missing).run(),/univocamente/);
+});
+
+test('observed 508-row history: explicit null on 456 successful and 46 nondeployed records, exact alias on one of six arrays',async()=>{
+ const rows=manyRows(508);
+ for(let i=0;i<502;i++){rows[i].aliases=null;if(i<46){rows[i].latest_stage={name:'queued',status:'idle'};}}
+ for(let i=502;i<507;i++)rows[i].aliases=['https://historical-'+i+'.meccartplace.pages.dev'];
+ assert.equal(rows.filter(r=>r.aliases===null&&r.latest_stage.status==='success').length,456);
+ assert.equal(rows.filter(r=>r.aliases===null&&r.latest_stage.status!=='success').length,46);
+ assert.equal(rows.filter(r=>Array.isArray(r.aliases)).length,6);
+ const x=pagesFixture(rows),result=await x.run();assert.equal(result.current.id,ids.old);assert.equal(x.calls.length,44);
+ const numbers=x.calls.filter(c=>c.url.includes('/deployments?')).map(c=>Number(new URL(c.url).searchParams.get('page')));
+ const expected=Array.from({length:21},(_,i)=>i+1);assert.deepEqual(numbers,[...expected,...expected]);
+ for(const [mutate,pattern] of [
+  [r=>r.at(-1).aliases=null,/univocamente/],
+  [r=>r[0].aliases=[preview.alias],/univocamente/],
+  [r=>r.at(-1).aliases=[null],/Paginacao Preview/],
+  [r=>r.at(-1).latest_stage.status='failure',/Alias n/],
+  [r=>r.at(-1).uses_functions=false,/Alias n/],
+  [r=>delete r[46].aliases,/Paginacao Preview/],
+  [r=>r[46].aliases=undefined,/Paginacao Preview/],
+ ]){const changed=structuredClone(rows);mutate(changed);await assert.rejects(pagesFixture(changed).run(),pattern,String(mutate));}
+});
+
+test('explicit null versus empty/nonmatching array changes are observed across sweeps; never authorize on drift',async()=>{
+ for(const [before,after] of [[null,[]],[[],null],[null,['https://historic.meccartplace.pages.dev']],[['https://historic.meccartplace.pages.dev'],null]]){
+  const rows=manyRows(26);rows[1].aliases=before;
+  const x=pagesFixture(rows,{mutate(e,p,n){if(n===2&&p===1)e.result[1].aliases=after;}});
+  await assert.rejects(x.run(),/Paginacao Preview/);assert.equal(x.calls.length,5);
+ }
 });
 
 test('second complete scan and final project read detect same-count drift; no retry',async()=>{

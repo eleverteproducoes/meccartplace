@@ -13,3 +13,7 @@ Validação local: `node --test tests/preflight-preview.test.mjs`; suíte existe
 ## C4.3 — limite local ampliado
 
 Ajuste aprovado apos observar 508 registros (21 paginas) no Preview: 40 paginas de 25, total maximo 1000 por varredura; 1001 bloqueia. As duas varreduras, contrato integral de metadados e demais travas permanecem identicos. Nenhuma chamada remota nesta validacao local.
+
+## C4.4 — alias nulo explicito
+
+A leitura autorizada mostrou 508 entradas no historico (456 com deploy bem-sucedido e alias explicitamente nulo, 46 nao implantadas com alias nulo, 6 arrays). O valor JSON null explicito agora significa sem alias, inclusive em deploy historico bem-sucedido. Ausente, undefined ou array malformado continuam bloqueados. Somente o alias exato unico, em deploy valido com Functions, pode identificar o Preview. Null, [] e arrays nao vazios continuam distintos nas impressoes das duas varreduras; qualquer mudanca percebida bloqueia, sem retry. Nenhuma chamada remota nesta validacao local.

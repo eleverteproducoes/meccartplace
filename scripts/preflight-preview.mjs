@@ -58,9 +58,9 @@ function validateDeploymentRows(rows,seen=new Set()){
       row.environment!=='preview'||row.project_name!==preview.project||!owns(row,'aliases'))pageFailure();
     seen.add(row.id.toLowerCase());
     const aliases=row.aliases;
-    const nondeployed=row.is_skipped===true||['idle','skipped','failure','canceled','active'].includes(row.latest_stage?.status);
-    if(aliases===null){if(!nondeployed||success(row))pageFailure();}
-    else if(!Array.isArray(aliases)||aliases.some(value=>typeof value!=='string'||!value||value.trim()!==value))pageFailure();
+    // Cloudflare's explicit null means no alias, including on successful
+    // historical rows. It cannot match the exact alias or authorize a release.
+    if(aliases!==null&&(!Array.isArray(aliases)||aliases.some(value=>typeof value!=='string'||!value||value.trim()!==value)))pageFailure();
   }
 }
 async function scanDeployments(call,pagesBase){
