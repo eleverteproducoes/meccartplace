@@ -51,7 +51,7 @@ if(section){
    if(busy)return;
    if(rationale.value.trim().length<5){feedback.textContent='Informe o motivo da sua decisão.';return;}
    if(decision==='approved'&&!channel.value){feedback.textContent='Selecione o canal avaliado.';return;}
-   const data={kind,id:item.id,version:item.version,decision,rationale:rationale.value};
+   const data={kind,id:item.id,version:item.version,decision,rationale:rationale.value,confirmed:true,...(!isBrand?{brandVersion:item.currentBrandVersion}:{})};
    for(const input of form.querySelectorAll('input,select'))if(input.name!=='rationale')data[input.name]=input.type==='checkbox'?input.checked:input.value.trim();
    if(decision==='approved'&&[...form.querySelectorAll('input[type=url]')].some(input=>!input.checkValidity())){feedback.textContent='Informe endereços completos do anúncio e do seu link.';return;}
    await load(data,card.id);

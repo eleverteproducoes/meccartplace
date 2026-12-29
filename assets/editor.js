@@ -8,6 +8,9 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  const clone=v=>JSON.parse(JSON.stringify(v));
  const key='meccartplace:studio:draft:v2';
  const hostname=location.hostname;
+ const stagedEditor=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+ let releaseFingerprint=null, serverDraft=null;
+ const snapshot=v=>({revision:v.revision,fields:v.fields,products:v.products});
  const venue=hostname.endsWith('.meccartplace.pages.dev')?'no Preview':hostname==='meccartplace.pages.dev'?'em produção':'neste ambiente';
  $('studio-environment').textContent='Editando a vitrine '+venue+' · '+hostname;
  $('published-site-link').textContent='Ver vitrine '+venue+' ↗';
@@ -30,13 +33,16 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  $('dialog-cancel').onclick=()=>$('studio-dialog').close();
  $('dialog-confirm').onclick=()=>{const fn=decision;$('studio-dialog').close();decision=null;fn?.()};
  const statusMessage=(text,state='idle')=>{for(const id of ['message','brand-publish-status','panel-publish-status']){const n=$(id);if(!n)continue;n.textContent=text;n.dataset.state=state}};
- function updatePublishControls(){document.querySelector('main').classList.toggle('catalog-has-draft',dirty||localConflict);$('publish').disabled=busy||!dirty||localConflict;$('discard').disabled=busy||(localConflict&&!staleDraft)||(!dirty&&!staleDraft)}
+ function updatePublishControls(){document.querySelector('main').classList.toggle('catalog-has-draft',dirty||localConflict);$('publish').disabled=busy||!dirty||localConflict||Boolean(stagedEditor&&(serverDraft||!(/^[a-f0-9]{64}$/.test(releaseFingerprint||''))));$('discard').disabled=busy||(localConflict&&!staleDraft)||(!dirty&&!staleDraft)}
  function mark(justPublished=false){dirty=JSON.stringify(site)!==JSON.stringify(published);let saved=true;try{if(!localUnchanged()){localConflict=true;saved=false}else{if(dirty)localStorage.setItem(key,JSON.stringify(site));else localStorage.removeItem(key);localBaseline=localStorage.getItem(key)}}catch{saved=false}
  const current='Versão '+published.revision+' no ar '+venue+'.';
- if(localConflict){statusMessage('Outro acesso alterou o rascunho. Reabra a página antes de publicar.','error')}
+ if(stagedEditor&&serverDraft&&!same(snapshot(site),serverDraft.snapshot)){serverDraft=null;$('site-draft-handoff').hidden=true;}
+ if(localConflict){statusMessage('Outro acesso alterou o rascunho. Reabra a página antes de '+(stagedEditor?'salvar no servidor.':'publicar.'),'error')}
  else if(justPublished){statusMessage('Publicado! '+current,'published')}
+ else if(dirty&&stagedEditor){statusMessage(current+' '+(serverDraft?'Rascunho registrado no servidor; ainda não aprovado nem publicado.':saved?'Rascunho local ainda não registrado. Salve no servidor para enviar à revisão.':'Rascunho nesta sessão; salve no servidor para enviar à revisão.'),'draft')}
  else if(dirty){statusMessage(current+' '+(saved?'Rascunho salvo apenas neste navegador — clique em Publicar para aplicar no site.':'Rascunho disponível nesta sessão — clique em Publicar para aplicar no site.'),'draft')}
  else{statusMessage(current,'idle')}
+ if(stagedEditor&&!(/^[a-f0-9]{64}$/.test(releaseFingerprint||'')))statusMessage('Não foi possível confirmar a versão base do servidor. Salvar está indisponível. Atualize a página.','error');
  updatePublishControls();preview()}
  function field(parent,model,k,label,type='text',max=1000,options=[]){
    const wrap=el('label','studio-field',label), input=el(type==='textarea'?'textarea':type==='select'?'select':'input','form-control');
@@ -294,16 +300,34 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
  $('product-filter').onchange=filterProducts;
  $('select-visible').onclick=()=>{if(selected.size)selected.clear();else for(const p of matching())selected.add(p.id);list()};
  for(const [id,v] of [['bulk-show',true],['bulk-hide',false]])$(id).onclick=()=>{for(const p of site.products)if(selected.has(p.id))p.visible=v;selected.clear();mark();list();if(editing)open(editing)};
- $('discard').onclick=()=>ask('Descartar rascunho?','A versão publicada continuará intacta.',()=>{if(localConflict&&!staleDraft)return;if(staleDraft){try{if(localStorage.getItem(key)!==localBaseline)return;localStorage.removeItem(key);localBaseline=null;}catch{return}staleDraft=false;localConflict=false}site=clone(published);draw()});
- $('restore').onclick=()=>ask('Carregar versão?','O rascunho atual será substituído; nada será publicado automaticamente.',async()=>{try{const v=await api('/admin/site?revision='+encodeURIComponent($('versions').value));site={...v,revision:published.revision};draw();$('version-status').textContent='Versão carregada como rascunho.'}catch(e){$('version-status').textContent=e.message}});
+ $('discard').onclick=()=>ask(stagedEditor?'Descartar rascunho local?':'Descartar rascunho?',stagedEditor?'A versão publicada e os registros já salvos no servidor continuarão intactos. Para descartar uma versão do servidor, use a Sala de Publicação.':'A versão publicada continuará intacta.',()=>{if(localConflict&&!staleDraft)return;if(staleDraft){try{if(localStorage.getItem(key)!==localBaseline)return;localStorage.removeItem(key);localBaseline=null;}catch{return}staleDraft=false;localConflict=false}site=clone(published);draw()});
+ $('restore').onclick=()=>ask('Carregar versão?','O rascunho atual será substituído; nada será publicado automaticamente.',async()=>{try{const v=await api('/admin/site?revision='+encodeURIComponent($('versions').value));site={...(stagedEditor?snapshot(v):v),revision:published.revision};draw();$('version-status').textContent='Versão carregada como rascunho.'}catch(e){$('version-status').textContent=e.message}});
  $('editor').onsubmit=event=>{
   event.preventDefault();
-  if(!dirty||busy||localConflict||!localUnchanged()||editDirty())return;
+  if(!dirty||busy||localConflict||!localUnchanged()||editDirty()||(stagedEditor&&(serverDraft||!(/^[a-f0-9]{64}$/.test(releaseFingerprint||'')))))return;
   const error=validate();
   if(error){
    if(location.hash.slice(1)!==error.tab)location.hash=error.tab;else tab();
    if(error.productId)open(error.productId);
    statusMessage(error.message,'error');
+   return;
+  }
+  if(stagedEditor){
+   const exact=clone(snapshot(site));
+   ask('Salvar rascunho no servidor?','A base publicada é a versão '+published.revision+'. Nada será aprovado nem publicado agora.',async()=>{
+    if(busy||!same(snapshot(site),exact)||!localUnchanged())return;
+    busy=true;$('workspace').inert=true;updatePublishControls();statusMessage('Registrando rascunho…','idle');
+    try{
+     const saved=await api('/admin/site',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...exact,expectedRevision:published.revision,baseFingerprint:releaseFingerprint,confirmed:true})});
+     const release=saved.release??saved;
+     if(!(/^sr-[a-f0-9-]{36}$/.test(release.id||''))||!(/^[a-f0-9]{64}$/.test(release.fingerprint||''))||release.status!=='draft'||release.baseRevision!==published.revision)throw Error('Rascunho não confirmado; confira a fila antes de tentar novamente.');
+     serverDraft={snapshot:exact,id:release.id,fingerprint:release.fingerprint};
+     const handoff=$('site-draft-handoff'),a=el('a','btn btn-primary','Revisar este rascunho na Sala de Publicação');
+     a.href='/admin/publicacao?'+new URLSearchParams({release:release.id,versao:release.fingerprint})+'#site-releases';
+     handoff.replaceChildren(el('h3','','Rascunho salvo · não publicado'),el('p','','Base v'+published.revision+' · Registro '+release.id+' · '+release.fingerprint.slice(0,12)),a);handoff.hidden=false;mark();
+    }catch(e){statusMessage(e.message+' Nenhuma confirmação de publicação foi recebida.','error')}
+    finally{busy=false;$('workspace').inert=false;updatePublishControls()}
+   },'Salvar rascunho');
    return;
   }
   const nextRevision=site.revision+1;
@@ -344,10 +368,10 @@ import { brandDefaults, appearanceDefaults, loginDefaults, bannerStyles, bannerP
   $('backup-status').textContent='Validando backup…';
   try{if(file.size>500000)throw Error('Arquivo acima de 500 KB.');const data=await api('/admin/backup',{method:'POST',headers:{'Content-Type':'application/json'},body:await file.text()});if(generation!==backupGeneration)return;restoredBackup=data.site;$('backup-status').textContent='Backup validado · '+restoredBackup.products.length+' produtos. A publicação atual não foi alterada.';$('backup-restore').disabled=false}catch(e){if(generation===backupGeneration)$('backup-status').textContent=e.message}finally{if(generation===backupGeneration)event.target.value=''}
  };
- $('backup-restore').onclick=()=>{if(!restoredBackup||busy)return;const restore=restoredBackup;ask('Carregar backup?','O rascunho atual será substituído. Nada será publicado automaticamente.',()=>{if(restore.revision!==published.revision){$('backup-status').textContent='A versão mudou. Valide o backup novamente.';return}site=clone(restore);draw();mark();restoredBackup=null;$('backup-restore').disabled=true;$('backup-status').textContent='Backup carregado no rascunho. Revise e publique quando desejar.'})};
+ $('backup-restore').onclick=()=>{if(!restoredBackup||busy)return;const restore=restoredBackup;ask('Carregar backup?','O rascunho atual será substituído. Nada será publicado automaticamente.',()=>{if(restore.revision!==published.revision){$('backup-status').textContent='A versão mudou. Valide o backup novamente.';return}site=clone(restore);draw();mark();restoredBackup=null;$('backup-restore').disabled=true;$('backup-status').textContent=stagedEditor?'Backup carregado no rascunho local. Salve no servidor para revisão.':'Backup carregado no rascunho. Revise e publique quando desejar.'})};
  window.addEventListener('hashchange',tab);
  $('product-detail').addEventListener('cancel',event=>{event.preventDefault();requestClose()});
  window.addEventListener('beforeunload',event=>{if(editDirty()){event.preventDefault();event.returnValue=''}});
- window.addEventListener('storage',event=>{if(event.key===key&&event.newValue!==localBaseline){staleDraft=false;localConflict=true;statusMessage('Outro acesso alterou o rascunho. Reabra a página antes de publicar.','error');updatePublishControls()}});
- api('/admin/site').then(v=>{published=clone(v);site=clone(v);try{localBaseline=localStorage.getItem(key);const d=JSON.parse(localBaseline||'null');if(d?.revision===v.revision&&d.fields&&Array.isArray(d.products))site={revision:v.revision,fields:{...v.fields,...d.fields},products:d.products};else if(d?.fields&&Array.isArray(d.products)){staleDraft=true;localConflict=true}}catch{}$('workspace').hidden=false;draw();tab();catalogPanel.load()}).catch(e=>{$('message').textContent=e.message});
+ window.addEventListener('storage',event=>{if(event.key===key&&event.newValue!==localBaseline){staleDraft=false;localConflict=true;statusMessage('Outro acesso alterou o rascunho. Reabra a página antes de '+(stagedEditor?'salvar no servidor.':'publicar.'),'error');updatePublishControls()}});
+ api('/admin/site').then(v=>{releaseFingerprint=v.releaseFingerprint;published=clone(stagedEditor?snapshot(v):v);site=clone(published);try{localBaseline=localStorage.getItem(key);const d=JSON.parse(localBaseline||'null');if(d?.revision===v.revision&&d.fields&&Array.isArray(d.products))site={revision:v.revision,fields:{...v.fields,...d.fields},products:d.products};else if(d?.fields&&Array.isArray(d.products)){staleDraft=true;localConflict=true}}catch{}$('workspace').hidden=false;draw();tab();catalogPanel.load()}).catch(e=>{$('message').textContent=e.message});
 })();

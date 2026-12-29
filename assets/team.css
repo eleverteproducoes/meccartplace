@@ -407,3 +407,6 @@
 .review-extra summary,.review-filters-extra summary{cursor:pointer}
 .review-filters-extra:not([open]){align-self:end}
 .review-filters-extra[open]>label{display:block;margin-top:.5rem}
+
+/* P3 Preview: identify only the requested council record. */
+html.obs-theme .decision-card[data-council-exact=true]{outline:2px solid var(--obs-accent,#d8b780);outline-offset:3px;scroll-margin-block:90px}

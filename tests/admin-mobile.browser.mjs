@@ -1,6 +1,7 @@
 import { linkHref } from '../assets/editorial-paths.js';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { existsSync,readFileSync } from 'node:fs';
 import { onRequestGet as marketing } from '../functions/admin/marketing.js';
 import { pilotEditorial } from '../lib/organic-editorial.js';
@@ -11,7 +12,7 @@ import { onRequestGet as publica } from '../functions/admin/publicacao.js';
 import { onRequestGet as offers } from '../functions/admin/ofertas.js';
 
 const require=createRequire(import.meta.url);
-const {chromium}=require('playwright');
+const {chromium}=process.env.PW_CORE?await import(pathToFileURL(process.env.PW_CORE).href):require('playwright');
 const base='https://feature-control-theme.meccartplace.pages.dev';
 const body={id:'lattafa-asad',name:'Lattafa Asad EDP 100 ml',visible:true,link:'https://meli.la/asad',price:159.90};
 const another={...body,id:'lattafa-yara',name:'Lattafa Yara EDP 100 ml'};
@@ -23,6 +24,7 @@ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],executa
 try{
  const context=await browser.newContext({viewport:{width:375,height:780},isMobile:true,deviceScaleFactor:1,hasTouch:true});
  const page=await context.newPage();
+ const opener=page.locator('.obs-search-trigger');
  const errors=[];page.on('pageerror',err=>errors.push(err.message));
  const now=Date.now();
  const newId='reel-atual',oldId='reel-anterior'; let archived=false,queued=false;
@@ -34,16 +36,16 @@ try{
   {...campaignFixture,id:'c-'+'c'.repeat(24),name:'Rascunho WhatsApp',channel:'whatsapp',medium:'message'},
   {...campaignFixture,id:'c-'+'d'.repeat(24),name:'Encerrada antes do teste',status:'finished'}];
  let campaignWrites=0,shopeeJob=null,linkProof=false,reviewRevoked=false,publicationRequests=0;
- let roundTrip=false,shopeeReady=false,shopeeChecked=false;
+ let roundTrip=false,shopeeReady=false,shopeeChecked=false,staleProofAttempt=false;
  const shopeeOrigin='https://shopee.com.br/product/123/456';
 
  const difference={label:'Preço',before:'R$ 159,90',after:'R$ 149,90'};
  const preview={impact:'marketing',result:{label:'Aguardando revisão',group:'review'},path:['Campanhas'],siteUrl:null,editorUrl:'/admin/marketing',revision:0,changes:[],alerts:[],product:{title:'Lattafa Asad EDP 100 ml'}};
  const core={kind:'campaign_draft',title:'Reel do Asad',author_id:'copywriter',status:'awaiting_review',duplicateCount:0,occurrences:[],
   payload:{},actionable:true,votes:{},versionGroup:'f'.repeat(64),preview};
- const latest={...core,id:newId,created_at:now,reviewFingerprint:'a'.repeat(64),versionChanges:['Preço'],previousVersion:{differences:[difference]}};
- const old={...core,id:oldId,created_at:now-10000,reviewFingerprint:'b'.repeat(64),versionChanges:[],
-  replacement:{id:newId,title:core.title,createdAt:now,fingerprint:latest.reviewFingerprint,differences:[difference]}};
+ const latest={...core,id:newId,created_at:now,reviewFingerprint:'a'.repeat(64),reviewDecisionVersion:'c'.repeat(64),versionChanges:['Preço'],previousVersion:{differences:[difference]}};
+ const old={...core,id:oldId,created_at:now-10000,reviewFingerprint:'b'.repeat(64),reviewDecisionVersion:'d'.repeat(64),versionChanges:[],
+  replacement:{id:newId,title:core.title,createdAt:now,fingerprint:latest.reviewFingerprint,reviewDecisionVersion:latest.reviewDecisionVersion,differences:[difference]}};
 
  // Exercise actual HTML and assets without live credentials, writes or real affiliate traffic.
  await page.route('**/*',async route=>{
@@ -62,7 +64,7 @@ try{
    }
    if(p==='/admin/review-data'&&route.request().method()==='POST'){
      const body=route.request().postDataJSON();
-     assert.deepEqual(body,{action:'archive_version',id:oldId,replacementId:newId,reason:'O preço foi atualizado.',reviewFingerprint:old.reviewFingerprint,replacementFingerprint:latest.reviewFingerprint});
+     assert.deepEqual(body,{action:'archive_version',id:oldId,replacementId:newId,reason:'O preço foi atualizado.',reviewFingerprint:old.reviewFingerprint,reviewDecisionVersion:old.reviewDecisionVersion,replacementFingerprint:latest.reviewFingerprint,replacementDecisionVersion:latest.reviewDecisionVersion});
      archived=true;return route.fulfill({json:{ok:true,id:oldId,replacementId:newId}});
    }
    const archiveCard={...old,status:'archived',actionable:false,replacement:null,archive_reason:'O preço foi atualizado.',
@@ -111,14 +113,15 @@ try{
        }
        if(payload.scope==='shopee'){
         assert.deepEqual(payload,{action:'verify',scope:'shopee',productId:body.id,campaignId:plannedId,
-          link:'https://s.shopee.com.br/TestFixture',listing:shopeeOrigin,confirmed:true});
+          link:'https://s.shopee.com.br/TestFixture',observation:'e'.repeat(64),listing:shopeeOrigin,confirmed:true});
         shopeeChecked=true;
        }else{
-        assert.deepEqual(payload,{action:'verify',scope:'catalog',productId:body.id,link:body.link,listing:proofListing,confirmed:true});
+        assert.deepEqual(payload,{action:'verify',scope:'catalog',productId:body.id,link:body.link,observation:(staleProofAttempt?'d':'c').repeat(64),listing:proofListing,confirmed:true});
+        if(!staleProofAttempt){staleProofAttempt=true;return route.fulfill({status:409,json:{error:'A versão conferida mudou. Atualize a lista.'}});}
         linkProof=true;
        }
      }
-     return route.fulfill({json:{products:[{id:body.id,name:body.name,link:body.link,listing:linkProof?proofListing:'',confirmed:linkProof}],shopee:shopeeReady?[{id:plannedId,productId:body.id,name:campaignFixture.name,link:'https://s.shopee.com.br/TestFixture',listing:shopeeOrigin,confirmed:shopeeChecked}]:[]}});
+     return route.fulfill({json:{auditReady:true,products:[{id:body.id,name:body.name,link:body.link,observation:(staleProofAttempt?'d':'c').repeat(64),listing:linkProof?proofListing:'',confirmed:linkProof}],shopee:shopeeReady?[{id:plannedId,productId:body.id,name:campaignFixture.name,link:'https://s.shopee.com.br/TestFixture',observation:'e'.repeat(64),listing:shopeeOrigin,confirmed:shopeeChecked}]:[]}});
    }
    if(p==='/admin/review-publication'&&route.request().method()==='POST'){
      const payload=route.request().postDataJSON();
@@ -155,24 +158,29 @@ try{
     '/admin/site':{products:[body,another]},
     '/api/offers':{offers:{}},
     '/admin/operator-data':{reviews:{items:[]},agents:{items:[]}},
+    '/admin/command-center-queue':{version:1,observedAt:now,partial:false,counts:{criticalPrices:{state:'available',value:1,note:'Coleta precisa de conferência'},reviewItems:{state:'available',value:1,note:'Revisão pendente'},publications:{state:'available',value:0,note:'Nada liberado'}},tasks:[{rank:1,title:'Asad · cotação crítica TESTE',meta:'Conferência humana necessária',url:'/admin/aprovacoes?aba=erp#fila-hoje'}],alerts:[],notes:[]},
     '/admin/council-action-data':{items:[block]},
     '/admin/workdesk-data':{entries:[{kind:'revision',title:'Revisão 24 da vitrine',time:Date.now()}]},
    }[p];
    return route.fulfill({status:data?200:503,contentType:'application/json',body:JSON.stringify(data||{})});
  });
+ if(!process.env.C1_REVIEW_ONLY){
  await page.goto(base+'/admin');
- await page.getByRole('heading',{name:'O que fazer agora',exact:true}).waitFor();
- await page.getByText('Preview',{exact:true}).waitFor();
- const opener=page.locator('#mc-open');
+ await page.getByRole('heading',{name:'O que importa hoje.',exact:true}).waitFor();
+ await page.locator('.obs-env-badge').getByText('Preview',{exact:true}).waitFor();
+ await page.locator('.obs-next').getByRole('heading',{name:'Asad · cotação crítica TESTE'}).waitFor();
+ assert.equal(await page.locator('.obs-next').getByRole('link',{name:'Abrir ação ↗'}).getAttribute('href'),'/admin/aprovacoes?aba=erp#fila-hoje');
+ assert.deepEqual(await page.locator('.obs-mobile-link').allTextContents(),['Hoje','Aprovar','Publicar','Resultados']);
  await opener.click();
- await page.getByRole('dialog',{name:'Menu de módulos'}).waitFor();
- assert.equal(await opener.getAttribute('aria-expanded'),'true');
- assert.ok(await page.locator('#mc-results a[aria-current="page"]').count());
+ const searchDialog=page.getByRole('dialog',{name:'Buscar no painel'});
+ await searchDialog.waitFor();
+ assert.equal(await page.locator('dialog[open]').count(),1);
  await page.keyboard.press('Escape');
- // Native dialog dispatches its close event on the next task in some Chromium builds.
- await page.waitForFunction(()=>document.getElementById('mc-open')?.getAttribute('aria-expanded')==='false');
- assert.equal(await opener.getAttribute('aria-expanded'),'false');
- assert.ok(await opener.evaluate(e=>e===document.activeElement));
+ await searchDialog.waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.querySelector('.obs-search-trigger')===document.activeElement);
+ // The old contextual action page is still a reachable detailed module; test its exact evidence round-trip, not as Home.
+ await page.goto(base+'/admin#acoes');
+ await page.getByRole('heading',{name:'O que fazer agora',exact:true}).waitFor();
  await page.locator('#desk-blocked').getByRole('link',{name:'Ver evidências'}).click();
  await page.getByRole('heading',{name:body.name,exact:true}).waitFor();
  assert.match(page.url(),/produto=lattafa-asad&origem=acoes#comparativo$/);
@@ -187,11 +195,12 @@ try{
  for(const width of [320,760]) {
    await page.setViewportSize({width,height:780});
    await opener.click();
-   await page.getByRole('dialog',{name:'Menu de módulos'}).waitFor();
-   assert.equal(await page.getByRole('searchbox',{name:'Buscar módulos'}).isVisible(),true);
+   await page.getByRole('dialog',{name:'Buscar no painel'}).waitFor();
+   assert.equal(await page.getByRole('searchbox',{name:'Buscar produto, campanha ou área'}).isVisible(),true);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
    await page.keyboard.press('Escape');
-   await page.waitForFunction(()=>!document.getElementById('mc-finder')?.open && document.getElementById('mc-open')?.getAttribute('aria-expanded')==='false');
+   await page.getByRole('dialog',{name:'Buscar no painel'}).waitFor({state:'hidden'});
+ }
  }
  await page.goto(base+'/admin/revisoes#propostas');
  await page.getByText('1 assunto(s) · 2 versão(ões)',{exact:true}).waitFor();
@@ -208,6 +217,10 @@ try{
  await page.getByRole('button',{name:'Mudou desde a última revisão',exact:true}).click();
  await page.getByRole('heading',{name:'Diferenças desde a última revisão',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
+ if(process.env.C1_REVIEW_ONLY){
+   assert.equal(errors.length,0,errors.join('\n'));
+   console.log('PASS C1 arquivo com versão de estado da proposta e da substituta em 375px.');
+ }else{
  const desktop=await browser.newContext({viewport:{width:1280,height:900}});
  const p2=await desktop.newPage();
  await p2.route('**/*',async route=>{
@@ -218,10 +231,11 @@ try{
    return route.fulfill({status:503,body:'{}'});
  });
  await p2.goto(base+'/admin');
- const sidebar=p2.getByRole('navigation',{name:'Administração'});
- assert.deepEqual(await sidebar.locator('summary').allTextContents(),['Início','Produtos e Preços','Marketing','Conselho','Financeiro','Configurações']);
+ await p2.locator('html.obs-ready').waitFor();
+ const sidebar=p2.locator('.obs-sidebar').getByRole('navigation',{name:'Administração'});
+ assert.deepEqual(await sidebar.locator('details[data-obs-group]').evaluateAll(rows=>rows.map(r=>r.dataset.obsGroup)),['Loja e ofertas','Conteúdo','Resultados','Equipe e IA','Financeiro','Sistema']);
  assert.equal(await sidebar.locator('[aria-current="page"]').count(),1);
- await p2.locator('#control-theme').selectOption('dark');
+ await p2.locator('.obs-sidebar .obs-theme-control select').selectOption('dark');
  assert.equal(await p2.locator('html').getAttribute('data-bs-theme'),'dark');
  await page.setViewportSize({width:320,height:780});
  await page.goto(base+'/admin/marketing');
@@ -255,8 +269,9 @@ try{
  await page.getByText('Nenhuma proposta corresponde aos filtros.',{exact:true}).waitFor();
  await area.getByRole('button',{name:'Marketing · 1',exact:true}).click();
  await page.getByRole('textbox',{name:'Legenda editorial'}).waitFor();
- assert.ok(await page.getByRole('button',{name:'Aprovar para vitrine Preview',exact:true}).isVisible());
- await page.getByText('Se aprovar: Publica na vitrine Preview',{exact:false}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Aprovar para vitrine Preview',exact:true}).count(),0);
+ assert.ok(await page.getByRole('button',{name:'Aprovar e criar rascunho',exact:true}).isVisible());
+ await page.getByText('Se aprovar: Cria apenas um rascunho.',{exact:false}).waitFor();
  assert.equal(await page.locator('details.review-extra').getAttribute('open'),null);
  await page.getByText('Ver detalhes, histórico e votos',{exact:true}).click();
  assert.equal(await page.locator('details.review-extra').getAttribute('open'),'');
@@ -283,6 +298,14 @@ try{
  await verify.getByLabel('Anúncio direto do Mercado Livre').fill('https://produto.mercadolivre.com.br/MLB-123456789-asad');
  await verify.getByRole('checkbox').check();
  await verify.getByRole('button',{name:'Confirmar link'}).click();
+ await verify.getByText('A versão conferida mudou. Atualize a lista.').waitFor();
+ assert.equal(await verify.getByRole('button',{name:'Confirmar link'}).isDisabled(),true);
+ assert.equal(await verify.getByRole('checkbox').isChecked(),false);
+ await verify.getByRole('button',{name:'Atualizar conferências'}).click();
+ await page.waitForFunction(()=>!document.querySelector('#release-save')?.disabled);
+ await verify.getByLabel('Anúncio direto do Mercado Livre').fill('https://produto.mercadolivre.com.br/MLB-123456789-asad');
+ await verify.getByRole('checkbox').check();
+ await verify.getByRole('button',{name:'Confirmar link'}).click();
  await verify.getByText('Link conferido. A publicação continua manual.').waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  await page.goto(base+'/admin/marketing#campanhas');
@@ -302,11 +325,11 @@ try{
  await page.getByRole('navigation',{name:'Áreas desta página'}).getByRole('link',{name:'Editorial orgânico',exact:true}).click();
  await page.getByRole('heading',{name:'Editorial orgânico',exact:true}).waitFor();
  await opener.click();
- const modules=page.getByRole('dialog',{name:'Menu de módulos'});
- await modules.getByRole('searchbox',{name:'Buscar módulos'}).fill('editorial orgânico');
- const found=page.locator('#mc-results a[href$="#editorial"]');
+ const modules=page.getByRole('dialog',{name:'Buscar no painel'});
+ await modules.getByRole('searchbox',{name:'Buscar produto, campanha ou área'}).fill('editorial orgânico');
+ const found=modules.locator('a[href$="#editorial"]');
  await found.waitFor({state:'attached'});
- assert.equal((await found.textContent()).trim(),'Editorial orgânico');
+ assert.equal((await found.locator('strong').textContent()).trim(),'Editorial orgânico');
  await page.keyboard.press('Escape');
  await page.goto(base+'/admin/marketing?campanha='+plannedId+'#campanhas');
  const focused=list.locator('.campaign-highlight');
@@ -346,6 +369,9 @@ try{
  reviewRevoked=true;
  await prepared.click();
  await channels.getByText('A revisão mudou. Confira a versão atual antes de divulgar.',{exact:true}).waitFor();
+ assert.equal(await prepared.isDisabled(),true);
+ assert.equal(await channels.getByRole('button',{name:'Registrar envio manual'}).isDisabled(),true);
+ assert.equal(await channels.locator('#channel-direct').isVisible(),false);
  await page.goto(base+'/admin/publicacao?revisao='+editorialId+'#decisoes-publicacao');
  await sala.getByText('Legenda editorial · Proposta rejeitada.',{exact:true}).waitFor();
  assert.equal(await sala.getByRole('button',{name:'Não liberadas · 1'}).isVisible(),false);
@@ -390,4 +416,5 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
  assert.equal(errors.length,0,errors.join('\n'));
  console.log('Admin: menu e tema no desktop; 320/375/760 px, foco, bloqueio do Asad, evidências e volta no celular.');
+ }
 }finally{await browser.close();}

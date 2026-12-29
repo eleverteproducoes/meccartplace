@@ -1,3 +1,5 @@
+import { hasHumanCreativeReceipt } from '../../lib/publication-human.js';
+import { humanPublicationRequired,PRODUCTION_ORIGIN } from '../../lib/human-publication-policy.js';
 ﻿import { guardedCreative, LINK_GATE_ERROR, LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { ensureCampaignPace } from '../../lib/campaign-pace.js';
 import { reviewViews } from '../../lib/review-versions.js';
@@ -22,6 +24,7 @@ import {
 } from '../../lib/ai-team.js';
 import { readSite } from '../../lib/site.js';
 import { ensureMarketing } from '../../lib/marketing.js';
+import { humanDecisionActorFor } from './_middleware.js';
 
 async function loadInsights(db, { scope, site } = {}) {
   const insights = { categories: [], visibility: [], campaigns: [], versions: 0, views: 0, clicks: 0 };
@@ -81,7 +84,7 @@ async function responseData(env, scope, selected, site, dedupe=false, reviewView
   const db = env.TRAFFIC_DB;
   if (scope === 'council' || scope === 'reviews')
     return { configured: Boolean(env.GEMINI_API_KEY), ...await teamStatus(db, scope, { selected,dedupe,reviewView }) };
-  const [data, insights] = await Promise.all([teamStatus(db, scope), loadInsights(db, { scope, site })]);
+  const [data, insights] = await Promise.all([teamStatus(db, scope,{human:humanPublicationRequired(env)}), loadInsights(db, { scope, site })]);
   return { configured: Boolean(env.GEMINI_API_KEY), ...data, insights };
 }
 
@@ -89,13 +92,14 @@ export async function onRequestGet({ env, request }) {
   if (!env.TRAFFIC_DB) return Response.json({ error: 'Banco indisponível.' }, { status: 503 });
   const selected = request ? new URL(request.url).searchParams.get('id') : '';
   const url=request?new URL(request.url):null;
+  if(request&&!humanPublicationRequired(env,request))env={...env,MELI_OAUTH_ORIGIN:PRODUCTION_ORIGIN};
   const dedupe=url?.origin===REVIEW_PREVIEW;
   const view=url?.searchParams.get('view');
   return Response.json(await responseData(env,getScope(request),selected?.length<=128?selected:'',undefined,dedupe,
     dedupe&&reviewViews.has(view)?view:'legacy'),{headers:{'Cache-Control':'no-store'}});
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, data }) {
   const origin = new URL(request.url).origin;
   if (request.headers.get('Origin') !== origin ||
       request.headers.get('Content-Type') !== 'application/json') {
@@ -107,6 +111,14 @@ export async function onRequestPost({ request, env }) {
   const respond = async (extra = {}, site) => Response.json({ ...await responseData(env, getScope(request), undefined, site), ...extra });
   if (!body || typeof body.action !== 'string') {
     return Response.json({ error: 'Ação inválida.' }, { status: 400 });
+  }
+  if(origin===LINK_GUARD_PREVIEW&&['creative_status','creative_export'].includes(body.action)){
+    if(!humanDecisionActorFor(data,request,env.TRAFFIC_DB))
+      return Response.json({error:'Entre com sua sessão administrativa para decidir ou exportar a versão.'},{status:403});
+    if(typeof body.id!=='string'||!/^cr-[a-z0-9-]{1,100}$/.test(body.id)||!Number.isSafeInteger(body.version)||body.version<=0)
+      return Response.json({error:'Selecione a versão exata do criativo.'},{status:409});
+    if(body.action==='creative_status'&&body.status!=='published'&&body.confirmed!==true)
+      return Response.json({error:'Confirme a decisão sobre esta versão exata.'},{status:400});
   }
   if (body.action === 'toggle') {
     const ok = await setAgent(env.TRAFFIC_DB, body.id, Boolean(body.enabled), Number(body.interval));
@@ -175,7 +187,7 @@ export async function onRequestPost({ request, env }) {
   }
   if (body.action === 'creative_export') {
     const creative = await approvedCreative(env.TRAFFIC_DB, body.id, body.version);
-    if (!creative) return Response.json({ error: 'A versão precisa de aprovação ou o preço deixou de ser válido. Recarregue o criativo.' }, { status: 409 });
+    if (!creative||humanPublicationRequired(env,request)&&!await hasHumanCreativeReceipt(env.TRAFFIC_DB,creative)) return Response.json({ error: 'A versão precisa de aprovação ou o preço deixou de ser válido. Recarregue o criativo.' }, { status: 409 });
     if (origin===LINK_GUARD_PREVIEW&&!await guardedCreative(env.TRAFFIC_DB,creative))return Response.json({error:LINK_GATE_ERROR},{status:409});
     if (creative.reelScript.videoPlan) return Response.json({ error: 'Exporte esta montagem pelo Editor de Vídeo 9:16.' }, { status: 409 });
     return Response.json({ creative });
@@ -206,9 +218,11 @@ export async function onRequestPost({ request, env }) {
   if (body.action === 'creative_status') {
     if(origin===LINK_GUARD_PREVIEW&&body.status==='published')
       return Response.json({error:'Use a Sala de Publicação para validar o link e registrar a publicação manual.'},{status:409});
-    const ok = await updateCreativeStatus(env.TRAFFIC_DB, body.id, body.status, body.version);
-    if (!ok) return Response.json({ error: 'A versão mudou ou a ação não está disponível. Recarregue o criativo.' }, { status: 409 });
-    return await respond();
+    try{
+      const ok = await updateCreativeStatus(env.TRAFFIC_DB, body.id, body.status, body.version,{human:humanPublicationRequired(env,request),data,request});
+      if (!ok) return Response.json({ error: 'A versão mudou ou a ação não está disponível. Recarregue o criativo.' }, { status: 409 });
+      return await respond();
+    }catch{return Response.json({error:'Não foi possível registrar a decisão humana.'},{status:503});}
   }
   if (body.action === 'council_audit') {
     try {

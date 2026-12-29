@@ -7,11 +7,13 @@
     return n;
   };
 
+  const humanPreview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
   let state = {
     creatives: [],
     catalog: [],
     currentCreativeId: '',
     currentVersion: 0,
+    currentHumanReceipt: false,
     originalScenes: [],
     currentProductId: '',
     previewTab: 'story',
@@ -401,10 +403,20 @@
     elLink.href = /^https:\/\/./.test(raw) ? raw : '/links';
   }
 
+  function gateRelease(c){
+    if(!humanPreview)return;
+    state.currentHumanReceipt=!!c&&['approved','published'].includes(c.status)&&c.humanReceipt===true;
+    for(const id of ['pub-dl-story','pub-dl-reel','pub-copy-caption','pub-copy-whatsapp','pub-handoff-prepare']){const b=$(id);if(b)b.disabled=!state.currentHumanReceipt}
+    const note=$('pub-human-receipt'),link=$('pub-human-review');
+    if(note)note.textContent=state.currentHumanReceipt?'Recibo humano registrado para a versão salva. Exportar não publica.':c?.status==='approved'?'Aprovação histórica sem recibo humano desta versão. Reconfirme no Estúdio para exportar ou publicar.':'Nenhuma versão salva e aprovada com recibo humano selecionada. Revise no Estúdio antes de exportar.';
+    if(link){link.hidden=state.currentHumanReceipt||!c?.id; if(c?.id)link.href='/admin/criativos?'+new URLSearchParams({creative:c.id,versao:c.updated_at})+'#criativos-salvos'}
+  }
+  if(humanPreview)gateRelease(null);
   function loadCreative(c) {
     clearHandoff();
     state.currentCreativeId = c.id || '';
     state.currentVersion = c.updated_at;
+    gateRelease(c);
     state.currentProductId = c.product_id || '';
     updateAffiliateBioLink(state.currentProductId, c.reelScript?.affiliateLink || '');
     $('pub-duration').value = String(c.reelScript?.durationSeconds || 15);
@@ -441,6 +453,7 @@
     clearHandoff();
     state.currentCreativeId = '';
     state.currentVersion = 0;
+    gateRelease(null);
     state.originalScenes = [];
     state.accentColor = '#d6b66b';
     state.currentProductId = p.id;
@@ -507,12 +520,13 @@
     handoffPacket = null;
     $('pub-handoff-packet').hidden = true;
     $('pub-handoff-status').textContent = '';
-    $('pub-handoff-prepare').disabled = false;
+    $('pub-handoff-prepare').disabled = humanPreview&&!state.currentHumanReceipt;
   }
 
   async function handoffRequest(action, id, version) {
+    if(humanPreview&&(!state.currentHumanReceipt||id!==state.currentCreativeId||version!==state.currentVersion))throw Error('Reconfirme a aprovação humana da versão salva.');
     const response = await fetch('/admin/publication-handoff', {
-      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action,id,version}),
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action,id,version,...(location.origin==='https://feature-control-theme.meccartplace.pages.dev'&&action==='record_published'?{confirmed:true}:{})}),
     });
     const data = await response.json();
     if (!response.ok) throw Error(data.error || 'Não foi possível preparar a publicação.');
@@ -540,7 +554,7 @@
       $('pub-handoff-status').textContent = packet.affiliateVerified ? 'Link de afiliado conferido; consulte as conversões no parceiro.' : packet.tracked ? 'Link atribuído à campanha ativa.'
         : 'Link direto para o produto na vitrine. Atribuição disponível com uma campanha ativa.';
     } catch (error) { if (ticket === handoffTicket) $('pub-handoff-status').textContent = error.message; }
-    finally { if (ticket === handoffTicket) $('pub-handoff-prepare').disabled = false; }
+    finally { if (ticket === handoffTicket) $('pub-handoff-prepare').disabled = humanPreview&&!state.currentHumanReceipt; }
   };
 
   $('pub-handoff-copy').onclick = async () => {
@@ -579,6 +593,7 @@
   };
 
   async function approvedVersion() {
+    if(humanPreview&&!state.currentHumanReceipt)throw Error('Reconfirme a aprovação humana da versão salva.');
     const { creative } = await apiPost({ action: 'creative_export', id: state.currentCreativeId, version: state.currentVersion });
     return creative;
   }
@@ -691,15 +706,16 @@
       prSel.append(opt);
     }
 
-    const qId = new URLSearchParams(location.search).get('creative');
-    const initialCreative = qId ? state.creatives.find(x=>x.id===qId) : state.creatives[0];
+    const query = new URLSearchParams(location.search),qId=query.get('creative');
+    const qVersion=location.origin==='https://feature-control-theme.meccartplace.pages.dev'?query.get('versao'):null;
+    const initialCreative = qId ? state.creatives.find(x=>x.id===qId&&(qVersion===null||String(x.updated_at)===qVersion)) : state.creatives[0];
     if (initialCreative) {
       crSel.value = initialCreative.id;
       loadCreative(initialCreative);
     } else if (qId) {
       crSel.value = '';
       prSel.value = '';
-      window.adminFeedback.set('pub-status','Criativo indisponível. Selecione outro criativo ou produto.','error');
+      window.adminFeedback.set('pub-status',qVersion!==null?'A versão solicitada mudou ou está indisponível. Nenhuma outra foi selecionada.':'Criativo indisponível. Selecione outro criativo ou produto.','error');
     } else if (state.catalog[0]) {
       prSel.value = state.catalog[0].id;
       loadProduct(state.catalog[0]);

@@ -76,7 +76,7 @@ export function creativeReview(item){
   scenes.append(row);
  }
  body.append(scenes,$('p','Adicione o adesivo de link no Instagram. Confira o anúncio antes de usar o material.','hint'));
- if(item.status==='reviewed'){
+ if(item.status==='reviewed'&&(location.origin!=='https://feature-control-theme.meccartplace.pages.dev'||item.humanReceipt===true)){
   const status=$('p');status.setAttribute('role','status');
   const controls=$('div',null,'actions');
   let busy=false;

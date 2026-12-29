@@ -2,6 +2,7 @@
   const root = document.getElementById('funil-operacional');
   if (!root) return;
   const summaryEl = document.getElementById('funnel-summary');
+  const commandPreview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
   const refreshBtn = document.getElementById('funnel-refresh');
 
   function setStep(num, state, badgeText, detailText) {
@@ -20,22 +21,39 @@
     if (detail && detailText) detail.textContent = detailText;
   }
 
-  async function safeJson(url) {
+  async function safeJson(url,force=false) {
     try {
+      if(commandPreview&&url==='/admin/operator-data'){const {operatorSnapshot}=await import('./operator-snapshot.js');return await operatorSnapshot({force});}
       const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       return r.ok ? await r.json() : null;
     } catch { return null; }
   }
 
-  async function updateFunnel() {
+  async function updateFunnel(force=false) {
     if (refreshBtn) refreshBtn.disabled = true;
     if (summaryEl) summaryEl.textContent = 'Sincronizando etapas do funil…';
 
     const [offersData, alertsData, opData] = await Promise.all([
-      safeJson('/api/offers'),
+      commandPreview?Promise.resolve(null):safeJson('/api/offers'),
       safeJson('/admin/review-data?alerts'),
-      safeJson('/admin/operator-data')
+      safeJson('/admin/operator-data',force)
     ]);
+
+    if(commandPreview){
+      const offerStage=opData?.pipeline?.find(x=>x.key==='verified_offers');
+      const confirmedState=offerStage?.status;
+      if(!offerStage||confirmedState==='unavailable')setStep(1,'warn','Indisponível','Não foi possível consultar a saúde das ofertas.');
+      else setStep(1,confirmedState==='ok'?'ok':'warn',offerStage.state||'Conferir oferta',offerStage.blocker||'Registro consultado; não substitui validação comercial.');
+      setStep(2,'idle','Revisar evidências','A existência de preços não comprova um parecer de IA.');
+      const alerts=Array.isArray(alertsData?.alerts)?alertsData.alerts:null;
+      const reviews=opData?.reviews;
+      if(!alerts||!reviews)setStep(3,'warn','Consulta parcial','Não foi possível confirmar todas as pendências. Abra a Central de Aprovações.');
+      else setStep(3,'warn',reviews.total+' proposta(s) consultada(s)',alerts.length+' ocorrência(s) de agentes. O Conselho e o humano ainda devem revisar a versão exata.');
+      setStep(4,'idle','Conferência obrigatória','Aptidão de publicação depende da revisão, vínculo e evidência da versão exata. Abra a Sala de Publicação.');
+      if(summaryEl)summaryEl.textContent='Acompanhamento de evidências · nenhuma etapa libera publicação automaticamente.';
+      if(refreshBtn)refreshBtn.disabled=false;
+      return;
+    }
 
     const offersList = offersData?.offers ? Object.values(offersData.offers) : [];
     const validOffers = offersList.filter(o => o && Number.isFinite(o.price) && typeof o.link === 'string' && o.link.startsWith('https://')).length;
@@ -70,6 +88,6 @@
     if (refreshBtn) refreshBtn.disabled = false;
   }
 
-  if (refreshBtn) refreshBtn.addEventListener('click', updateFunnel);
+  if (refreshBtn) refreshBtn.addEventListener('click', ()=>updateFunnel(true));
   updateFunnel();
 })();

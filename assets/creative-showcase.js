@@ -382,13 +382,19 @@ import { drawMayaFrame, loadMayaImages } from './maya-video-render.js';
       const editLink = el('a', 'btn btn-primary', 'Editar e simular');
       editLink.href = c.reelScript?.videoPlan ? `/admin/criativos?video=${encodeURIComponent(c.id)}#editor-video` : `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
 
-      const appBtn = el('button', 'btn btn-outline-primary', c.status === 'approved' ? 'Marcar publicado' : 'Aprovar');
+      const preview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+      const needsHuman=preview&&c.status==='approved'&&c.humanReceipt!==true;
+      const appBtn = el('button', 'btn btn-outline-primary', needsHuman?'Reaprovar versão exata':c.status === 'approved' ? (preview?'Sala de Publicação':'Marcar publicado') : 'Aprovar');
       appBtn.type = 'button';
       appBtn.disabled = ['published', 'archived'].includes(c.status);
-      appBtn.onclick = () => updateStatus(c.id, c.updated_at, c.status === 'approved' ? 'published' : 'approved');
+      appBtn.onclick = () => {
+        if(preview&&c.status==='approved'&&!needsHuman){location.href='/admin/publicacao?creative='+encodeURIComponent(c.id)+'&versao='+encodeURIComponent(c.updated_at)+'#editar-criativo';return;}
+        if(preview&&!confirm('Aprovar esta versão de “'+c.title+'”? Nenhum envio será feito.'))return;
+        updateStatus(c.id, c.updated_at, c.status === 'approved'&&!needsHuman ? 'published' : 'approved');
+      };
 
       actions.append(editLink, appBtn);
-      card.append(phone, meta, title, hook, actions);
+      card.append(phone,meta,title,hook);if(needsHuman)card.append(el('p','hint','Aprovação antiga sem recibo vigente. Reconfirme antes de exportar.'));card.append(actions);
       grid.append(card);
     }
   }
@@ -399,7 +405,7 @@ import { drawMayaFrame, loadMayaImages } from './maya-video-render.js';
       const r = await fetch('/admin/team-data?scope=creatives', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'creative_status', id, version, status }),
+        body: JSON.stringify({ action: 'creative_status', id, version, status,...(location.origin==='https://feature-control-theme.meccartplace.pages.dev'?{confirmed:true}:{}) }),
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Falha ao atualizar status.');

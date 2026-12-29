@@ -12,13 +12,14 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/executive.css">
-<link rel="stylesheet" href="/assets/dashboard.css"><link rel="stylesheet" href="/assets/affiliate-overview.css"><script type="module" src="/assets/affiliate-overview.js"></script>
-${preview ? '<script type="module" src="/assets/admin-workdesk.js"></script>' : ''}
+<link rel="stylesheet" href="/assets/dashboard.css"><link rel="stylesheet" href="/assets/affiliate-overview.css">${preview ? `<script type="module" src="/assets/command-center-legacy.js"></script><link rel="stylesheet" href="/assets/traffic-sources-panel.css">
+<script src="/assets/admin-theme.js"></script>` : `<script type="module" src="/assets/affiliate-overview.js"></script>
+
 <script src="/assets/operation-audit.js" type="module"></script>
 <script src="/assets/admin.js" defer></script>
 <script type="module" src="/assets/traffic-sources-panel.js"></script><link rel="stylesheet" href="/assets/traffic-sources-panel.css">
 <script src="/assets/operator-queue.js" type="module"></script>
-<script src="/assets/admin-funnel.js" defer></script><script src="/assets/admin-theme.js"></script></head>
+<script src="/assets/admin-funnel.js" defer></script><script src="/assets/admin-theme.js"></script>`}</head>
 <body class="layout-fluid">
 ${sidebar('/admin',{appPreview:preview})}
 <main id="visao-geral">
@@ -140,13 +141,13 @@ ${preview ? `<section id="acoes" class="desk-panel" aria-labelledby="desk-title"
   <div class="quick-actions dashboard-quick-actions" ${preview ? 'data-workspace-for="trafego"' : ''} role="group" aria-label="Ações rápidas"><button type="button" id="refresh-now" class="btn btn-outline-secondary">Atualizar métricas</button><button type="button" id="export-report" class="btn btn-outline-secondary" disabled>Exportar CSV</button></div>
   <section data-workspace-for="visao-operacional" id="piloto-automatico" class="card panel" style="margin-bottom:18px">
     <div class="panel-header">
-      <div><h2>Piloto automático</h2><p id="autopilot-status" class="hint" role="status">Carregando configuração…</p></div>
+      <div><h2>${preview?'Automação prepara, nunca publica':'Piloto automático'}</h2><p id="autopilot-status" class="hint" role="status">Carregando configuração…</p></div>
       <button type="button" id="autopilot-stop" class="btn btn-danger" disabled>Freio de Emergência</button>
     </div>
     <form id="autopilot-form">
       <fieldset id="autopilot-fields" disabled>
         <div class="quick-actions">
-          <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_approve_low_risk"><span class="form-check-label">Aprovar baixo risco</span></label>
+          <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_approve_low_risk"${preview?' disabled':''}><span class="form-check-label">${preview?'Aprovação automática — bloqueada':'Aprovar baixo risco'}</span></label>
           <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_schedule_creatives"><span class="form-check-label">Preparar lembrete de criativo</span></label>
           <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="auto_pause_broken_offers"><span class="form-check-label">Pausar campanhas e criativos de ofertas com falha confirmada</span></label>
         </div>

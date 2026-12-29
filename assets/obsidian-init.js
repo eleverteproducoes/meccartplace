@@ -1,8 +1,7 @@
 // Preview-only presentation and legacy navigation. Authentication stays in the middleware.
 (() => {
   const preview = location.origin === 'https://feature-control-theme.meccartplace.pages.dev';
-  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-  if (!preview && !local) return;
+  if (!preview) return;
   document.documentElement.classList.add('obs-theme');
   const destinations = {
     '/admin/vitrine-criativos': ['/admin/criativos', 'previa-vitrine'],

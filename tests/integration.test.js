@@ -39,7 +39,7 @@ function db(){
   async all(){return {results:sqlite.prepare(this.sql).all(...this.args)}}
   async run(){return {meta:{changes:Number(sqlite.prepare(this.sql).run(...this.args).changes)}}}
  }
- return {prepare:s=>new Statement(s),async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts){const statement=sqlite.prepare(s.sql);out.push(/^\s*SELECT\b/i.test(s.sql)?{results:statement.all(...s.args)}:{meta:{changes:Number(statement.run(...s.args).changes)}});}sqlite.exec('COMMIT');return out}catch(e){sqlite.exec('ROLLBACK');throw e}},close:()=>sqlite.close()};
+ return {executeFixtureSQL:sql=>sqlite.exec(sql),prepare:s=>new Statement(s),async batch(stmts){sqlite.exec('BEGIN');try{const out=[];for(const s of stmts){const statement=sqlite.prepare(s.sql);out.push(/^\s*SELECT\b/i.test(s.sql)?{results:statement.all(...s.args)}:{meta:{changes:Number(statement.run(...s.args).changes)}});}sqlite.exec('COMMIT');return out}catch(e){sqlite.exec('ROLLBACK');throw e}},close:()=>sqlite.close()};
 }
 test('default catalog, brand and real template reorder',()=>{
  const site={revision:0,...initialSite};
@@ -253,8 +253,8 @@ test('event agents wait for work and a verified price produces only one draft',a
   const draft=(await teamStatus(d)).proposals[0];
   assert.equal(draft.status,'awaiting_review');
   assert.deepEqual(await runTeamRound(env,'scheduled'),[]);
-  assert.equal(await reviewAgentUpdate(env,draft.id,true),true);
-  assert.equal(await reviewAgentUpdate(env,draft.id,true),false);
+  assert.equal(await reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},draft.id,true),true);
+  assert.equal(await reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},draft.id,true),false);
   const saved=(await marketingData(d,30)).items;
   assert.equal(saved.length,1);
   assert.equal(saved[0].status,'planned');
@@ -315,7 +315,7 @@ test('council skips an unchanged image and keeps strategic decisions out of publ
   await d.prepare("INSERT INTO ai_executive_decisions VALUES('same-photo','support','Foto confirmada','Rever depois','{}',1)").run();
   await runAgentTask(env,'siteeditor','convene_council');
   assert.equal((await readSite(d)).revision,0);
-  assert.equal(await reviewAgentUpdate(env,'strategy',true),false);
+  assert.equal(await reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},'strategy',true),false);
   assert.equal(await approveCatalogFixture(t,env,'same-photo'),true);
   const {proposals}=await teamStatus(d);
   assert.equal(proposals.find(p=>p.id==='same-photo').status,'unchanged');
@@ -513,7 +513,7 @@ test('offer health reports matching official checks, history and expired prices'
   await ensureMarketing(database);
   await database.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status) VALUES('p',?,'producthunter','update_image','Foto avaliada',?,'rejected')").bind(timestamp,JSON.stringify({productId:first.id})).run();
   await database.prepare("INSERT INTO marketing_campaigns(id,name,channel,medium,status,date,caption,target,created,updated) VALUES('c','Instagram','instagram','social','planned',?,'',?,?,?)").bind(today(),first.id,timestamp,timestamp).run();
-  const context={env:{TRAFFIC_DB:database}};
+  const context={env:{TRAFFIC_DB:database,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},request:new Request('https://meccartplace.pages.dev/api/offers')};
   const result=await health(context);
   assert.equal(result.status,200);
   const body=await result.json();
@@ -592,7 +592,7 @@ test('social OAuth encrypts tokens, migrates legacy rows and requests only read 
 test('review API highlights enabled blocked agents and rejects a cross-origin decision',async()=>{
  const d=db(),env={TRAFFIC_DB:d};
  const api=await import('../functions/admin/review-data.js');
- const url='https://preview.example.test/admin/review-data';
+ const url='https://meccartplace.pages.dev/admin/review-data';
  try{
   await ensureTeam(d);
   await d.prepare("UPDATE ai_agents SET status='blocked' WHERE id='ceo'").run();
@@ -604,7 +604,7 @@ test('review API highlights enabled blocked agents and rejects a cross-origin de
    body:JSON.stringify({id:'unknown',approve:true}),
   })});
   assert.equal((await approval('https://external.example.test')).status,403);
-  assert.equal((await approval('https://preview.example.test')).status,409);
+  assert.equal((await approval('https://meccartplace.pages.dev')).status,409);
  }finally{d.close()}
 });
 
@@ -647,7 +647,7 @@ test('Instagram inbox keeps tokens private and queues a reply to a verified comm
  assert.equal((await draft('30')).status,201);
  assert.equal((await draft('30')).status,409);
  assert.equal((await thread()).items[0].status,'awaiting_review');
- assert.equal(await reviewAgentUpdate(env,'ig-reply-30',true),true);
+ assert.equal(await reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},'ig-reply-30',true),true);
  assert.equal((await thread()).items[0].status,'reviewed');
  assert.ok(calls.every(([host,path,method,auth])=>
   host==='https://graph.facebook.com' && !method &&
@@ -859,10 +859,10 @@ test('CEO veto blocks publication, and executive support cannot replace photo un
    VALUES(?,1,'siteeditor','update_image',?,? ,?)`);
   const payload=JSON.stringify({target:'banner',imageUrl:initialSite.fields.featuredImage});
   await insert.bind('veto-case','Foto em análise',payload,'awaiting_review').run();
-  await assert.rejects(()=>reviewAgentUpdate(env,'veto-case',true),/decisão favorável do CEO/);
+  await assert.rejects(()=>reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},'veto-case',true),/decisão favorável do CEO/);
   await runAgentTask(env,'siteeditor','convene_council');
   assert.equal((await teamStatus(d)).proposals.find(p=>p.id==='veto-case').status,'vetoed');
-  assert.equal(await reviewAgentUpdate(env,'veto-case',true),false);
+  assert.equal(await reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},'veto-case',true),false);
   verdict='support';oneDissent=true;
   await insert.bind('missing-unanimity','Foto com ressalva',payload,'voting').run();
   await runAgentTask(env,'siteeditor','convene_council');
@@ -934,7 +934,7 @@ test('Maya reuses campaign drafts and only exports material after administrative
  const d=db(),env={TRAFFIC_DB:d};
  const {requestCreative,approvedCreative}=await import('../lib/social-creative.js');
  const api=await import('../functions/admin/creative-data.js');
- const campaign='c-'+'a'.repeat(24),origin='https://preview.example.test';
+ const campaign='c-'+'a'.repeat(24),origin='https://meccartplace.pages.dev';
  const row={id:campaign,name:'Asad',channel:'instagram',medium:'social',status:'planned',
   date:'2026-12-13',caption:'',target:'lattafa-asad'};
  const request=source=>api.onRequestPost({env,request:new Request(origin+'/admin/creative-data',{
@@ -956,7 +956,7 @@ test('Maya reuses campaign drafts and only exports material after administrative
   assert.equal(proposals[0].payload.scenes.length,3);
   assert.match(proposals[0].payload.caption,/Publicidade/);
   assert.doesNotMatch(proposals[0].payload.caption,/R\$/);
-  assert.ok(await reviewAgentUpdate(env,result.id,true));
+  assert.ok(await reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},result.id,true));
   const asset=await approvedCreative(d,result.id,origin);
   const url=new URL(asset.shareUrl);
   assert.equal(url.searchParams.get('mc_campaign'),campaign);
@@ -999,8 +999,8 @@ test('Maya Studio exports only the approved revision and keeps scheduling and Me
  const {onRequestPost} = await import('../functions/admin/team-data.js');
  const request = body => onRequestPost({
   env,
-  request: new Request('https://preview.example.test/admin/team-data', {
-   method:'POST', headers:{ Origin:'https://preview.example.test', 'Content-Type':'application/json' },
+  request: new Request('https://meccartplace.pages.dev/admin/team-data', {
+   method:'POST', headers:{ Origin:'https://meccartplace.pages.dev', 'Content-Type':'application/json' },
    body: JSON.stringify(body),
   }),
  });
@@ -1534,7 +1534,7 @@ test('public guides link to real catalog anchors and missing guides return 404',
  try {
   const site = await readSite(d);
   const product = { ...site.products.find(p => p.id === 'lattafa-asad'), name: 'Produto <teste>', price: 'preço antigo' };
-  const guide = await generateSeoGuide(env, product.id, { site: { ...site, products: [product] } });
+  const guide = await generateSeoGuide({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'}, product.id, { site: { ...site, products: [product] } });
   const get = slug => onRequestGet({ env, request: new Request('https://example.test/guia?slug=' + slug) });
   assert.equal((await get('ausente')).status, 404);
   await d.prepare('UPDATE seo_guides SET faq_json=? WHERE slug=?').bind('[null, {}]', guide.slug).run();
@@ -1591,14 +1591,14 @@ test('store rules are validated and emergency stop survives a concurrent setting
   const rules = { minTicketCents:2000, preferredPlatform:'magalu', voice:'  Direto e claro ' };
   const save = { action:'save', version:original.version, auto_approve_low_risk:true,
    auto_schedule_creatives:true, auto_pause_broken_offers:true, max_daily_posts:1, rules };
-  assert.equal(await updateStoreAutopilot(d, save), 'ok');
+  assert.equal(await updateStoreAutopilot(d, save, {requireHuman:false}), 'ok');
   assert.match(await rulesForAgent(d, 'Contexto'), /"voice":"Direto e claro"/);
   const active = await readStoreAutopilot(d);
   const guard = autopilotGuard(active.version, today(), Date.now() + 60000);
   assert.ok(await d.prepare('SELECT 1 AS allowed WHERE 1=1 ' + guard.sql).bind(...guard.args).first());
-  assert.equal(await updateStoreAutopilot(d, { action:'stop' }), 'ok');
+  assert.equal(await updateStoreAutopilot(d, { action:'stop' }, {requireHuman:false}), 'ok');
   assert.equal(await d.prepare('SELECT 1 AS allowed WHERE 1=1 ' + guard.sql).bind(...guard.args).first(), null);
-  assert.equal(await updateStoreAutopilot(d, { ...save, version:active.version }), 'stale');
+  assert.equal(await updateStoreAutopilot(d, { ...save, version:active.version }, {requireHuman:false}), 'stale');
   const stopped = await readStoreAutopilot(d);
   assert.equal(stopped.emergency_stop, 1);
   assert.equal(await updateStoreAutopilot(d, { action:'resume', version:stopped.version }), 'ok');
@@ -1614,14 +1614,14 @@ test('V4: CEO autopilot cannot apply even a unanimous photo with fresh price and
  const d = db();
  try {
   await ensureTeam(d);
-  const env = { TRAFFIC_DB:d, GEMINI_API_KEY:'fixture' };
+  const env = { TRAFFIC_DB:d, GEMINI_API_KEY:'fixture', MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev' };
   t.mock.method(globalThis,'fetch',async () => Response.json({candidates:[{content:{parts:[{text:'{"reviews":[]}' }]}}]}));
   await (await import('../lib/media.js')).ensureMedia(d);
   const current = await readStoreAutopilot(d);
   assert.equal(await updateStoreAutopilot(d, {
    action:'save', version:current.version, auto_approve_low_risk:true, auto_schedule_creatives:false,
    auto_pause_broken_offers:false, max_daily_posts:1, rules:{ minTicketCents:null, preferredPlatform:'', voice:'' },
-  }), 'ok');
+  }, {requireHuman:false}), 'ok');
   const site = await readSite(d);
   const product = site.products.find(p => p.id === 'lattafa-asad');
   const image = '/media/' + 'a'.repeat(64) + '.webp';
@@ -1648,11 +1648,11 @@ test('V4: CEO autopilot cannot apply even a unanimous photo with fresh price and
   await runAgent(env, 'ceo', 'scheduled');
   assert.equal(await status('good'), 'awaiting_review');
   await d.prepare('INSERT INTO media_library VALUES(?,?,?,?,?)').bind('a'.repeat(64),'fixture',20,1,new Uint8Array(20)).run();
-  await updateStoreAutopilot(d, { action:'stop' });
+  await updateStoreAutopilot(d, { action:'stop' }, {requireHuman:false});
   await runAgent(env, 'ceo', 'scheduled');
   assert.equal(await status('good'), 'awaiting_review');
   const stopped = await readStoreAutopilot(d);
-  await updateStoreAutopilot(d, { action:'resume', version:stopped.version });
+  await updateStoreAutopilot(d, { action:'resume', version:stopped.version }, {requireHuman:false});
   await runAgent(env, 'ceo', 'scheduled');
   assert.equal(await status('good'), 'awaiting_review');
   assert.deepEqual(await readSite(d), site);
@@ -1702,11 +1702,11 @@ test('eligible guide is published and eligible Maya draft creates only a held re
   await ensureMarketing(d);
   await ensureMedia(d);
   const external = t.mock.method(globalThis, 'fetch', async () => { throw Error('external call'); });
-  const env = { TRAFFIC_DB:d, GEMINI_API_KEY:'fixture' };
+  const env = { TRAFFIC_DB:d, GEMINI_API_KEY:'fixture', MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev' };
   const config = await readStoreAutopilot(d);
   await updateStoreAutopilot(d, { action:'save', version:config.version, auto_approve_low_risk:true,
    auto_schedule_creatives:true, auto_pause_broken_offers:false, max_daily_posts:2,
-   rules:{ minTicketCents:10000, preferredPlatform:'mercadolivre', voice:'Direto' } });
+   rules:{ minTicketCents:10000, preferredPlatform:'mercadolivre', voice:'Direto' } }, {requireHuman:false});
   const site = await readSite(d);
   const original = site.products.find(p => p.id === 'lattafa-asad');
   const asset = 'a'.repeat(64);
@@ -1754,7 +1754,7 @@ test('Maya video exports only the approved current version with current photos a
  const { ensureMedia } = await import('../lib/media.js');
  const { updateCreativeStatus } = await import('../lib/ai-team.js');
  const d = db();
- const origin = 'https://preview.example.test';
+ const origin = 'https://meccartplace.pages.dev';
  const env = { TRAFFIC_DB:d };
  const post = (body, from = origin) => videoPost({ env, request:new Request(origin + '/admin/maya-video', {
   method:'POST', headers:{ 'Content-Type':'application/json', Origin:from }, body:JSON.stringify(body),
@@ -1778,7 +1778,7 @@ test('Maya video exports only the approved current version with current photos a
   const { saved } = await resp.json();
   const params = { id:saved.id, version:saved.version, export:1 };
   assert.equal((await get(params)).status, 409);
-  assert.ok(await updateCreativeStatus(d, saved.id, 'approved', saved.version));
+  assert.ok(await updateCreativeStatus(d, saved.id, 'approved', saved.version,{human:false}));
   const verified = await get(params);
   assert.equal(verified.status, 200);
   const data = await verified.json();
@@ -1807,7 +1807,7 @@ test('Maya video exports only the approved current version with current photos a
   assert.equal(resaved.status, 200);
   assert.equal((await get(params)).status, 409);
   const next = (await resaved.json()).saved;
-  assert.ok(await updateCreativeStatus(d, next.id, 'approved', next.version));
+  assert.ok(await updateCreativeStatus(d, next.id, 'approved', next.version,{human:false}));
   await d.prepare('UPDATE offer_price_history SET checked_at=?').bind(Date.now()-86400001).run();
   assert.equal((await get({ id:next.id, version:next.version, export:1 })).status, 409);
  } finally { d.close(); }
@@ -1965,11 +1965,11 @@ test('category guides are deduplicated, revised under the same slug, and indexed
   assert.ok(!(await readSitemap()).includes(firstGuide.slug));
   const revised = {...site,revision:2,products:products.map((p,i)=>i===0?{...p,description:'Atualização da descrição.'}:p)};
   await d.prepare('INSERT INTO site_versions(revision,content) VALUES(2,?)').bind(JSON.stringify(revised)).run();
-  await assert.rejects(reviewAgentUpdate(env,first.id,true),/A vitrine mudou/);
+  await assert.rejects(reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},first.id,true),/A vitrine mudou/);
   assert.equal(await stageCategoryGuides(env,revised),1);
   const second = await d.prepare("SELECT id,payload_json FROM ai_proposals WHERE status='awaiting_review' AND kind='seo_guide'").first();
   assert.equal(JSON.parse(second.payload_json).slug,firstGuide.slug);
-  assert.ok(await reviewAgentUpdate(env,second.id,true));
+  assert.ok(await reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},second.id,true));
   assert.match(await readSitemap(),new RegExp(firstGuide.slug+'.*<lastmod>'));
   assert.equal((await d.prepare('SELECT COUNT(*) AS total FROM seo_guides').first()).total,1);
  } finally { d.close(); }
@@ -2005,7 +2005,7 @@ test('scheduled Instagram inbox classifies, redacts and drafts only unanswered q
  const social = await import('../functions/admin/social-data.js');
  const { onRequestPost: review } = await import('../functions/admin/review-data.js');
  const d = db();
- const origin = 'https://preview.example.test';
+ const origin = 'https://meccartplace.pages.dev';
  const env = { TRAFFIC_DB:d, MELI_TOKEN_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url') };
  const post = (handler,path,body) => handler({env,request:new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})});
  const configure = (body) => post(social.onRequestPost,'/admin/social-data',{action:'save_inbox',...body});
@@ -2056,7 +2056,7 @@ test('scheduled Instagram inbox classifies, redacts and drafts only unanswered q
   assert.ok(results.every(r=>r.status==='awaiting_review' && JSON.parse(r.payload_json).url.includes('/reel/media/')));
   assert.doesNotMatch(results[0].payload_json,/teste@dominio/);
   assert.equal((await post(review,'/admin/review-data',{id:'ig-reply-1',action:'record_reply_sent'})).status,409);
-  assert.ok(await reviewAgentUpdate(env,'ig-reply-1',true));
+  assert.ok(await reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},'ig-reply-1',true));
   assert.equal((await post(review,'/admin/review-data',{id:'ig-reply-1',action:'record_reply_sent'})).status,200);
   assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id='ig-reply-1'").first()).status,'sent');
   stopDuringRead = true;
@@ -2075,7 +2075,7 @@ test('assisted publication requires approval, listing media and fresh price and 
  const { ensureMedia } = await import('../lib/media.js');
  const { saveManualCreative, updateCreativeStatus } = await import('../lib/ai-team.js');
  const d = db();
- const origin = 'https://preview.example.test';
+ const origin = 'https://meccartplace.pages.dev';
  const env = {TRAFFIC_DB:d};
  const url = origin+'/admin/publication-handoff';
  const call = (action,id,version,from=origin) => onRequestPost({env,request:new Request(url,{method:'POST',
@@ -2098,7 +2098,7 @@ test('assisted publication requires approval, listing media and fresh price and 
    priceLabel:(149.9).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),caption:'Publicidade · link de afiliado.'},{site});
   assert.equal((await call('prepare',draft.id,draft.version,'https://outro.example')).status,403);
   assert.equal((await call('prepare',draft.id,draft.version)).status,409);
-  assert.ok(await updateCreativeStatus(d,draft.id,'approved',draft.version));
+  assert.ok(await updateCreativeStatus(d,draft.id,'approved',draft.version,{human:false}));
   const base = (await (await call('prepare',draft.id,draft.version)).json()).packet;
   assert.equal(base.destination,'https://business.facebook.com/');
   assert.equal(base.tracked,false);
@@ -2384,7 +2384,7 @@ test('Preview action desk opens the Asad evidence and keeps visual/action widget
  }finally{d.close();}
 });
 
-test('Preview groups exact review occurrences at entry and fences stale or repeated decisions',async()=>{
+test('Preview groups exact review occurrences at entry and fences stale or repeated decisions',async ctx=>{
  const {REVIEW_PREVIEW,ensureReviewDedupe,claimReview,releaseReview}=await import('../lib/review-dedupe.js');
  const {onRequestGet:get,onRequestPost:post,onRequestDelete:del}=await import('../functions/admin/review-data.js');
  const {onRequestGet:operator}=await import('../functions/admin/operator-data.js');
@@ -2399,7 +2399,10 @@ test('Preview groups exact review occurrences at entry and fences stale or repea
   return (await response.json()).items;
  };
  const req=(method,data)=>new Request(REVIEW_PREVIEW+path,{method,headers:{Origin:REVIEW_PREVIEW,'Content-Type':'application/json'},body:JSON.stringify(data)});
- const review=(id,reviewFingerprint)=>post({env,request:req('POST',{id,approve:false,reviewFingerprint})});
+ const review=async(id,reviewFingerprint)=>{
+  const entry=(await read(id)).find(item=>item.id===id);
+  return c1ReviewFixture(ctx,env,req('POST',{id,approve:false,reviewFingerprint,reviewDecisionVersion:entry?.reviewDecisionVersion}),post);
+ };
  const payload={productId:'lattafa-asad',link:'https://meli.la/direct',amount:15990,caption:'Texto A',day:'2026-12-14'};
  try{
   await ensureTeam(d);
@@ -2417,7 +2420,7 @@ test('Preview groups exact review occurrences at entry and fences stale or repea
   assert.equal(items[0].duplicateCount,2);
   const status=await operator({env,request:new Request(REVIEW_PREVIEW+'/admin/operator-data')});
   assert.equal((await status.json()).reviews.total,1);
-  assert.equal((await del({env,request:req('DELETE',{id:'b-legacy-copy'})})).status,409);
+  assert.equal((await c1ReviewFixture(ctx,env,req('DELETE',{id:'b-legacy-copy',reviewFingerprint:items[0].reviewFingerprint,reviewDecisionVersion:items[0].reviewDecisionVersion}),del)).status,409);
   const token=items[0].reviewFingerprint;
   assert.equal((await review('b-legacy-copy',token)).status,409);
   assert.equal((await review('a-primary','stale')).status,409);
@@ -2464,7 +2467,7 @@ test('review exact key preserves different reply destinations, source, image and
  }finally{d.close();}
 });
 
-test('Preview review board separates pending and history, exposes version diffs, and audits explicit archiving',async()=>{
+test('Preview review board separates pending and history, exposes version diffs, and audits explicit archiving',async t=>{
  const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
  const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/review-data.js');
  const {onRequestGet:page}=await import('../functions/admin/revisoes.js');
@@ -2478,7 +2481,7 @@ test('Preview review board separates pending and history, exposes version diffs,
   assert.equal(response.status,200,await response.clone().text());
   return (await response.json()).items;
  };
- const send=(body,origin=REVIEW_PREVIEW)=>post({env,request:new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ const send=(body,origin=REVIEW_PREVIEW)=>c1ReviewFixture(t,env,new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),post);
  try{
   await ensureTeam(d);
   await put('done-before',1,payload,'applied');
@@ -2497,7 +2500,7 @@ test('Preview review board separates pending and history, exposes version diffs,
   assert.deepEqual(latest.previousVersion.differences.find(x=>x.label==='Preço'),{label:'Preço',before:'R$ 149,90',after:'R$ 139,90'});
   assert.ok(latest.previousVersion.differences.some(x=>x.label==='Link da oferta'));
   assert.equal(changed[0].previousVersion.id,'done-before');
-  const action={action:'archive_version',id:old.id,replacementId:latest.id,reason:'Nova oferta com preço e link atualizados.',reviewFingerprint:old.reviewFingerprint,replacementFingerprint:latest.reviewFingerprint};
+  const action={action:'archive_version',id:old.id,replacementId:latest.id,reason:'Nova oferta com preço e link atualizados.',reviewFingerprint:old.reviewFingerprint,reviewDecisionVersion:old.reviewDecisionVersion,replacementFingerprint:latest.reviewFingerprint,replacementDecisionVersion:latest.reviewDecisionVersion};
   assert.equal((await send({...action,reason:'  '})).status,400);
   assert.equal((await send(action,'https://meccartplace.pages.dev')).status,404);
   assert.equal((await send({...action,replacementFingerprint:'a'.repeat(64)})).status,409);
@@ -2551,11 +2554,18 @@ test('organic Asad flow stages without network or price; human review creates on
   assert.doesNotMatch(p.payload.caption,/R\$|desconto|estoque|melhor oferta/);
   assert.equal(p.preview.impact,'marketing');
   const staged=await d.prepare("SELECT status FROM ai_proposals WHERE id=?").bind(seed.id).first();assert.equal(staged.status,'awaiting_review');
-  const approval={id:seed.id,approve:true,reviewFingerprint:p.reviewFingerprint};
-  assert.equal((await decide({env,request:req('/admin/review-data',approval,'https://meccartplace.pages.dev')})).status,409);
-  assert.equal((await decide({env,request:req('/admin/review-data',{...approval,reviewFingerprint:'stale'})})).status,409);
-  assert.equal((await decide({env,request:req('/admin/review-data',approval)})).status,200);
-  assert.equal((await decide({env,request:req('/admin/review-data',approval)})).status,409);
+  const approval={id:seed.id,approve:true,reviewFingerprint:p.reviewFingerprint,reviewDecisionVersion:p.reviewDecisionVersion};
+  assert.equal((await decide({env,request:req('/admin/review-data',approval,'https://meccartplace.pages.dev')})).status,404);
+  assert.equal((await c1ReviewFixture(t,env,req('/admin/review-data',{...approval,reviewFingerprint:'stale'}),decide)).status,409);
+  // The campaign INSERT succeeds first; a silently ignored proposal update
+  // must roll the whole decision back, not leave an orphan draft.
+  d.executeFixtureSQL("CREATE TRIGGER ignored_editorial_state BEFORE UPDATE OF status ON ai_proposals WHEN NEW.kind='organic_editorial' AND NEW.status='applied' BEGIN SELECT RAISE(IGNORE); END;");
+  assert.equal((await c1ReviewFixture(t,env,req('/admin/review-data',approval),decide)).status,503);
+  assert.equal((await d.prepare('SELECT COUNT(*) AS n FROM marketing_campaigns').first()).n,0);
+  assert.equal((await payload()).status,'awaiting_review');
+  d.executeFixtureSQL('DROP TRIGGER ignored_editorial_state');
+  assert.equal((await c1ReviewFixture(t,env,req('/admin/review-data',approval),decide)).status,200);
+  assert.equal((await c1ReviewFixture(t,env,req('/admin/review-data',approval),decide)).status,409);
   const campaign=await d.prepare('SELECT * FROM marketing_campaigns').first();
   assert.equal(campaign.target,product.id);assert.equal(campaign.status,'planned');assert.equal(campaign.caption,p.payload.caption);
   assert.equal((await payload()).status,'applied');
@@ -2566,7 +2576,7 @@ test('organic Asad flow stages without network or price; human review creates on
  }finally{d.close();}
 });
 
-test('organic evidence needs an exact eligible product, attestation, and no commercial claims',async()=>{
+test('organic evidence needs an exact eligible product, attestation, and no commercial claims',async t=>{
  const {ORGANIC_PREVIEW,pilotEditorial}=await import('../lib/organic-editorial.js');
  const {onRequestPost:post}=await import('../functions/admin/editorial-data.js');
  const {stageOrganicEditorial}=await import('../lib/ai-team.js');
@@ -2589,7 +2599,7 @@ test('organic evidence needs an exact eligible product, attestation, and no comm
   const next=await out.json();assert.notEqual(next.id,old.id);
   const q=await (await review({env,request:request('/admin/review-data?view=pending&id='+old.id)})).json();
   const proposal=q.items.find(x=>x.id===old.id);assert.ok(proposal?.reviewFingerprint);
-  const refused=await decide({env,request:request('/admin/review-data',{id:old.id,approve:true,reviewFingerprint:proposal.reviewFingerprint})});
+  const refused=await c1ReviewFixture(t,env,request('/admin/review-data',{id:old.id,approve:true,reviewFingerprint:proposal.reviewFingerprint,reviewDecisionVersion:proposal.reviewDecisionVersion}),decide);
   assert.equal(refused.status,409);
  }finally{d.close();}
 });
@@ -2611,16 +2621,19 @@ test('Open Beauty Facts goes only to declared read endpoint; never uses missing 
  assert.equal((await publicBeautyCandidate(code,{fetchImpl:async()=>new Response(null,{status:429})})).status,'unavailable');
 });
 
-test('Preview bulk closes only the reviewed draft selection; stale or active entries change nothing',async()=>{
+test('Preview bulk closes only the reviewed draft selection; stale or active entries change nothing',async t=>{
  const {onRequestPost:post}=await import('../functions/admin/marketing-data.js');
+ const {evidenceFixture}=await import('./c1-evidence-fixture.mjs');
  const {onRequestGet:page}=await import('../functions/admin/marketing.js');
  const PREVIEW='https://feature-control-theme.meccartplace.pages.dev',PROD='https://meccartplace.pages.dev';
  const d=db(),env={TRAFFIC_DB:d};
  const first='c-'+'a'.repeat(24),second='c-'+'b'.repeat(24),active='c-'+'c'.repeat(24);
  const req=(rows,origin=PREVIEW)=>{
-  const body=JSON.stringify({action:'finish_drafts',rows});
+  const body=JSON.stringify({action:'finish_drafts',rows,confirmed:true});
   return new Request(origin+'/admin/marketing-data',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(Buffer.byteLength(body))},body});
  };
+ const session=await evidenceFixture(t,d);
+ d.executeFixtureSQL(readFileSync('infra/011-administrative-receipts-preview.sql','utf8'));d.executeFixtureSQL(readFileSync('infra/015-transaction-invariants-preview.sql','utf8'));
  const store=id=>d.prepare('SELECT id,name,caption,date,channel,medium,target,status,version FROM marketing_campaigns WHERE id=?').bind(id).first();
  try{
   await ensureMarketing(d);
@@ -2631,11 +2644,12 @@ test('Preview bulk closes only the reviewed draft selection; stale or active ent
   assert.match(await page({request:new Request(PREVIEW+'/admin/marketing')}).text(),/draft-batch-dialog/);
   assert.doesNotMatch(await page({request:new Request(PROD+'/admin/marketing')}).text(),/draft-batch-dialog/);
   assert.equal((await post({request:req([{id:first,version:1}],PROD),env})).status,404);
-  assert.equal((await post({request:req([{id:first,version:1},{id:second,version:4}]),env})).status,409);
-  assert.equal((await post({request:req([{id:first,version:1},{id:active,version:1}]),env})).status,409);
-  assert.equal((await post({request:req([{id:first,version:1},{id:first,version:1}]),env})).status,400);
+  assert.equal((await post({request:req([{id:first,version:1},{id:second,version:1}]),env,data:{humanDecisionActor:'admin-session:'+'a'.repeat(64),humanDecisionGrant:{}}})).status,403);
+  assert.equal((await session.call(req([{id:first,version:1},{id:second,version:4}]),post)).status,409);
+  assert.equal((await session.call(req([{id:first,version:1},{id:active,version:1}]),post)).status,409);
+  assert.equal((await session.call(req([{id:first,version:1},{id:first,version:1}]),post)).status,400);
   assert.deepEqual(await store(first),before);assert.deepEqual(await store(second),other);
-  assert.equal((await post({request:req([{id:first,version:1},{id:second,version:1}]),env})).status,200);
+  assert.equal((await session.call(req([{id:first,version:1},{id:second,version:1}]),post)).status,200);
   assert.deepEqual({...await store(first)},{...before,status:'finished',version:2});
   assert.deepEqual({...await store(second)},{...other,status:'finished',version:2});
   assert.equal((await store(active)).status,'active');
@@ -2660,7 +2674,7 @@ test('Maya’s Redmi pilot offers two verified angles, queues one revision and l
   const result=await review({env,request:req('/admin/review-data?view=pending&id='+id)});
   const p=(await result.json()).items.find(x=>x.id===id);
   assert.ok(p.reviewFingerprint);
-  return decide({env,request:req('/admin/review-data',{id,approve,reviewFingerprint:p.reviewFingerprint,mayaFeedback})});
+  return c1ReviewFixture(t,env,req('/admin/review-data',{id,approve,reviewFingerprint:p.reviewFingerprint,reviewDecisionVersion:p.reviewDecisionVersion,mayaFeedback}),decide);
  };
  try{
   t.mock.method(globalThis,'fetch',()=>{throw Error('No external call needed');});
@@ -2762,7 +2776,7 @@ test('Maya separates attributed clicks from partner commissions for an exact rec
  }finally{d.close();}
 });
 
-test('Preview saves the Redmi editorial decision under a full campaign queue and later creates only a planned draft',async()=>{
+test('Preview saves the Redmi editorial decision under a full campaign queue and later creates only a planned draft',async t=>{
  const {ORGANIC_PREVIEW,EDITORIAL_WAITING,flushEditorialWaitlist}=await import('../lib/organic-editorial.js');
  const {ensureCampaignPace}=await import('../lib/campaign-pace.js');
  const {ensureMarketing}=await import('../lib/marketing.js');
@@ -2781,13 +2795,37 @@ test('Preview saves the Redmi editorial decision under a full campaign queue and
   const {id}=await saved.json();assert.ok(id);
   const rr=await read({env,request:req('/admin/review-data?id='+id+'&view=pending')});
   const found=(await rr.json()).items.find(p=>p.id===id);
-  const answer=await decide({env,request:req('/admin/review-data',{id,approve:true,reviewFingerprint:found.reviewFingerprint,autoVitrine:true,mayaFeedback:'abertura'})});
+  const rejected=await c1ReviewFixture(t,env,req('/admin/review-data',{id,approve:true,reviewFingerprint:found.reviewFingerprint,reviewDecisionVersion:found.reviewDecisionVersion,autoVitrine:true,mayaFeedback:'abertura'}),decide);
+  assert.equal(rejected.status,409);
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id=?").bind(id).first()).status,'awaiting_review');
+  const body={id,approve:true,reviewFingerprint:found.reviewFingerprint,reviewDecisionVersion:found.reviewDecisionVersion,mayaFeedback:'abertura'};
+  d.executeFixtureSQL("CREATE TRIGGER ignored_editorial_receipt BEFORE INSERT ON human_publication_receipts BEGIN SELECT RAISE(IGNORE); END;");
+  assert.equal((await c1ReviewFixture(t,env,req('/admin/review-data',body),decide)).status,503);
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id=?").bind(id).first()).status,'awaiting_review');
+  assert.equal((await d.prepare('SELECT count(*) AS n FROM editorial_campaign_waitlist').first()).n,0);
+  d.executeFixtureSQL('DROP TRIGGER ignored_editorial_receipt; CREATE TRIGGER ignored_waitlist BEFORE INSERT ON editorial_campaign_waitlist BEGIN SELECT RAISE(IGNORE); END;');
+  assert.equal((await c1ReviewFixture(t,env,req('/admin/review-data',body),decide)).status,503);
+  assert.equal((await d.prepare("SELECT status FROM ai_proposals WHERE id=?").bind(id).first()).status,'awaiting_review');
+  assert.equal((await d.prepare('SELECT count(*) AS n FROM human_publication_receipts').first()).n,0);
+  d.executeFixtureSQL('DROP TRIGGER ignored_waitlist');
+  const answer=await c1ReviewFixture(t,env,req('/admin/review-data',body),decide);
   assert.equal(answer.status,200,await answer.clone().text());
   assert.equal((await answer.json()).detail,EDITORIAL_WAITING);
   assert.equal((await d.prepare("SELECT count(*) AS n FROM marketing_campaigns WHERE status='planned'").first()).n,4);
   assert.equal((await d.prepare('SELECT count(*) AS n FROM maya_organic_feedback').first()).n,1);
   assert.equal(await flushEditorialWaitlist(d),false);
   await d.prepare("UPDATE marketing_campaigns SET status='finished' WHERE name IN ('a','b')").run();
+  // Simulate pre-C3 reviewed backlog (fixture only). No receipt means the
+  // scheduled/manual waitlist cannot create even a planned campaign.
+  d.executeFixtureSQL('DROP TRIGGER human_publication_receipt_no_delete_v1');
+  await d.prepare("DELETE FROM human_publication_receipts WHERE kind='proposal' AND subject_id=?").bind(id).run();
+  d.executeFixtureSQL(readFileSync('infra/016-human-publication-receipt-immutability-preview.sql','utf8'));
+  assert.equal(await flushEditorialWaitlist(d),false);
+  assert.equal(await d.prepare("SELECT id FROM marketing_campaigns WHERE target='redmi-buds-6-play'").first(),null);
+  const {reviewDecisionSnapshot,reviewDecisionVersion,reviewHandle}=await import('../lib/review-dedupe.js');
+  const legacy=await reviewDecisionSnapshot(d,id);
+  const reapproved=await c1ReviewFixture(t,env,req('/admin/review-data',{id,action:'reapprove_publication',confirmed:true,reviewFingerprint:await reviewHandle(legacy.exact_key),reviewDecisionVersion:await reviewDecisionVersion(legacy)}),decide);
+  assert.equal(reapproved.status,200,await reapproved.clone().text());
   assert.equal(await flushEditorialWaitlist(d,Date.now(),{proposalId:'og-'+ 'f'.repeat(32)}),false);
   const {onRequestPost:prepare}=await import('../functions/admin/organic-funnel.js');
   const prepared=await prepare({env,request:req('/admin/organic-funnel',{action:'prepare_redmi'})});
@@ -2795,7 +2833,8 @@ test('Preview saves the Redmi editorial decision under a full campaign queue and
   assert.equal((await prepared.json()).pilot.state,'needs-shopee');
   assert.equal(await flushEditorialWaitlist(d),false);
   assert.equal((await d.prepare("SELECT status FROM marketing_campaigns WHERE target='redmi-buds-6-play'").first()).status,'planned');
-  assert.equal((await d.prepare('SELECT count(*) AS n FROM automatic_vitrine_reviews').first()).n,0);
+  const autoTable=await d.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='automatic_vitrine_reviews'").first();
+  if(autoTable)assert.equal((await d.prepare('SELECT count(*) AS n FROM automatic_vitrine_reviews').first()).n,0);
  }finally{d.close();}
 });
 
@@ -2903,7 +2942,7 @@ test('the archived Asad–Redmi link can be repaired only to the approved Redmi 
   assert.equal(moved.jobs[0].productId,product);
   const record=(await releaseSettings(d,now+2000)).shopee[0];
   assert.equal(record.id,to);assert.equal(record.confirmed,false);
-  assert.equal(await saveReleaseLinkProof(d,{scope:'shopee',campaignId:to,productId:product,link,listing:origin,confirmed:true},{now:now+3000}),'saved');
+  assert.equal(await saveReleaseLinkProof(d,{scope:'shopee',campaignId:to,productId:product,link,listing:origin,confirmed:true,observation:record.observation},{now:now+3000}),'saved');
   const confirmed=(await releaseSettings(d,now+3100)).shopee[0];
   assert.equal(confirmed.confirmed,true);
   assert.equal(confirmed.verifiedAt,now+3000);
@@ -2958,20 +2997,20 @@ test('published affiliate catalog hides other products without deleting IDs or c
  assert.equal(publishedImagePath('/assets/product-pages/anything.jpg'),false);
  assert.equal(publishedDetailPath('https://meli.la/unknown'),null);
 });
-test('withdraw exact approved pending group without deleting history, and reject stale or untrusted requests',async()=>{
+test('withdraw exact approved pending group without deleting history, and reject stale or untrusted requests',async t=>{
  const {REVIEW_PREVIEW}=await import('../lib/review-dedupe.js');
  const {onRequestGet:get,onRequestPost:post}=await import('../functions/admin/review-data.js');
  const d=db(),env={TRAFFIC_DB:d},path='/admin/review-data',now=Date.now()-5000;
  const payload={productId:'redmi-buds-6-play',link:'https://meli.la/2sUpm2o',amount:11391,caption:'Teste retirada',day:'2026-12-27'};
  const votes=JSON.stringify({ceo:{approve:true,reason:'Teste preservado'}});
  const put=(id,delta)=>d.prepare("INSERT INTO ai_proposals(id,kind,title,author_id,created_at,status,payload_json,votes_json,detail) VALUES(?,'campaign_draft','Teste de retirada','copywriter',?,'awaiting_review',?,?,?)").bind(id,now+delta,JSON.stringify(payload),votes,'Contexto anterior').run();
- const send=(body,origin=REVIEW_PREVIEW)=>post({env,request:new Request(REVIEW_PREVIEW+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ const send=(body,origin=REVIEW_PREVIEW)=>c1ReviewFixture(t,env,new Request(REVIEW_PREVIEW+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),post);
  try{
   await ensureTeam(d);await put('withdraw-one',1);await put('withdraw-two',2);
   const pending=await (await get({env,request:new Request(REVIEW_PREVIEW+path+'?view=pending')})).json();
   const item=pending.items.find(x=>x.id==='withdraw-one'||x.id==='withdraw-two');
   assert.ok(item?.reviewFingerprint);
-  const body={action:'withdraw',id:item.id,expectedTitle:item.title,expectedStatus:item.status,createdAt:item.created_at,reviewFingerprint:item.reviewFingerprint};
+  const body={action:'withdraw',id:item.id,expectedTitle:item.title,expectedStatus:item.status,createdAt:item.created_at,reviewFingerprint:item.reviewFingerprint,reviewDecisionVersion:item.reviewDecisionVersion};
   assert.equal((await send(body,'https://untrusted.example')).status,403);
   assert.equal((await send({...body,expectedTitle:'mudou'})).status,409);
   assert.equal((await send({...body,reviewFingerprint:'0'.repeat(64)})).status,409);
@@ -3014,6 +3053,28 @@ test('social metrics preserve missing values, source and dates, reject invalid a
 });
 
 const v4Origin = 'https://meccartplace.pages.dev';
+// C1 uses the real Preview password login/middleware rather than injecting
+// actor/grant fields into direct mutation handler calls.
+const c1ReviewCookies=new WeakMap();
+async function c1ReviewFixture(t,env,request,handler){
+ const origin='https://feature-control-theme.meccartplace.pages.dev';
+ if(new URL(request.url).origin!==origin)return handler({env,request,data:{}});
+ if(!crypto.subtle.timingSafeEqual){
+  Object.defineProperty(crypto.subtle,'timingSafeEqual',{configurable:true,value:(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b))});
+  t.after(()=>{delete crypto.subtle.timingSafeEqual});
+ }
+ if(!c1ReviewCookies.has(env)){
+  for(const name of ['006-publication-human-preview.sql','015-transaction-invariants-preview.sql','016-human-publication-receipt-immutability-preview.sql'])env.TRAFFIC_DB.executeFixtureSQL(readFileSync('infra/'+name,'utf8'));
+  env.ADMIN_PASSWORD=crypto.randomUUID();
+  const login=await adminAuth({env,data:{},request:new Request(origin+'/admin/login',{method:'POST',headers:{Origin:origin},body:new URLSearchParams({password:env.ADMIN_PASSWORD})})});
+  assert.equal(login.status,303);
+  c1ReviewCookies.set(env,login.headers.get('Set-Cookie').split(';')[0]);
+ }
+ const headers=new Headers(request.headers);headers.set('Cookie',c1ReviewCookies.get(env));
+ const authorizedRequest=new Request(request,{headers});
+ const data={};
+ return adminAuth({env,request:authorizedRequest,data,next:()=>handler({env,request:authorizedRequest,data})});
+}
 function v4Post(path, body, headers={}) {
  return new Request(v4Origin+'/admin/'+path,{method:'POST',
   headers:{Origin:v4Origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
@@ -3035,7 +3096,7 @@ async function approveCatalogFixture(t,env,id) {
  const request=v4Post('review-data',{id,approve:true,revision},{Cookie:cookie});
  let result;
  await adminAuth({request,env,data,next:async()=>{
-  result=await reviewAgentUpdate(env,id,true,{expectedRevision:revision,catalogGrant:data.catalogGrant});
+  result=await reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},id,true,{expectedRevision:revision,catalogGrant:data.catalogGrant});
   return Response.json({result});
  }});
  return result;
@@ -3094,7 +3155,7 @@ test('V4: only a server session can authorize one proposal at the displayed revi
   assert.equal((await send({Authorization:'Basic '+btoa('admin:'+env.ADMIN_PASSWORD)},{...body,catalogGrant:{},actor:'admin'})).status,403);
   assert.equal((await send({Cookie:cookie},{...body,revision:undefined})).status,403);
   assert.equal((await send({Cookie:cookie},{...body,revision:2})).status,409);
-  const deny=(id,grant)=>assert.rejects(reviewAgentUpdate(env,id,true,{catalogGrant:grant}),/confirmação administrativa/);
+  const deny=(id,grant)=>assert.rejects(reviewAgentUpdate({...env,MELI_OAUTH_ORIGIN:'https://meccartplace.pages.dev'},id,true,{catalogGrant:grant}),/confirmação administrativa/);
   await deny('one',{id:'one',revision:0,approved:true});
   const data={};
   await adminAuth({request:v4Post('review-data',body,{Cookie:cookie}),env,data,next:()=>Response.json({})});

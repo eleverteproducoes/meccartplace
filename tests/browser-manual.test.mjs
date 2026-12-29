@@ -11,6 +11,7 @@ import {comparePricesBySource} from '../lib/offer-history.js';
 import {readCollectionHealth} from '../lib/collection-health.js';
 import {browserManualList,saveBrowserManual,manualAmount} from '../lib/browser-manual.js';
 import {onRequestGet as get,onRequestPost as post} from '../functions/admin/browser-manual.js';
+import {evidenceFixture} from './c1-evidence-fixture.mjs';
 import {onRequest as auth} from '../functions/admin/_middleware.js';
 const origin='https://meccartplace.pages.dev';
 const actor='admin-session:'+'a'.repeat(64),pw='test-password-only-'.repeat(3);
@@ -199,4 +200,81 @@ test('bio não divulga cotação pendente ou preço vencido de outro anúncio',a
 test('instalação parcial sem trigger crítico não permite cotação',async t=>{
  const {d,sql,count}=await fixture(t);sql.exec('DROP TRIGGER browser_manual_verified_link_v2');
  assert.equal((await browserManualList(d)).ready,false);assert.equal((await saveBrowserManual(d,payload(),actor)).status,409);assert.equal(count('browser_manual_checks'),0);
+});
+
+// P3 regression: exercise the exact endpoints used by Fila de Hoje/ERP, with
+// distinct quotes and real SQL triggers. No live DB, provider or publication.
+test('P3: cotação exata não transfere aprovação, não publica mudanças e preserva decisões independentes',async t=>{
+ if(!crypto.subtle.timingSafeEqual){Object.defineProperty(crypto.subtle,'timingSafeEqual',{configurable:true,value:(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b))});t.after(()=>{delete crypto.subtle.timingSafeEqual});}
+ const {sql,env,count}=await fixture(t);
+ sql.exec(readFileSync('infra/011-administrative-receipts-preview.sql','utf8'));
+ sql.exec(readFileSync('infra/015-transaction-invariants-preview.sql','utf8'));
+ const base='https://feature-control-theme.meccartplace.pages.dev';
+ const listingOther='https://produto.mercadolivre.com.br/MLB-987654321';
+ sql.prepare('INSERT INTO affiliate_release_links VALUES(?,?,?,?,?,?,?)').run('catalog',other.id,other.id,JSON.stringify([other.name,other.category,other.description,other.link]),other.link,listingOther,Date.now()-60000);
+ const manual=body=>{const data={},request=req(body,{Cookie:cookie},base);return auth({env,data,request,next:()=>post({env,data,request})})};
+ const {onRequestGet:erpGet,onRequestPost:erpPost}=await import('../functions/admin/erp-data.js');
+ const open=id=>erpGet({env,request:new Request(base+'/admin/erp-data?decisao='+encodeURIComponent(id))});
+ const login=await auth({request:new Request(base+'/admin/login',{method:'POST',headers:{Origin:base},body:new URLSearchParams({password:pw})}),env,data:{},next(){throw Error('unexpected')}});
+ assert.equal(login.status,303);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const submit=body=>{const data={},request=new Request(base+'/admin/erp-data',{method:'POST',headers:{Origin:base,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)});return auth({env,data,request,next:()=>erpPost({env,data,request})})};
+ const beforeSite=sql.prepare('SELECT * FROM site_versions ORDER BY revision').all();
+ const first=await manual(payload({price:'114,90'}));assert.equal(first.status,200);const a=await first.json();assert.equal(a.reviewable,true);
+ const second=await manual(payload({productId:other.id,link:other.link,listingUrl:listingOther,price:'161,68',variant:''}));assert.equal(second.status,200);const b=await second.json();assert.equal(b.reviewable,true);
+ assert.notEqual(a.id,b.id);assert.equal(count('erp_price_review_audit'),0);
+ assert.deepEqual(sql.prepare("SELECT outcome_status FROM decision_logs WHERE department='pricing'").all().map(x=>x.outcome_status),['pending','pending']);
+ const row=(await (await open(a.id)).json()).decisions.find(x=>x.id===a.id);
+ const rowB=(await (await open(b.id)).json()).decisions.find(x=>x.id===b.id);
+ assert.equal(row.priceReview.eligible,true);assert.equal(rowB.priceReview.eligible,true);
+ const decide=(id,fp,choice='approved')=>submit({action:'evaluate_decision',id,fingerprint:fp,outcome_status:choice,review_scope:'exact',confirmed:true});
+ assert.equal((await decide(b.id,row.priceReview.fingerprint)).status,409,'fingerprint da cotação A não autoriza B');
+ assert.equal(count('erp_price_review_audit'),0);
+ assert.equal((await decide(a.id,row.priceReview.fingerprint)).status,200);
+ assert.equal((await decide(a.id,row.priceReview.fingerprint)).status,409,'repetição nunca concede outro recibo');
+ assert.equal(sql.prepare('SELECT outcome_status FROM decision_logs WHERE id=?').get(b.id).outcome_status,'pending');
+ assert.equal(sql.prepare('SELECT reference_url FROM offer_price_sources WHERE observation_id=?').get(b.id).reference_url,'');
+ assert.equal(sql.prepare('SELECT amount FROM erp_price_review_audit WHERE decision_id=?').get(a.id).amount,11490);
+ assert.equal(count('erp_price_review_audit'),1);
+ const pixResponse=await manual(payload({condition:'pix',price:'99,90'}));assert.equal(pixResponse.status,200);const pix=await pixResponse.json();assert.equal(pix.pending,true);assert.equal(pix.reviewable,false);
+ const pRow=(await (await open(pix.id)).json()).decisions.find(x=>x.id===pix.id);assert.match(pRow.priceReview.reason,/Pix/);
+ assert.equal((await decide(pix.id,pRow.priceReview.fingerprint)).status,409);
+ sql.prepare("INSERT INTO decision_logs(id,department,outcome_status,decision_json,created_at) VALUES('independent-text','sales_meta','pending','{}',datetime('now'))").run();
+ const text=(await (await open('independent-text')).json()).decisions.find(x=>x.id==='independent-text');
+ assert.equal((await submit({action:'evaluate_decision',id:'independent-text',outcome_status:'approved',confirmed:true,fingerprint:text.salesReview.fingerprint})).status,200,'decisão independente de preço segue disponível');
+ assert.equal((await decide(b.id,rowB.priceReview.fingerprint,'rejected')).status,200,'recusa de B não interfere em A');
+ assert.equal(sql.prepare('SELECT outcome_status FROM decision_logs WHERE id=?').get(a.id).outcome_status,'approved');
+ assert.equal(sql.prepare('SELECT reference_url FROM offer_price_sources WHERE observation_id=?').get(b.id).reference_url,'');
+ assert.deepEqual(sql.prepare('SELECT * FROM site_versions ORDER BY revision').all(),beforeSite,'aprovação de cotação nunca publica versão do site');
+ assert.equal((await submit({action:'approve_all_pricing'})).status,409);
+});
+
+test('C4 Preview Fila vínculo shares append-only receipt, strong session and rollback, without approving quote',async t=>{
+ const {d,sql,count}=await fixture(t),base='https://feature-control-theme.meccartplace.pages.dev';
+ const sess=await evidenceFixture(t,d);
+ const list=async()=>{const res=await sess.call(req(null,{},base),get);assert.equal(res.status,200);return res.json()};
+ const send=body=>sess.call(req(body,{},base),post);
+ const body={action:'verify_link',revision:1,productId:other.id,link:other.link,listingUrl:'https://produto.mercadolivre.com.br/MLB-987654321',confirmed:true};
+ assert.equal((await post({env:sess.env,request:req(body,{},base),data:session})).status,403,'forged actor denied even with correct shape');
+ assert.equal((await send(body)).status,409,'missing 010 blocks new proof');
+ const old=sql.prepare('SELECT * FROM affiliate_release_links').get();
+ sql.exec(readFileSync('infra/010-human-link-audit-preview.sql','utf8'));
+ sql.exec(readFileSync('infra/015-transaction-invariants-preview.sql','utf8'));
+ const view=await list();assert.equal(view.linkAuditReady,true);
+ assert.equal(view.products[0].listing,listing,'existing legacy proof remains usable');
+ const observed=view.products.find(x=>x.id===other.id).linkObservation;
+ assert.match(observed,/^[a-f0-9]{64}$/);
+ sql.exec("CREATE TRIGGER fixture_fail_link BEFORE INSERT ON affiliate_release_links BEGIN SELECT RAISE(ABORT,'fixture failed'); END");
+ assert.equal((await send({...body,observation:observed})).status,503);
+ assert.equal(count('human_link_receipts'),0);assert.deepEqual(sql.prepare('SELECT * FROM affiliate_release_links').get(),old);
+ sql.exec('DROP TRIGGER fixture_fail_link');
+ const saved=await send({...body,observation:observed});assert.equal(saved.status,200);
+ const receipt=sql.prepare('SELECT * FROM human_link_receipts').get();
+ assert.equal(receipt.method,'browser_manual');assert.equal(receipt.observation,observed);
+ assert.match(receipt.actor,/^admin-session:[a-f0-9]{64}$/);
+ assert.equal((await send({...body,observation:observed})).status,409);
+ assert.equal(count('human_link_receipts'),1);assert.equal(count('decision_logs'),0);assert.equal(count('offer_price_history'),0);
+ const quote=await send(payload({productId:other.id,link:other.link,listingUrl:body.listingUrl,variant:''}));
+ assert.equal(quote.status,200);assert.equal((await quote.json()).pending,true);
+ assert.equal(count('erp_price_review_audit'),0);
+ assert.equal(sql.prepare('SELECT actor FROM browser_manual_checks').get().actor,receipt.actor);
 });

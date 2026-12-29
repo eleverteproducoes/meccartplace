@@ -50,9 +50,18 @@ if(root){
  }
  function activeEvent(event){
   const view=el('article',undefined,'pt-inspector');
+  if(event.event==='attempt'){
+   const status=event.status==='published'?'Meta confirmou o identificador':event.status==='not-sent'?'Pedido de publicação não enviado':'Resultado não confirmado · não repetir';
+   view.append(el('span','Tentativa Instagram','pt-chip'),el('h3',status),el('p',when(event.at),'pt-muted'),el('p',event.actor?'Responsável: '+event.actor+'…':'Responsável não registrado','pt-muted'));
+   if(event.receiptFingerprint)view.append(el('p','Recibo '+event.receiptFingerprint.slice(0,16)+'…','pt-muted'));
+   if(event.providerMedia)view.append(el('p','Identificador Meta: '+event.providerMedia,'pt-muted'));
+   const payload=snapshot({caption:event.caption,link:event.link,'Anúncio':event.listing,format:event.channel});payload.open=true;view.append(payload);return view;
+  }
   if(event.event==='sent'){
    view.append(el('span','Envio registrado manualmente','pt-chip'),el('h3','Material informado no envio'),el('p',when(event.at),'pt-muted'));
    view.append(el('p','Este registro é do painel; não verifica a publicação na rede.','pt-muted'));
+   view.append(el('p',event.actor?'Responsável: '+event.actor+'…':'Registro antigo: responsável não comprovado.','pt-muted'));
+   if(event.receiptFingerprint)view.append(el('p','Recibo '+event.receiptFingerprint.slice(0,16)+'…','pt-muted'));
    if(event.materialKnown){
     const payload=snapshot({caption:event.caption,link:event.link,format:event.channel});payload.open=true;view.append(payload);
    }else view.append(el('p','O registro antigo não guardou a legenda nem o link daquele envio. A versão atual não é usada para preencher a lacuna.','pt-muted'));
@@ -70,6 +79,7 @@ if(root){
  }
  function dotTitle(e){
   if(e.event==='sent')return 'Envio registrado';
+  if(e.event==='attempt')return 'Tentativa Instagram';
   if(e.event==='observed')return 'Versão existente';
   if(e.event==='created')return 'Versão criada';
   return e.changes.length?e.changes.length+' alteração(ões)':readable(e.status);

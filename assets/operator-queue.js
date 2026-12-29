@@ -1,8 +1,10 @@
 import {executiveView} from './executive.js';
+import {operatorSnapshot} from './operator-snapshot.js';
+const commandPreview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
 (() => {
  const execRefresh=document.getElementById('exec-refresh'),execStatus=document.getElementById('exec-status');
  const execCards=document.getElementById('exec-cards');
- execRefresh.addEventListener('click',()=>load());
+ execRefresh.addEventListener('click',()=>load(true));
  const list=document.getElementById('operator-queue');
  const refresh=document.getElementById('operator-refresh');
  const status=document.getElementById('operator-status');
@@ -62,6 +64,7 @@ import {executiveView} from './executive.js';
  const form = document.getElementById('autopilot-form');
  const fields = document.getElementById('autopilot-fields');
  const stop = document.getElementById('autopilot-stop');
+ const approveFlag = form.elements.auto_approve_low_risk;
  const autopilotStatus = document.getElementById('autopilot-status');
  const bulletinNode = document.getElementById('operator-bulletin');
  const flags = ['auto_approve_low_risk', 'auto_schedule_creatives', 'auto_pause_broken_offers'];
@@ -75,14 +78,18 @@ import {executiveView} from './executive.js';
  function renderAutopilot(value, syncFields = !dirty) {
   if (saving) return;
   config = value;
+  const approvalLocked = !!value?.autoApprovalLocked || commandPreview;
+  approveFlag.disabled = approvalLocked;
+  if (approvalLocked) approveFlag.checked = false;
   fields.disabled = !value;
   stop.disabled = !value;
   stop.textContent = value?.emergency_stop ? 'Retomar piloto automático' : 'Freio de Emergência';
   autopilotStatus.textContent = !value ? 'Configuração indisponível.'
    : value.emergency_stop ? 'Freio acionado. Ações automáticas de publicação suspensas.'
+   : approvalLocked ? 'Aprovação automática bloqueada. Todas as decisões exigem revisão humana.'
    : 'Freio liberado. Publicações em redes sociais exigem envio manual.';
   if (!value || !syncFields) return;
-  for (const key of flags) form.elements[key].checked = Boolean(value[key]);
+  for (const key of flags) form.elements[key].checked = key === 'auto_approve_low_risk' && approvalLocked ? false : Boolean(value[key]);
   form.elements.max_daily_posts.value = value.max_daily_posts;
   form.elements.minTicket.value = value.rules.minTicketCents == null ? '' : (value.rules.minTicketCents / 100).toFixed(2).replace('.', ',');
   form.elements.preferredPlatform.value = value.rules.preferredPlatform;
@@ -127,7 +134,7 @@ import {executiveView} from './executive.js';
    return;
   }
   saveAutopilot({ action:'save', version:dirty ? draftVersion : config.version,
-   ...Object.fromEntries(flags.map(key => [key, form.elements[key].checked])),
+   ...Object.fromEntries(flags.map(key => [key, key === 'auto_approve_low_risk' && (config?.autoApprovalLocked || commandPreview) ? false : form.elements[key].checked])),
    max_daily_posts:form.elements.max_daily_posts.valueAsNumber,
    rules:{ minTicketCents:raw ? Math.round(Number(raw.replace(',', '.')) * 100) : null,
     preferredPlatform:form.elements.preferredPlatform.value, voice:form.elements.voice.value },
@@ -140,7 +147,7 @@ import {executiveView} from './executive.js';
  function renderBulletin(data) {
   bulletinNode.replaceChildren();
   if (!data) { bulletinNode.append(node('p','Boletim indisponível.','hint')); return; }
-  const money = key => data.finance ? currency.format(data.finance[key] / 100) : 'Indisponível';
+  const money = key => commandPreview ? (Number.isSafeInteger(data.finance?.[key])&&data.finance[key]>=0?currency.format(data.finance[key]/100):'Indisponível') : data.finance ? currency.format(data.finance[key] / 100) : 'Indisponível';
   bulletinNode.append(
    node('p',`Cliques: ${data.clicks ?? 'Indisponível'} · Aprovações automáticas: ${data.automatic ?? 'Indisponível'}`),
    node('p',`Comissões estimadas: ${money('estimated')} · Confirmadas: ${money('confirmed')} · Recebidas: ${money('received')}`),
@@ -167,16 +174,20 @@ import {executiveView} from './executive.js';
   }
  }
 
- async function load(){
+ async function load(force=false){
   if(refresh.disabled)return;
   execRefresh.disabled=true;
   execStatus.textContent='Atualizando resumo…';
   refresh.disabled=true;
   status.textContent='Consultando pendências…';
   try{
-   const response=await fetch('/admin/operator-data',{cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
-   if(!response.ok)throw Error();
-   const data=await response.json();
+   let data;
+   if(commandPreview)data=await operatorSnapshot({force});
+   else{
+    const response=await fetch('/admin/operator-data',{cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw Error();
+    data=await response.json();
+   }
    executiveView(data);
    execCards.classList.remove('admin-skeleton');
    execStatus.textContent='Atualizado em '+date.format(data.now)+' · São Paulo';
@@ -187,6 +198,6 @@ import {executiveView} from './executive.js';
    status.textContent='Não foi possível atualizar a fila.'+(list.children.length?' Exibindo a última consulta.':'');
   }finally{execRefresh.disabled=false;refresh.disabled=false;}
  }
- refresh.addEventListener('click',load);
+ refresh.addEventListener('click',()=>load(true));
  load();
 })();

@@ -20,9 +20,10 @@ for(const card of document.querySelectorAll('.ig-one-click')){
  }
  btn.onclick=async()=>{
   if(!seen||btn.disabled)return;
+  if(!window.confirm('Publicar exatamente a legenda e a arte exibidas no Feed do Instagram?'))return;
   const fingerprint=seen;seen='';btn.disabled=true;
   log.textContent='Enviando esta versão… Não clique de novo.';
-  try{render(await request('',{action:'publish',id,version,channel,seen:fingerprint}));}
+  try{render(await request('',{action:'publish',id,version,channel,seen:fingerprint,confirmed:true}));}
   catch{render({message:'O app não recebeu a confirmação. Confira a rede antes de tentar de novo.'});}
   finally{btn.disabled=false;}
  };

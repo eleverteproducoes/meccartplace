@@ -1,0 +1,22 @@
+# C2 — rascunho, aprovação humana e publicação separados (Preview local)
+
+Base C1 `608d3ca`, árvore `74e71f54a6721029c9e2cbca92a9e32eefb5277f`. Branch `feature/command-center`. Custo adicional R$0. Nenhum push, deploy, SQL remoto, edição de D1 real, Worker ou produção.
+
+## Fluxo no painel
+1. No Editor, editar continua local. **Salvar rascunho no servidor** exige sessão interativa, confirmação, revisão exata da vitrine e fingerprint da base. PUT/PATCH Preview não escrevem a vitrine. PATCH também exige fingerprint do produto ou ausência explícita para produto novo; impede perda silenciosa de campos legados de outros produtos.
+2. Na Sala de Publicação, **Aplicação no site** consulta a fila de solicitações, mostra antes/depois em texto e os recibos de sessão, horário e versão. Aprovar o rascunho exato não altera o site. Propostas de catálogo/texto/SEO/guia já são o rascunho; sua decisão humana existente cria a solicitação aprovada, não uma versão publicada.
+3. **Publicar versão aprovada no Preview** exige novo clique, confirmação, identidade exata, validações atuais e base sem mudança. Não aplica versões antigas nem substitui outro produto automaticamente; atualização simultânea invalida a versão anterior. Registro de descarte preserva o histórico. A publicação de redes permanece outra ação.
+4. A conferência de vínculo legado passou a exigir a versão SHA-256 observada na tela e comparar atomicamente catálogo, anúncio, campanha e prova anterior. Uma repetição ou mudança não renova validade. Após conferir novamente, a interface consulta a próxima versão. O fluxo browser_manual original e as travas ERP/V4 permanecem independentes.
+
+## Implementação e segurança
+- Novo `/admin/site-release`: listagem administrativa de até 30 metadados, detalhe exato sob demanda, POST com autorização opaca da sessão C1, payload limitado, confirmação e fingerprint. Ledger registra ator/horário de criação, aprovação e aplicação, CAS e falha transacional. Sem fallback para outro registro. Rascunho/approval/publish não intercambiáveis; a gravação da versão/guia e do recibo de aplicação ocorre em um lote transacional.
+- `infra/005-site-release-preview.sql`: migration **nova**, aditiva, idempotente e somente Preview. Testes SQLite aplicam duas vezes e confirmam preservação byte a byte de dados e schema existentes. Sem tabela, o novo fluxo falha fechado, não executa publicação legada. Nenhuma migration foi aplicada remotamente.
+- Para futura janela de Preview autorizada: confirmar banco UUID/nome Preview, fazer backup privado, inspecionar schema, aplicar migration 005 antes do deploy C2, validar contagens preservadas e checks; não reaproveitar para Produção. Não aplicar até autorização e ambiente autenticado.
+- A confirmação do registro de aplicação não significa venda, atualização externa ou tarefa de agente executada. Novo produto que se tornou visível grava `pending_c4` persistente; não se chama a antiga fila silenciosa. C4 criará outbox/reconciliação.
+- O C2 manual bloqueia `autoVitrine:true` em revisão. **C3** precisa fechar caminhos automáticos internos (Worker/cron/autopilot e backlog antigo). C4 precisa completar recibos e falha de fila em todos fluxos, incluindo ator da prova de vínculo. Não há garantia universal enquanto essas etapas faltarem. Não promove à produção.
+- Os caminhos canônicos de produção preservam contratos anteriores. Não foi alterada a configuração de deployment, banco, flags nem Worker.
+
+## Validação local
+Testes reais de SQLite com login/middleware, versão/ID incorretos, Basic/ator forjado, transação com falha injetada, mídia removida, voto/CEO/destino alterados, conflito entre dois produtos editados, publicação repetida, migration ausente, preservação do catálogo, e vínculo stale/replay. O teste de jornada combina PUT/PATCH e endpoint site-release reais para provar que o primeiro produto só muda após a confirmação final e o segundo rascunho stale não o sobrescreve. Chromium com dados fictícios e rede interceptada; teste físico Android e deployment remoto permanecem pendentes.
+
+Resultado: 411/411 testes Node, 104/104 integração; Central 320–1280 px, Editor/Sala/guia 360/1280 px, vínculo stale/refresh 360/1280 px, revisão exata e Studio 360/1280 px, smoke de 16 páginas desktop/mobile e HTML de produção idêntico à base C1. Os roteiros legados completos de mobile ainda têm seletores de Home anteriores ao redesenho, não foram declarados aprovados por inteiro. As capturas são simulações rotuladas fictícias, não dados reais. Nenhuma rede externa utilizada nos testes de interface.

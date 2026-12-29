@@ -6,6 +6,8 @@ function showMsg(text, ok = true) {
   el.textContent = text;
 }
 let productsById=new Map(),busy=false;
+const preview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+const sales=new Map();
 const pricing=new Map(),selected=new Set();
 function syncSelection(){
   const button=$('erp-approve-all');
@@ -80,11 +82,13 @@ async function loadErp() {
     <td><button type="button" class="btn btn-sm btn-outline-primary" ${t.status==='failed'&&t.task_type==='confirm_offer_price'?'':'disabled'} data-retry="${esc(t.id)}">Reprocessar</button></td>
   </tr>`).join('');
   if(!tasks.length)$('erp-tasks').innerHTML='<tr><td colspan="6">Nenhuma tarefa registrada.</td></tr>';
-  pricing.clear();selected.clear();syncSelection();
+  pricing.clear();sales.clear();selected.clear();syncSelection();
   $('erp-decisions').innerHTML = decisions.map(d => {
     const pending=d.outcome_status==='pending',price=d.department==='pricing',review=d.priceReview;
     if(price&&pending)pricing.set(d.id,review);
-    const eligible=pending&&(!price||review?.eligible);
+    if(preview&&pending&&d.department==='sales_meta'&&/^[a-f0-9]{64}$/.test(d.salesReview?.fingerprint||''))sales.set(d.id,d.salesReview.fingerprint);
+    const valid=pending&&(!preview||price||sales.has(d.id));
+    const eligible=valid&&(!price||review?.eligible);
     const quote=review ? [review.link,review.checkedAt?new Date(review.checkedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'',review.reason].filter(Boolean).join(' · ') : '';
     return `<tr data-approval-record="${esc(d.id)}">
     <td>${esc(d.agent_name)}</td><td><code>${esc(products.find(p=>p.id===d.reference_id)?.name||d.reference_id)}</code></td>
@@ -92,7 +96,7 @@ async function loadErp() {
     <td>${esc(decisionLabel(d))}</td><td>
       ${price&&pending?'<label><input type="checkbox" data-erp-select="'+esc(d.id)+'" '+(eligible?'':'disabled')+'> Selecionar cotação</label>':''}
       <button type="button" class="btn btn-sm btn-success" ${eligible?'':'disabled'} data-eval="approved" data-id="${esc(d.id)}">Aprovar</button>
-      <button type="button" class="btn btn-sm btn-danger" ${pending?'':'disabled'} data-eval="rejected" data-id="${esc(d.id)}">Rejeitar</button>
+      <button type="button" class="btn btn-sm btn-danger" ${valid?'':'disabled'} data-eval="rejected" data-id="${esc(d.id)}">Rejeitar</button>
     </td></tr>`;
   }).join('');
 }
@@ -111,7 +115,8 @@ document.addEventListener('click', e => {
   }
   if(ev&&confirm('Confirmar a decisão deste registro?')){
     const id=ev.dataset.id,review=pricing.get(id);
-    return postErp({action:'evaluate_decision',id,outcome_status:ev.dataset.eval,...(review?{fingerprint:review.fingerprint,confirmed:true}:{})});
+    if(preview&&!review&&!sales.has(id))return showMsg('Atualize a decisão exata antes de confirmar.',false);
+    return postErp({action:'evaluate_decision',id,outcome_status:ev.dataset.eval,...(review?{fingerprint:review.fingerprint,confirmed:true}:preview?{fingerprint:sales.get(id),confirmed:true}:{})});
   }
 });
 $('erp-refresh')?.addEventListener('click', loadErp);

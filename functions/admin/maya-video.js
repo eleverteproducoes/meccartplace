@@ -1,3 +1,5 @@
+import { hasHumanCreativeReceipt } from '../../lib/publication-human.js';
+import { humanPublicationRequired } from '../../lib/human-publication-policy.js';
 import { guardedCreative, LINK_GATE_ERROR, LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
 import { approvedCreative, ensureTeam, saveManualCreative } from '../../lib/ai-team.js';
 import { mayaVideoCatalog, synthesizeMayaAudio } from '../../lib/maya-video.js';
@@ -29,9 +31,9 @@ export async function onRequestGet({ request, env }) {
     const row = exporting
       ? await approvedCreative(db, id, Number(url.searchParams.get('version')))
       : await db.prepare('SELECT * FROM ai_creatives WHERE id=?').bind(id).first();
-    if (!row) return fail('Aprove a versão atual e confirme a cotação antes de exportar.', 409);
-    if(exporting&&url.origin===LINK_GUARD_PREVIEW&&!await guardedCreative(db,row))return fail(LINK_GATE_ERROR,409);
-    const material = decodeRow(row);
+    if (!row || exporting&&humanPublicationRequired(env,request)&&!await hasHumanCreativeReceipt(db,row)) return fail('Aprove a versão atual e confirme a cotação antes de exportar.', 409);
+    if(exporting&&humanPublicationRequired(env,request)&&!await guardedCreative(db,row))return fail(LINK_GATE_ERROR,409);
+    const material = {...decodeRow(row),...(humanPublicationRequired(env,request)?{humanReceipt:await hasHumanCreativeReceipt(db,row)}:{})};
     const product = products.find(p => p.id === material.productId);
     if (!material.plan || !product) return fail('Montagem indisponível.', 409);
     if (exporting && (!product.offer || !material.priceLabel || material.priceLabel !== money(product.offer.amount)

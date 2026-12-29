@@ -9,14 +9,14 @@ import { cloudPriceReview, ensureCloudPriceReview } from '../../lib/cloud-price-
 
 const headers = { 'Cache-Control': 'no-store' };
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ env,request }) {
   const db = env.TRAFFIC_DB;
   try {
     const [site, monitor] = await Promise.all([readSite(db), state(db), ensureMarketing(db), ensureTeam(db)]);
     const reviewReady = Promise.all([ensureCloudPriceReview(db), ensureReferenceAudit(db)]).then(() => true, () => false);
     const now = Date.now();
     const [checks, campaigns, decisions, references] = await Promise.all([
-      inspectVisibleOffers(db, site, now, monitor),
+      inspectVisibleOffers(db, site, now, monitor,{requireOfficialIdentity:request?.url?new URL(request.url).origin==='https://feature-control-theme.meccartplace.pages.dev':undefined}),
       db.prepare('SELECT target,name,status,created FROM marketing_campaigns ORDER BY created DESC').all(),
       db.prepare(`SELECT json_extract(CASE WHEN json_valid(p.payload_json) THEN p.payload_json END,'$.productId') AS product_id,
         p.title,p.status,p.created_at,r.verdict,r.summary

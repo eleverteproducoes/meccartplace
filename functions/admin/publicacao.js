@@ -14,7 +14,7 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="/assets/team.css">
 <link rel="stylesheet" href="/assets/publish-room.css">${modern?'<link rel="stylesheet" href="/assets/publication-channels.css"><script type="module" src="/assets/publication-channels.js"></script>':''}
 <script src="/assets/admin-theme.js"></script>
-<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script>':''}
+<script src="/assets/publish-room.js" defer></script>${modern?'<script type="module" src="/assets/review-publication-ui.js"></script><link rel="stylesheet" href="/assets/publication-timeline.css"><script type="module" src="/assets/publication-timeline-ui.js"></script><link rel="stylesheet" href="/assets/site-release-ui.css"><script type="module" src="/assets/site-release-ui.js"></script>':''}
 ${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPreview:modern})}<main>
 <header class="page-header">
   <div>
@@ -28,14 +28,20 @@ ${modern?editorialStyles:''}</head><body>${sidebar('/admin/publicacao',{socialPr
   </div>`}
 </header>
 ${modern?editorialRoute('publication'):''}
-${workspaceLinks([...(modern?[['decisoes-publicacao','Materiais para liberar'],['canais-publicacao','Publicar por canal'],['historico-publicacao','Histórico de versões']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']],modern?{primary:3}:{})}
+${workspaceLinks([...(modern?[['site-releases','Aplicação no site'],['decisoes-publicacao','Materiais para liberar'],['canais-publicacao','Publicar por canal'],['historico-publicacao','Histórico de versões']]:[]),['editar-criativo', 'Editor e prévia'], ['resultado-publicacao', 'Simulação'], ['agendamentos', 'Agendamentos']],modern?{primary:4}:{})}
 
-${modern?`<section class="card panel" id="decisoes-publicacao">
+${modern?`<section class="card panel" id="site-releases" aria-labelledby="site-release-title">
+ <div class="panel-header"><div><h2 id="site-release-title">Fila de aplicação do site</h2><p class="hint">Salvar rascunho, aprovar a versão e publicar são decisões separadas. Acompanhe também a preparação das tarefas posteriores. Somente no Preview.</p></div>
+ <button type="button" id="site-release-refresh" class="btn btn-outline-secondary">Atualizar versões</button></div>
+ <div class="actions"><a class="btn btn-outline-secondary" href="/admin/editor#catalogo">Voltar ao Editor</a><a class="btn btn-outline-secondary" id="site-release-all" href="/admin/publicacao#site-releases" hidden>Ver todos os registros</a></div>
+ <p id="site-release-status" role="status">Consultando versões…</p><div id="site-release-list"></div>
+ </section>
+`:''}${modern?`<section class="card panel" id="decisoes-publicacao">
  <div class="panel-header"><div><h2>Decisões de revisão</h2><p class="hint">Use apenas a versão que continua aprovada. Se a revisão mudar, a liberação também muda.</p></div>
   <button type="button" id="pub-decisions-refresh" class="btn btn-outline-secondary">Atualizar decisões</button></div>
  <details class="pub-decision-row route-options">
-  <summary>Status da vitrine Preview</summary>
-  <p class="hint">A vitrine recebe apenas a versão aprovada, com o link conferido.</p>
+  <summary>Status e histórico da vitrine Preview</summary>
+  <p class="hint">A automação prepara materiais; somente confirmação humana explícita publica no Preview. Solicitações antigas não entram no ar automaticamente.</p>
   <ul id="pub-auto-status" class="hint"></ul>
  </details>
  <p role="status" class="hint" id="pub-decisions-status">Carregando decisões…</p>
@@ -193,7 +199,7 @@ ${modern?`<section class="card panel" id="historico-publicacao">
       <button ${modern?'aria-hidden="true" tabindex="-1"':''} id="pub-copy-caption" type="button" class="btn btn-outline-secondary">Copiar legenda aprovada</button>
       <button ${modern?'aria-hidden="true" tabindex="-1"':''} id="pub-copy-whatsapp" type="button" class="btn btn-outline-success">${modern?'Copiar versão aprovada p/ WhatsApp':'Copiar disparo WhatsApp'}</button>
     </div>
-    <p class="hint">Salvar uma edição exige nova aprovação no Estúdio da Maya. A exportação usa a versão salva.</p>
+    <p class="hint">Salvar uma edição exige nova aprovação no Estúdio da Maya. A exportação usa a versão salva.</p>${modern?'<p id="pub-human-receipt" role="status" class="hint">Conferindo recibo humano…</p><a id="pub-human-review" class="btn btn-outline-secondary" href="/admin/criativos#criativos-salvos" hidden>Revisar versão exata no Estúdio</a>':''}
     <details class="card panel mt-3" aria-labelledby="pub-handoff-title">
       <summary id="pub-handoff-title">Exportação manual do criativo 9:16</summary>
       <button id="pub-handoff-prepare" type="button" class="btn btn-outline-primary">Preparar versão aprovada</button>

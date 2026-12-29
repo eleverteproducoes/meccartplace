@@ -9,6 +9,7 @@ const status = $('maya-video-status');
 const productSelect = $('maya-video-product');
 const sceneList = $('maya-video-scenes');
 const audioElement = $('maya-video-audio');
+const humanPreview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const money = amount => (amount / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const labels = { official:'Monitor oficial', manual:'Conferência manual', magalu:'Magalu', facebook:'Facebook / Meta', mercadolivre:'Mercado Livre' };
@@ -116,8 +117,9 @@ function updateControls() {
   $('maya-video-fields').disabled = busy || !product?.images.length;
   productSelect.disabled = busy;
   $('maya-video-tts').disabled = busy || dirty || !material?.plan.narration || !tts;
-  $('maya-video-export').disabled = busy || dirty || !['approved', 'published'].includes(material?.status);
-  $('maya-video-approve').disabled = busy || dirty || !product?.offer || material?.status !== 'pending_review';
+  $('maya-video-export').disabled = busy || dirty || !['approved', 'published'].includes(material?.status)||(humanPreview&&material?.humanReceipt!==true);
+  $('maya-video-approve').disabled = busy || dirty || !product?.offer || !(material?.status==='pending_review'||humanPreview&&material?.status==='approved'&&material?.humanReceipt!==true);
+  if(humanPreview)$('maya-video-approve').textContent=material?.status==='approved'&&material?.humanReceipt!==true?'Reaprovar versão salva':'Aprovar versão salva';
   $('maya-video-play').disabled = busy || !product?.images.length || !images.size;
   $('maya-video-add').disabled = busy || !product?.images.length || sceneList.children.length >= 5;
   $('maya-video-remove').disabled = busy || !product?.images.length || sceneList.children.length <= 2;
@@ -156,6 +158,7 @@ async function openProduct(id, existing = null) {
   if (product.images.length) setPlan(existing?.plan || defaultPlan('flash'));
   tell(!product.images.length ? 'Cadastre uma foto deste anúncio na Biblioteca para montar o vídeo.'
     : !check ? 'O rascunho pode ser salvo. Registre uma cotação recente para liberar a exportação.'
+    : existing&&humanPreview&&existing.status==='approved'&&existing.humanReceipt!==true?'Aprovação antiga sem recibo humano. Reconfirme a versão salva antes de exportar.'
     : existing ? 'Versão carregada. ' + (tts ? '' : 'Narração por API não configurada.') : 'Pronto para editar.');
   redraw();
   if (product.images.length) {
@@ -203,11 +206,18 @@ form.onsubmit = event => {
 };
 
 $('maya-video-approve').onclick = () => operation(async () => {
+  const preview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+  if(preview&&!confirm('Aprovar a versão salva deste vídeo? Nenhum envio será feito.'))return;
   const response = await fetch('/admin/team-data?scope=creatives', { method:'POST',
     headers:{ 'Content-Type':'application/json' },
-    body:JSON.stringify({ action:'creative_status', id: material.id, version:material.version, status:'approved' }),
+    body:JSON.stringify({ action:'creative_status', id: material.id, version:material.version, status:'approved',...(preview?{confirmed:true}:{}) }),
   });
   if (!response.ok) throw Error((await response.json()).error || 'Falha ao aprovar.');
+  if(preview){
+   const result=await response.json(),approved=result.creatives?.find(c=>c.id===material.id&&c.status==='approved'&&c.humanReceipt===true);
+   if(!approved)throw Error('Recibo humano não confirmado. Atualize antes de exportar.');
+   material.version=approved.updated_at;material.humanReceipt=true;
+  }
   material.status = 'approved';
   document.dispatchEvent(new Event('maya-video-saved'));
   tell('Versão aprovada. Confira a oferta e exporte o vídeo.');
@@ -317,6 +327,7 @@ async function encodeVideo(plan, facts, loaded, audio) {
 }
 
 $('maya-video-export').onclick = () => operation(async () => {
+  if(humanPreview&&material?.humanReceipt!==true)throw Error('Reconfirme a versão salva antes de exportar.');
   const plan = material.plan;
   if (plan.narration && !audioBlob) throw Error('Gere a narração desta versão antes de exportar.');
   const audio = needsAudio(plan) ? new AudioContext() : null;

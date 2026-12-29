@@ -9,6 +9,7 @@ const rawFocus = query.get('produto') || '';
 const focusProduct = document.getElementById('offer-desk-context') && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(rawFocus) ? rawFocus : '';
 if (focusProduct && query.get('origem')==='acoes') document.getElementById('offer-desk-context').hidden=false;
 if (focusProduct) document.getElementById('offer-clear-focus').hidden=false;
+const officialQueue=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const SOURCE_LABELS = {
@@ -170,6 +171,7 @@ function renderCompare(offers) {
     urlInput.className = 'form-control';
     urlInput.placeholder = 'Link HTTPS do anúncio para comparar';
     urlInput.maxLength=500;
+    if(officialQueue)urlInput.required=true;
     urlInput.setAttribute('aria-label','Link HTTPS do anúncio para comparar');
     priceInput.setAttribute('aria-label','Preço do produto sem frete');
 
@@ -182,10 +184,11 @@ function renderCompare(offers) {
     const submitBtn = document.createElement('button');
     submitBtn.type = 'submit';
     submitBtn.className = 'btn btn-primary';
-    submitBtn.textContent = 'Registrar preço';
+    submitBtn.textContent = officialQueue?'Registrar comparação (outra oferta)':'Registrar preço';
 
     const msg = document.createElement('span');
     msg.className = 'hint';
+    if(officialQueue)msg.textContent='Apenas outra URL de anúncio. Cotação do link publicado deve passar pela Fila de Hoje.';
 
     form.append(srcSelect, priceInput, urlInput, noteInput, submitBtn, msg);
     form.addEventListener('submit', async (ev) => {
@@ -236,6 +239,11 @@ function renderCompare(offers) {
     compareButton.textContent='Comparar com frete';
     compareButton.onclick=()=>document.dispatchEvent(new CustomEvent('compare-product',{detail:item.id}));
     card.append(form,historyButton,compareButton);
+    if(officialQueue){
+      const queueLink=document.createElement('a');
+      queueLink.className='btn btn-outline-primary mt-2';queueLink.href='/admin/aprovacoes#fila-hoje';
+      queueLink.textContent='Conferir oferta da vitrine';card.append(queueLink);
+    }
     if (focusProduct && document.getElementById('fontes-alternativas')) {
       const alternate=document.createElement('a');
       alternate.className='btn btn-outline-secondary mt-2';

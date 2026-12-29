@@ -1,0 +1,266 @@
+// Read-only Pages/D1/Worker preflight and postflight. Never changes settings, schema,
+// deploys, pushes Git, or retries uncertain writes. Tests inject fake transport and clock.
+import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { preview } from './stage-preview.mjs';
+
+const SHA=/^[a-f0-9]{40}$/;
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+// API examples contain HTTPS URLs; also accept the exact bare Pages hostname if returned.
+// No prefix/suffix, credentials, ports, path or query matching.
+const aliasHost=new URL(preview.alias).hostname;
+const aliasMatches=value=>value===preview.alias||value===preview.alias+'/'||value===aliasHost;
+const error=message=>{throw Error(message);};
+const success=d=>d?.latest_stage?.name==='deploy'&&d.latest_stage.status==='success'&&d.is_skipped!==true;
+const metadata=d=>d?.deployment_trigger?.metadata;
+function unwrap(envelope){
+  if(envelope?.success!==true||!envelope.result)error('Cloudflare não confirmou a leitura.');
+  return envelope.result;
+}
+function validBinding(config,id){
+  const list=config?.d1_databases;
+  return list&&Object.keys(list).length===1&&list[preview.binding]?.id===id;
+}
+export function validatePreviewProject(projectEnvelope){
+  const project=unwrap(projectEnvelope), source=project?.source?.config;
+  if(project.name!==preview.project||project.subdomain!==preview.project+'.pages.dev'||project.production_branch!==preview.productionBranch||
+      project.source?.type!=='github'||[source?.owner,source?.repo_name].join('/').toLowerCase()!==preview.repository||
+      source.production_branch!==preview.productionBranch||source.production_deployments_enabled!==false||source.preview_deployment_setting!=='none'||
+      !['public','./public'].includes(project.build_config?.destination_dir)||
+      !validBinding(project.deployment_configs?.preview,preview.databaseId)||!validBinding(project.deployment_configs?.production,preview.productionDatabaseId))
+    error('Projeto, repositório, main, builds automáticos, pasta public ou TRAFFIC_DB divergentes. Deploy bloqueado.');
+  const production=project.canonical_deployment;
+  if(!UUID.test(production?.id||'')||production.environment!=='production'||production.project_name!==preview.project||
+      metadata(production)?.branch!==preview.productionBranch||!SHA.test(metadata(production)?.commit_hash||'')||metadata(production)?.commit_dirty!==false||!success(production)||production.uses_functions!==true)
+    error('Implantação canônica de produção/main não confirmada.');
+  return {production:{id:production.id,commit:metadata(production).commit_hash}};
+}
+
+export function validatePreviewDeployment(deploymentsEnvelope){
+  const deployments=unwrap(deploymentsEnvelope);
+  if(!Array.isArray(deployments))error('Lista de implantações Preview inválida.');
+  // Never infer current deployment from latest/first/idle rows; only the exact alias.
+  const candidates=deployments.filter(d=>Array.isArray(d?.aliases)&&d.aliases.some(aliasMatches));
+  if(candidates.length!==1)error('Alias atual do Preview não identificado univocamente.');
+  const current=candidates[0], meta=metadata(current);
+  if(!UUID.test(current.id||'')||current.environment!=='preview'||current.project_name!==preview.project||
+      meta?.branch!==preview.deployBranch||!SHA.test(meta?.commit_hash||'')||meta?.commit_dirty!==false||!success(current)||current.uses_functions!==true)
+    error('Alias não aponta para implantação Preview válida, com Functions.');
+  return {id:current.id,commit:meta.commit_hash,dirty:meta.commit_dirty,alias:preview.alias};
+}
+export function validateApproval({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId}={}){
+  if(!['pre','post'].includes(phase)||!SHA.test(commit||'')||!preview.sourceBranches.includes(sourceBranch)||
+      !UUID.test(productionDeploymentId||'')||!UUID.test(previewDeploymentId||'')||productionDeploymentId===previewDeploymentId)
+    error('Exige ramo fonte autorizado, SHA completo e IDs distintos aprovados de produção canônica e Preview.');
+}
+export function validatePreviewRelease({project,deployments,phase='inspect',commit,sourceBranch,productionDeploymentId,previewDeploymentId}){
+  if(phase!=='inspect')validateApproval({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId});
+  const {production}=validatePreviewProject(project), current=validatePreviewDeployment(deployments);
+  if(production.id===current.id)error('Isolamento inválido; produção e Preview não podem compartilhar a implantação.');
+  if(phase!=='inspect'&&production.id!==productionDeploymentId)error('A produção canônica mudou; não continue.');
+  if(phase==='pre'){
+    if(current.id!==previewDeploymentId)error('O Preview atual mudou; revise a nova base antes de publicar.');
+    if(current.commit===commit)error('SHA já presente no alias. Valide o resultado existente, não publique novamente.');
+  }
+  if(phase==='post'&&(current.id===previewDeploymentId||current.commit!==commit||current.dirty!==false))
+    error('Novo SHA limpo ainda não confirmado no alias. Consulte Cloudflare; não repita o deploy.');
+  return {ok:true,phase,project:preview.project,sourceBranch:sourceBranch??null,deployBranch:preview.deployBranch,
+    databaseId:preview.databaseId,production,current:{id:current.id,commit:current.commit,alias:current.alias},
+    ...(phase==='inspect'?{}:{authorizedCommit:commit,previousPreview:previewDeploymentId})};
+}
+
+// All filenames are explicit; a missing reviewed migration blocks rollout. The ERP
+// prerequisite is shared SQL installed on Preview; this does not access production D1.
+export const rolloutMigrations=Object.freeze([
+ '001-foundation.sql','002-traffic-sources-preview.sql','003-price-collection-preview.sql','production-erp-price-review.sql','004-browser-manual-preview.sql',
+ '005-site-release-preview.sql','006-publication-human-preview.sql','007-official-price-review-preview.sql',
+ '008-site-release-guard-preview.sql','009-site-release-outbox-preview.sql','010-human-link-audit-preview.sql',
+ '011-administrative-receipts-preview.sql','012-publication-action-receipts-preview.sql',
+ '013-browser-manual-verified-preview.sql','014-official-price-identity-preview.sql',
+ '015-transaction-invariants-preview.sql','016-human-publication-receipt-immutability-preview.sql',
+]);
+export const workerName='meccartplace-automation-preview';
+export const quietMs=20*60*1000;
+const sqlName=/^[a-z][a-z0-9_]*$/;
+const tokenSQL=sql=>typeof sql==='string'?(sql.match(/--[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:[^"]|"")*"|[a-zA-Z0-9_]+|<=|>=|<>|!=|==|\|\||[^\s]/g)||[])
+ .filter(x=>!x.startsWith('--')&&!x.startsWith('/*')).map(x=>x.startsWith("'")||x.startsWith('"')?x:x.toLowerCase()):[];
+// sqlite_master omits IF NOT EXISTS and may change whitespace; preserve quoted
+// literals and all other tokens. Compare actual DDL, not just trigger names.
+export function normalizeDDL(sql){
+ const tokens=tokenSQL(sql);
+ const prefix=tokens[0]==='create'&&tokens[1]==='unique'?3:2;
+ if(tokens.slice(prefix,prefix+3).join(' ')==='if not exists')tokens.splice(prefix,3);
+ if(tokens.at(-1)===';')tokens.pop();
+ return tokens.join(' ');
+}
+export function rolloutManifest(){
+ const manifest=new Map();
+ for(const file of rolloutMigrations){
+  let text;
+  try{text=readFileSync(new URL('../infra/'+file,import.meta.url),'utf8').replace(/^[ \t]*--.*$/gm,'');}
+  catch{error('Migration local obrigatória ausente: '+file+'. Sem deploy.');}
+  // 001 has one known seed, intentionally not executed or compared.
+  if(file==='001-foundation.sql'){
+   const seed=/^INSERT OR IGNORE INTO automation_state\(id\) VALUES\(1\);\s*$/m;
+   if(!seed.test(text))error('Fundação local divergente. Sem deploy.');
+   text=text.replace(seed,'');
+  }
+  // Reviewed migrations are DDL-only; trigger bodies have indented SQL and
+  // terminate before the next top-level CREATE. Refuse unsupported changes.
+  const matches=[...text.matchAll(/^CREATE\s+(?:UNIQUE\s+)?(TABLE|TRIGGER|INDEX)\s+IF NOT EXISTS\s+([a-z0-9_]+)\b/gim)];
+  if(!matches.length||text.slice(0,matches[0].index).trim())error('Manifesto de migration não reconhecido: '+file+'.');
+  for(let i=0;i<matches.length;i++){
+   const m=matches[i],sql=text.slice(m.index,matches[i+1]?.index??text.length).trim();
+   const type=m[1].toLowerCase(),name=m[2];
+   if(!sqlName.test(name)||manifest.has(name)||!sql.endsWith(';')||/^(?:ALTER|DROP|INSERT|UPDATE|DELETE|PRAGMA|REPLACE)\b/im.test(sql.substring(sql.indexOf('\n')+1)))
+     error('DDL local divergente: '+file+'. Pause e revise.');
+   manifest.set(name,{type,name,sql:normalizeDDL(sql),file});
+  }
+ }
+ return manifest;
+}
+const criticalTables=['site_versions','seo_guides','offer_price_sources','offer_price_history','decision_logs','affiliate_release_links','browser_manual_checks',
+ 'ai_creatives','ai_creative_approvals','ai_proposals','marketing_campaigns','catalog_brand_selection','catalog_product_selection','catalog_selection_decisions','ai_creative_requests','ai_creative_request_items','ai_messages',
+ 'publication_timeline_sent','publication_review_receipts','creative_publications','instagram_feed_attempts'];
+// Known original runtime triggers, reviewed in the repo. New/unknown triggers
+// on protected tables need human review; never accept a silent-extra-insert guard.
+const runtimeTriggers=new Map([['site_publication_audit','site_versions'],
+ ...['campaign_pace_guard_insert','campaign_pace_guard_status','campaign_pace_count_insert','campaign_pace_count_update'].map(n=>[n,'marketing_campaigns']),
+ ...['review_exact_index_insert_v2','review_exact_index_update_v2','review_exact_index_delete_v1',
+ 'publication_timeline_proposal_insert_v1','publication_timeline_proposal_update_v1','publication_timeline_proposal_delete_v1'].map(n=>[n,'ai_proposals']),
+ ...['publication_timeline_studio_insert_v1','publication_timeline_studio_update_v1','publication_timeline_studio_delete_v1'].map(n=>[n,'ai_creatives'])]);
+const listSQL=names=>[...names].map(n=>{if(!sqlName.test(n))error('Identificador SQL inesperado.');return "'"+n+"'"}).join(',');
+export function rolloutSchemaSQL(manifest=rolloutManifest()){
+ const names=manifest.keys(),tables=[...manifest.values()].filter(r=>r.type==='table').map(r=>r.name);
+ return "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN ("+listSQL(names)+") OR (type='trigger' AND tbl_name IN ("+listSQL(new Set([...tables,...criticalTables]))+")) ORDER BY name LIMIT 256";
+}
+const healthSQL=`SELECT CAST(strftime('%s','now') AS INTEGER)*1000 AS checkedAt,
+ (SELECT checked FROM job_heartbeat WHERE id=1) AS heartbeat,
+ (SELECT COUNT(*) FROM job_rules WHERE lock_until>CAST(strftime('%s','now') AS INTEGER)*1000) AS activeLocks,
+ (SELECT COUNT(*) FROM transaction_invariants) AS invariantRows,
+ (SELECT COUNT(*) FROM transaction_mutation_counts) AS mutationRows`;
+export function validateRolloutSchema(rows,manifest=rolloutManifest()){
+ if(!Array.isArray(rows)||rows.length>=256)error('Schema D1 Preview indisponível ou incompleto.');
+ const map=new Map();
+ for(const r of rows){
+  if(!r||!sqlName.test(r.name)||map.has(r.name))error('Schema D1 Preview inválido.');
+  map.set(r.name,r);
+ }
+ for(const [name,expected] of manifest){
+  const actual=map.get(name);
+  if(actual?.type!==expected.type||normalizeDDL(actual.sql)!==expected.sql)error('Migration Preview pendente ou divergente: '+expected.file+' / '+name+'. Sem deploy.');
+ }
+ for(const r of rows)if(r.type==='trigger'&&!manifest.has(r.name)&&(runtimeTriggers.get(r.name)!==r.tbl_name||['transaction_invariants','transaction_mutation_counts'].includes(r.tbl_name)))
+  error('Gatilho adicional não revisado no D1 Preview: '+r.name+'. Sem deploy.');
+ return {objects:manifest.size,fingerprint:createHash('sha256').update(JSON.stringify([...rows].sort((a,b)=>a.name.localeCompare(b.name)).map(r=>[r.type,r.name,r.tbl_name,normalizeDDL(r.sql)]))).digest('hex'),through:'016'};
+}
+export function validateWorkerPause(deploymentEnvelope,versionEnvelope,scheduleEnvelope){
+ const deployments=unwrap(deploymentEnvelope).deployments,dep=deployments?.[0];
+ if(!Array.isArray(deployments)||!UUID.test(dep?.id||'')||!Array.isArray(dep.versions)||dep.versions.length!==1||dep.versions[0]?.percentage!==100||
+  !UUID.test(dep.versions[0]?.version_id||''))error('Versão ativa única do Worker Preview não confirmada. Sem deploy.');
+ const v=unwrap(versionEnvelope),r=v.resources,bindings=r?.bindings,script=r?.script;
+ if(v.id!==dep.versions[0].version_id||!Array.isArray(bindings)||!Array.isArray(script?.handlers)||script.handlers.join(',')!=='scheduled'||
+  (script.named_handlers!==undefined&&(!Array.isArray(script.named_handlers)||script.named_handlers.length!==0)))
+  error('Worker Preview não comprovado como exclusivamente agendado. Sem deploy.');
+ if(bindings.some(b=>!b||!['d1','plain_text','secret_text','json'].includes(b.type)))error('Worker Preview contém ligação não revisada. Sem deploy.');
+ const d1=bindings.filter(b=>b.type==='d1');
+ if(d1.length!==1||d1[0].name!==preview.binding||(d1[0].database_id??d1[0].id)!==preview.databaseId||
+  (d1[0].database_id!==undefined&&d1[0].id!==undefined&&d1[0].database_id!==d1[0].id))
+  error('Worker Preview vinculado a banco inesperado. Sem deploy.');
+ const schedules=unwrap(scheduleEnvelope).schedules;
+ if(!Array.isArray(schedules)||schedules.length!==0)error('Pause os Cron Triggers do Worker Preview no Cloudflare e valide novamente. Sem deploy.');
+ return {name:workerName,deploymentId:dep.id,versionId:v.id,cronCount:0,scheduledOnly:true,databaseId:preview.databaseId};
+}
+const validateHealth=(rows,now)=>{
+ const r=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+ if(!r||!Number.isSafeInteger(r.checkedAt)||Math.abs(r.checkedAt-now)>120000||
+  !Number.isSafeInteger(r.heartbeat)||r.heartbeat<=0||r.heartbeat>r.checkedAt+1000||
+  !Number.isSafeInteger(r.activeLocks)||r.activeLocks<0||r.invariantRows!==0||r.mutationRows!==0)
+  error('Sinal do Worker ou marcadores transacionais do D1 Preview não confirmados. Sem deploy.');
+ return r;
+};
+export function requireQuiet(first,last){
+ if(first.worker.versionId!==last.worker.versionId||first.worker.deploymentId!==last.worker.deploymentId||
+ first.schema.fingerprint!==last.schema.fingerprint||first.health.heartbeat!==last.health.heartbeat||
+ last.health.checkedAt-first.health.checkedAt<quietMs-1000||last.health.checkedAt-last.health.heartbeat<quietMs-1000||last.health.activeLocks!==0||
+ first.pages.production.id!==last.pages.production.id||first.pages.production.commit!==last.pages.production.commit||
+ first.pages.current.id!==last.pages.current.id||first.pages.current.commit!==last.pages.current.commit)
+ error('Pausa quieta de 20 min, schema e versões não confirmados. Confira o Worker Preview e repita a validação, não o deploy.');
+ return {verified:true,observedMs:last.health.checkedAt-first.health.checkedAt,lastHeartbeat:last.health.heartbeat,activeLocks:0,checkedAt:last.health.checkedAt};
+}
+
+// Official endpoints: GET Pages + Worker metadata, D1 POST /query with only
+// constant SELECT statements (D1 Read permission). Never accept caller SQL.
+export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.fetch,clock=Date.now,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ const phase=input?.phase;
+ if(phase!=='inspect')validateApproval(input);
+ if(!/^[a-f0-9]{32}$/i.test(accountId||'')||typeof token!=='string'||token.trim()!==token||!token||/[\r\n]/.test(token))
+  error('Preflight remoto exige CLOUDFLARE_ACCOUNT_ID e credencial temporária MECCARTPLACE_PREFLIGHT_TOKEN (Pages Read, D1 Read, Workers Scripts Read).');
+ const base='https://api.cloudflare.com/client/v4/accounts/'+accountId;
+ const call=async(path,sql)=>{
+  try{
+   const response=await fetcher(base+path,{method:sql?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(20000),
+    headers:{Authorization:'Bearer '+token,Accept:'application/json','Cache-Control':'no-cache',...(sql?{'Content-Type':'application/json'}:{})},...(sql?{body:JSON.stringify({sql})}:{})});
+   if(!response.ok)error('Falha HTTP.');
+   return await response.json();
+  }catch{error('Não foi possível obter a leitura segura do Cloudflare. Verifique acesso e conectividade.');}
+ };
+ const pagesBase='/pages/projects/'+preview.project;
+ const pages=async()=>{
+  const project=await call(pagesBase);validatePreviewProject(project);
+  const deployments=await call(pagesBase+'/deployments?env=preview&page=1&per_page=100');
+  return validatePreviewRelease({...input,project,deployments});
+ };
+ // Inspect remains Pages-only so the owner can identify the current deployment
+ // before migrations. It is never accepted as rollout authorization.
+ if(phase==='inspect')return {...await pages(),rolloutReady:false};
+ const manifest=rolloutManifest();
+ const d1Base='/d1/database/'+preview.databaseId,wBase='/workers/scripts/'+workerName;
+ const d1Read=async sql=>{
+  const list=unwrap(await call(d1Base+'/query',sql)),r=Array.isArray(list)&&list.length===1?list[0]:null;
+  if(r?.success!==true||r.meta?.changed_db!==false||r.meta?.changes!==0||r.meta?.rows_written!==0||r.meta?.served_by_primary!==true||!Array.isArray(r.results))
+   error('Leitura SQL Preview não confirmada como somente leitura. Sem deploy.');
+  return r.results;
+ };
+ const snapshot=async()=>{
+  const pageState=await pages();
+  const schedule=await call(wBase+'/schedules');
+  if(!Array.isArray(unwrap(schedule).schedules)||unwrap(schedule).schedules.length!==0)
+   error('Pause os Cron Triggers do Worker Preview no Cloudflare e valide novamente. Sem deploy.');
+  const deployments=await call(wBase+'/deployments?max_items=1'),versions=unwrap(deployments).deployments?.[0]?.versions;
+  if(!Array.isArray(versions)||versions.length!==1||!UUID.test(versions[0]?.version_id||''))error('Versão ativa única do Worker Preview não confirmada. Sem deploy.');
+  const worker=validateWorkerPause(deployments,await call(wBase+'/versions/'+versions[0].version_id),schedule);
+  const database=unwrap(await call(d1Base));
+  if((database.uuid??database.id)!==preview.databaseId||database.name!==preview.database||(database.uuid!==undefined&&database.id!==undefined&&database.uuid!==database.id))error('Banco Preview não confirmado. Sem deploy.');
+  const schema=validateRolloutSchema(await d1Read(rolloutSchemaSQL(manifest)),manifest);
+  const health=validateHealth(await d1Read(healthSQL),clock());
+  // Recheck the active deployment and schedule after the D1 reads; never use
+  // a pause result observed before a concurrent version/configuration change.
+  const workerAfter=unwrap(await call(wBase+'/deployments?max_items=1')).deployments?.[0];
+  if(workerAfter?.id!==worker.deploymentId||!Array.isArray(workerAfter.versions)||workerAfter.versions.length!==1||
+    workerAfter.versions[0]?.version_id!==worker.versionId||workerAfter.versions[0]?.percentage!==100)
+   error('Worker Preview mudou durante a leitura. Sem deploy.');
+  const schedulesAfter=unwrap(await call(wBase+'/schedules')).schedules;
+  if(!Array.isArray(schedulesAfter)||schedulesAfter.length!==0)error('Cron do Worker Preview mudou durante a leitura. Sem deploy.');
+  return {pages:pageState,worker,schema,health};
+ };
+ const first=await snapshot();
+ if(phase==='post'){
+  if(first.health.activeLocks!==0||first.health.checkedAt-first.health.heartbeat<quietMs-1000)error('Worker Preview voltou a executar. Não repita o deploy; confira Cloudflare.');
+  return {...first.pages,rolloutReady:true,worker:first.worker,schema:first.schema,quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
+ }
+ await wait(quietMs+1000);
+ const last=await snapshot(),quiet=requireQuiet(first,last);
+ return {...last.pages,rolloutReady:true,worker:last.worker,schema:last.schema,quiet};
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+  const [phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId,...extra]=process.argv.slice(2);
+  try{
+    if(extra.length||!['inspect','pre','post'].includes(phase)||phase==='inspect'&&process.argv.length!==3)error('Use inspect, pre ou post com os parâmetros autorizados.');
+    const result=await runPreviewCheck({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId},
+      {accountId:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.MECCARTPLACE_PREFLIGHT_TOKEN});
+    console.log(JSON.stringify(result));
+  }catch(e){console.error(e.message);process.exitCode=1;}
+}

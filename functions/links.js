@@ -1,4 +1,8 @@
+import { manualCommercialGuard } from '../lib/manual-price-identity.js';
 import { automaticVitrine, vitrinePreviewOrigin } from '../lib/automatic-publication.js';
+import { humanPublicationRequired } from '../lib/human-publication-policy.js';
+import { exactPriceReceiptSql,receiptBoundOfficialOffers,currentOfficialIdentityOffers } from '../lib/price-publication-receipts.js';
+import { officialSnapshot } from '../lib/agent-policy.js';
 import { readSite } from '../lib/site.js';
 import { campaignId } from '../assets/marketing-model.js';
 import { internalTrafficHref, trafficContext } from '../assets/traffic-source.js';
@@ -15,6 +19,7 @@ const fmtPrice = cents => (Number(cents) / 100).toLocaleString('pt-BR', { style:
 
 export async function onRequestGet({ env,request }) {
   const db = env.TRAFFIC_DB;
+  const receiptRequired=humanPublicationRequired(env,request);
   const source=request?trafficContext(request.url):null;
   const internal=href=>source?internalTrafficHref(href,request.url,source):href;
   let site = { fields: {}, products: [] };
@@ -34,9 +39,16 @@ export async function onRequestGet({ env,request }) {
     try {
       const since = Date.now() - 30 * 86400 * 1000;
       const hist = await db
-        .prepare("SELECT h.product_id, h.affiliate_link AS reference_url, h.amount, h.checked_at, s.source FROM offer_price_history h JOIN offer_price_sources s USING(observation_id) WHERE h.checked_at >= ? AND s.reference_url=h.affiliate_link AND s.source IN ('official','manual','mercadolivre','magalu','facebook') AND h.amount BETWEEN 1 AND 100000000 ORDER BY h.checked_at DESC,h.observation_id DESC")
+        .prepare(`SELECT h.product_id, h.affiliate_link AS reference_url, h.amount, h.checked_at, s.source FROM offer_price_history h JOIN offer_price_sources s USING(observation_id) WHERE h.checked_at >= ? AND s.reference_url=h.affiliate_link AND s.source IN ('official','manual','mercadolivre','magalu','facebook') AND h.amount BETWEEN 1 AND 100000000 ${receiptRequired?'AND '+exactPriceReceiptSql+' AND '+await manualCommercialGuard(db):''} ORDER BY h.checked_at DESC,h.observation_id DESC`)
         .bind(since)
         .all();
+      let observedOfficial={},admittedOfficial={};
+      if(receiptRequired){
+        const monitor=await db.prepare('SELECT * FROM automation_state WHERE id=1').first().catch(()=>null);
+        observedOfficial=Object.fromEntries(Object.entries(officialSnapshot(monitor)).map(([id,o])=>[id,{...o,checkedAt:monitor.finished}]));
+        admittedOfficial=await receiptBoundOfficialOffers(db,observedOfficial,site.products,Date.now()).catch(()=>({}));
+        observedOfficial=await currentOfficialIdentityOffers(db,observedOfficial,site.products,Date.now()).catch(()=>({}));
+      }
       const grouped = new Map();
       for (const row of hist.results || []) {
         if (!grouped.has(row.product_id)) grouped.set(row.product_id, []);
@@ -49,7 +61,13 @@ export async function onRequestGet({ env,request }) {
         const rows = list.filter(r => r.reference_url === prod.link && Number.isSafeInteger(r.checked_at) && r.checked_at<=now);
         const latest = rows[0];
         if (!latest || (now - latest.checked_at) >= (latest.source==='official'?3600000:86400000)) continue;
-        const amounts = rows.map(r => Number(r.amount)).filter(n => Number.isFinite(n) && n > 0);
+        if(receiptRequired){
+          const official=observedOfficial[pid];
+          if(latest.source==='official'&&admittedOfficial[pid]?.checkedAt!==latest.checked_at)continue;
+          if(official?.link===prod.link&&Math.round(official.price*100)!==latest.amount)continue;
+        }
+        // Never mix historical unbound official rows into commercial price comparisons.
+        const amounts = rows.filter(r=>!receiptRequired||r.source!=='official'||admittedOfficial[pid]?.checkedAt===r.checked_at).map(r => Number(r.amount)).filter(n => Number.isFinite(n) && n > 0);
         if (!amounts.length) continue;
         const min30 = Math.min(...amounts);
         const prev = amounts.slice(1);

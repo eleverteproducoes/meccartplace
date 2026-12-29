@@ -13,6 +13,11 @@ import { agentNames, decisionImpact, decisionResult, impactNames, matchesDecisio
   let loading = false;
   let data = { messages: [], agents: [], proposals: [] };
   const filters = ['chat-agent', 'chat-impact', 'chat-state'];
+  // Preview-only deep link. A missing proposal never selects a different record.
+  const preview = location.origin === 'https://feature-control-theme.meccartplace.pages.dev';
+  const requested = preview ? new URLSearchParams(location.search).get('proposta') : null;
+  const exactId = typeof requested === 'string' && requested.length > 0 && requested.length <= 128 && !/[\u0000-\u001f\u007f]/.test(requested) ? requested : null;
+  let focusedExact = false;
   const clock = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
   const name = id => agentNames[id] || id || 'Conselho';
   const badge = text => el('span', 'decision-pill', text);
@@ -37,6 +42,10 @@ import { agentNames, decisionImpact, decisionResult, impactNames, matchesDecisio
 
   function card(row, message) {
     const item = el('article', 'decision-card');
+    if (!message && exactId && row.id === exactId) {
+      item.dataset.councilExact = 'true'; item.tabIndex = -1;
+      item.append(el('p', 'hint', 'Deliberação selecionada · ID ' + exactId));
+    }
     const meta = el('div', 'decision-meta');
     meta.append(badge(`${name(message?.from_agent || row.author_id)} → ${name(message?.to_agent || 'council')}`),
       badge(impactNames[decisionImpact(row)]),
@@ -91,6 +100,20 @@ import { agentNames, decisionImpact, decisionResult, impactNames, matchesDecisio
     replace('chat-applied', applied, 'Nenhuma alteração aplicada nos filtros atuais.');
     replace('chat-decisions', history, 'Nenhuma deliberação nos filtros atuais.');
     replace('chat-feed', messages, 'Nenhuma mensagem nos filtros atuais.');
+    const exactStatus = $('council-exact-status');
+    if (exactStatus && requested !== null) {
+      exactStatus.hidden = false;
+      const target = document.querySelector('[data-council-exact="true"]');
+      const recorded = exactId && data.proposals.some(row => row.id === exactId);
+      exactStatus.textContent = target
+        ? 'Deliberação exata identificada. Consulte o estado registrado; não é autorização de publicação.'
+        : recorded ? 'A deliberação selecionada está fora dos filtros atuais. Limpe os filtros para encontrá-la.'
+        : 'A deliberação exata não está na consulta recente. Nenhum outro registro foi selecionado.';
+      if (target && !focusedExact) {
+        focusedExact = true;
+        target.focus({preventScroll:true}); target.scrollIntoView({block:'center'});
+      }
+    }
   }
 
   function render(next) {
@@ -112,6 +135,10 @@ import { agentNames, decisionImpact, decisionResult, impactNames, matchesDecisio
       window.adminFeedback.set('chat-status', '');
     } catch (e) {
       window.adminFeedback.set('chat-status', e.message);
+      if (requested !== null && $('council-exact-status')) {
+        $('council-exact-status').hidden=false;
+        $('council-exact-status').textContent='Não foi possível confirmar a deliberação exata; nenhum registro foi selecionado.';
+      }
     } finally {
       loading = false;
       clearSkeleton();

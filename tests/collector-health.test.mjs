@@ -163,7 +163,9 @@ test('read health includes verified manual and official historic exact offers wi
  sql.prepare("UPDATE automation_state SET status='error',finished=?,offers='{}' WHERE id=1").run(now);
  const r=await getHealth({env,request:new Request(PREVIEW+'/admin/collection-health')});
  assert.equal(r.status,200);const data=await r.json();
- assert.equal(data.counts.over12h,2);assert.equal(data.counts.over24h,1);assert.equal(data.counts.never,1);
+ assert.equal(data.counts.over12h,1);assert.equal(data.counts.over24h,1);assert.equal(data.counts.never,1);
+ assert.equal(data.items.find(p=>p.id===second.id).checkedAt,null,'legacy monitor history is observation only in Preview');
+ const legacy=await readCollectionHealth(d,now);assert.equal(legacy.items.find(p=>p.id===second.id).checkedAt,now-13*hour);
  for(const route of [ofertas,approvals]){
   const html=await (await route({request:new Request(PREVIEW+(route===ofertas?'/admin/ofertas':'/admin/aprovacoes?aba=erp#erp-decisions-tab'))})).text();
   assert.match(html,/Saúde da coleta de preços/);assert.match(html,/collection-health\.js/);

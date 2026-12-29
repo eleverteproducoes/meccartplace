@@ -1,13 +1,31 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {timingSafeEqual} from 'node:crypto';
+import {onRequest as auth} from '../functions/admin/_middleware.js';
+import {approveExistingVitrine as rawApprove} from '../lib/automatic-publication.js';
+import {appendHumanProposalReceipt} from '../lib/publication-human.js';
+const actor='admin-session:'+'a'.repeat(64);
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { ensureMarketing } from '../lib/marketing.js';
-import { confirmReleaseLink, guardedCampaign, LINK_GUARD_PREVIEW } from '../lib/affiliate-link-guard.js';
+import { confirmReleaseLink, releaseSettings, guardedCampaign, LINK_GUARD_PREVIEW } from '../lib/affiliate-link-guard.js';
 import { choosePublicationRows, reviewCampaignId } from '../lib/review-publication-choice.js';
 import { prepareReviewPublication, readReviewPublications } from '../lib/review-publication.js';
 import { onRequestPost } from '../functions/admin/review-publication.js';
 import { onRequestGet as sala } from '../functions/admin/publicacao.js';
 
+if(!crypto.subtle.timingSafeEqual)Object.defineProperty(crypto.subtle,'timingSafeEqual',{configurable:true,value:(a,b)=>timingSafeEqual(Buffer.from(a),Buffer.from(b))});
+async function signed(db,fn){
+ const env={TRAFFIC_DB:db,ADMIN_PASSWORD:'fixture-review-publication-password-123'};
+ const login=await auth({request:new Request(LINK_GUARD_PREVIEW+'/admin/login',{method:'POST',headers:{Origin:LINK_GUARD_PREVIEW},body:new URLSearchParams({password:env.ADMIN_PASSWORD})}),env,data:{},next(){throw Error('login')}});
+ assert.equal(login.status,303);
+ const request=new Request(LINK_GUARD_PREVIEW+'/admin/review-publication',{method:'POST',headers:{Cookie:login.headers.get('Set-Cookie').split(';')[0],Origin:LINK_GUARD_PREVIEW,'Content-Type':'application/json'},body:'{}'});
+ const data={};let result;
+ await auth({request,env,data,next:async()=>{result=await fn({request,data});return Response.json({});}});
+ return result;
+}
+const signedApprove=(db,opts)=>signed(db,context=>rawApprove(db,{...opts,...context}));
+const signedRecord=(db,id,version,opts)=>signed(db,context=>prepareReviewPublication(db,id,version,{...opts,...context,record:true}));
 const now=Date.now();
 const product={id:'lattafa-asad',name:'Asad 100 ml',category:'Perfumes',description:'Lattafa Asad original EDP',visible:true,link:'https://meli.la/TestAsad123'};
 const caption='Publicidade | Podemos receber comissão pelo link de afiliado.';
@@ -22,20 +40,25 @@ async function fixture(){
   async all(){return /^\s*(SELECT|WITH)\b/i.test(q)?{results:sql.prepare(q).all(...p)}:o.run();}};return o;},
   async batch(stmts){const result=[];for(const s of stmts)result.push(await s.all());return result;}};
  sql.exec(`CREATE TABLE site_versions (revision INTEGER PRIMARY KEY,content TEXT);
-   CREATE TABLE ai_proposals(id TEXT PRIMARY KEY,kind,created_at,title,status,payload_json);
+   CREATE TABLE ai_proposals(id TEXT PRIMARY KEY,kind,created_at,title,status,payload_json,votes_json,author_id);
    CREATE TABLE ai_creatives(id TEXT PRIMARY KEY,title TEXT,status TEXT,updated_at INTEGER,product_id TEXT,campaign_id TEXT,
     format TEXT,story_headline TEXT,story_cta TEXT,caption TEXT,image_url TEXT,price_label TEXT,reel_script_json TEXT)`);
+ sql.exec(readFileSync('infra/006-publication-human-preview.sql','utf8'));
+ sql.exec(readFileSync('infra/012-publication-action-receipts-preview.sql','utf8'));sql.exec(readFileSync('infra/015-transaction-invariants-preview.sql','utf8'));sql.exec(readFileSync('infra/016-human-publication-receipt-immutability-preview.sql','utf8'));
  sql.prepare('INSERT INTO site_versions VALUES (?,?)').run(1,JSON.stringify({fields:{},products:[product]}));
  await ensureMarketing(db);
+ const attest=async id=>{const row=sql.prepare('SELECT * FROM ai_proposals WHERE id=?').get(id);if(!['applied','reviewed'].includes(row.status))return;
+ await db.batch(await appendHumanProposalReceipt(db,[db.prepare('UPDATE ai_proposals SET status=status WHERE id=?').bind(id)],row,actor,row.status));};
  const add=async(r,create=false)=>{
-  sql.prepare('INSERT INTO ai_proposals VALUES (?,?,?,?,?,?)').run(r.id,r.kind,r.created_at,r.title,r.status,r.payload_json);
+  sql.prepare('INSERT INTO ai_proposals(id,kind,created_at,title,status,payload_json) VALUES (?,?,?,?,?,?)').run(r.id,r.kind,r.created_at,r.title,r.status,r.payload_json);
+  await attest(r.id);
   if(create){const id=await reviewCampaignId(r);
    sql.prepare('INSERT INTO marketing_campaigns VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .run(id,r.title,'instagram','social','planned','2026-12-14',caption,product.id,now,now,1);}
  };
- return {db,sql,add};
+ return {db,sql,add,attest};
 }
-const confirm=(db,at=now)=>confirmReleaseLink(db,{scope:'catalog',productId:product.id,link:product.link,confirmed:true,
+const confirm=async(db,at=now)=>confirmReleaseLink(db,{observation:(await releaseSettings(db,at)).products.find(x=>x.id===product.id).observation,scope:'catalog',productId:product.id,link:product.link,confirmed:true,
  listing:'https://produto.mercadolivre.com.br/MLB-123456789-asad'},{now:at});
 test('Sala follows the current reviewed version, checks the link, and keeps earlier manual history',async()=>{
  const {db,sql,add}=await fixture();
@@ -47,9 +70,10 @@ test('Sala follows the current reviewed version, checks the link, and keeps earl
  ({items}=await readReviewPublications(db,now));
  assert.equal(items[0].state,'ready');
  const v1=items[0].version;
+ assert.equal(await prepareReviewPublication(db,old.id,v1,{now,record:true,actor}),null);
  assert.deepEqual(await prepareReviewPublication(db,old.id,v1,{now}),{caption,url:product.link,channel:'instagram'});
- assert.deepEqual(await prepareReviewPublication(db,old.id,v1,{now,record:true}),{ok:true});
- assert.deepEqual(await prepareReviewPublication(db,old.id,v1,{now,record:true}),{ok:true});
+ assert.deepEqual(await signedRecord(db,old.id,v1,{now}),{ok:true});
+ assert.deepEqual(await signedRecord(db,old.id,v1,{now}),{ok:true});
  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM publication_review_receipts').get().n,1);
  assert.equal(sql.prepare('SELECT status FROM marketing_campaigns').get().status,'planned');
  await add(fresh,true);
@@ -63,11 +87,11 @@ test('Sala follows the current reviewed version, checks the link, and keeps earl
  assert.equal(await prepareReviewPublication(db,old.id,v1,{now}),null);
 });
 test('a different caption or a fingerprint from before approval cannot be released',async()=>{
- const {db,sql,add}=await fixture();
+ const {db,sql,add,attest}=await fixture();
  await add(fresh,true);
  await confirm(db);
  const v1=(await readReviewPublications(db,now)).items[0].version;
- sql.prepare("UPDATE ai_proposals SET status='applied' WHERE id=?").run(fresh.id);
+ sql.prepare("UPDATE ai_proposals SET status='applied' WHERE id=?").run(fresh.id);await attest(fresh.id);
  assert.equal(await prepareReviewPublication(db,fresh.id,v1,{now}),null);
  const v2=(await readReviewPublications(db,now)).items[0].version;
  assert.ok(await prepareReviewPublication(db,fresh.id,v2,{now}));
@@ -98,7 +122,7 @@ test('Preview Vitrine is not retrospective and checks pace, seller, exact link a
  const {ensureBrandSelection}=await import('../lib/brand-selection.js');
  const {ensureCampaignPace}=await import('../lib/campaign-pace.js');
  const {publicationFingerprint}=await import('../lib/review-publication.js');
- const {db,sql,add}=await fixture();
+ const {db,sql,add,attest}=await fixture();
  // D1 batches are atomic; mirror that for this integration path.
  const batch=db.batch.bind(db);
  db.batch=async statements=>{sql.exec('SAVEPOINT d1');try{const result=await batch(statements);sql.exec('RELEASE d1');return result;}
@@ -119,29 +143,34 @@ test('Preview Vitrine is not retrospective and checks pace, seller, exact link a
  sql.prepare('UPDATE ai_proposals SET payload_json=? WHERE id=?').run(rich.payload_json,fresh.id);
  const decision=db.prepare("UPDATE ai_proposals SET status='applied' WHERE id=? AND status='awaiting_review'").bind(fresh.id);
  await db.batch(appendAutomaticPublication(db,[decision],rich,true,now));
- assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM automatic_vitrine_reviews').get().n,1);
- // An unrelated campaign already uses the only slot.
+ assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM automatic_vitrine_reviews').get().n,0);
+ // A legacy pending job is never picked up by the Worker or renewed on a failed explicit publish.
+ sql.prepare('INSERT INTO automatic_vitrine_reviews(proposal_id,created_at,payload,title,approved_at) VALUES(?,?,?,?,?)').run(fresh.id,fresh.created_at,rich.payload_json,fresh.title,now-1);
+ assert.throws(()=>sql.prepare('UPDATE automatic_vitrine_reviews SET live_at=? WHERE proposal_id=?').run(now,fresh.id),/VITRINE_HUMAN_RECEIPT_REQUIRED/);
+ assert.throws(()=>sql.prepare('INSERT INTO automatic_vitrine_reviews(proposal_id,created_at,payload,title,approved_at,live_at) VALUES(?,?,?,?,?,?)').run('forged',1,'{}','Fake',now,now),/VITRINE_HUMAN_RECEIPT_REQUIRED/);
+ await attest(fresh.id);
+ const version=await publicationFingerprint({...rich,status:'applied'});
+ const explicit=()=>signedApprove(db,{id:fresh.id,version,url:product.link,now,actor});
  sql.prepare("UPDATE marketing_campaigns SET status='active' WHERE id=?").run(await reviewCampaignId(old));
  assert.equal(await tickAutomaticVitrine(db,{now}),0);
- assert.match(sql.prepare('SELECT reason FROM automatic_vitrine_reviews').get().reason,/limite de campanhas ativas/);
+ assert.equal(await explicit(),null);
  assert.equal(sql.prepare('SELECT live_at FROM automatic_vitrine_reviews').get().live_at,null);
  assert.deepEqual(await automaticVitrine(db,{now}),[]);
  sql.prepare("UPDATE marketing_campaigns SET status='finished' WHERE id=?").run(await reviewCampaignId(old));
- assert.equal(await tickAutomaticVitrine(db,{now}),0);
- assert.match(sql.prepare('SELECT reason FROM automatic_vitrine_reviews').get().reason,/7 dias/);
+ assert.equal(await explicit(),null);
  sql.exec("UPDATE campaign_pace_launches SET at_ms=1");
  sql.prepare("UPDATE catalog_product_selection SET listing=? WHERE id='lattafa-asad'").run(listing+'0');
- assert.equal(await tickAutomaticVitrine(db,{now}),0);
- assert.match(sql.prepare('SELECT reason FROM automatic_vitrine_reviews').get().reason,/vendedor aprovado/);
+ assert.equal(await explicit(),null);
  sql.prepare("UPDATE catalog_product_selection SET listing=? WHERE id='lattafa-asad'").run(listing);
- assert.equal(await tickAutomaticVitrine(db,{now}),1);
+ assert.equal(await tickAutomaticVitrine(db,{now}),0);
+ assert.deepEqual(await explicit(),{published:true});
  assert.deepEqual(await automaticVitrine(db,{now}),[{title:fresh.title,caption,url:product.link}]);
  assert.equal(await tickAutomaticVitrine(db,{now}),0);
- assert.equal(await approveExistingVitrine(db,{id:fresh.id,version:await publicationFingerprint({...rich,status:'applied'}),url:product.link,now}),null);
+ assert.equal(await explicit(),null);
  sql.exec("UPDATE affiliate_release_links SET listing='https://produto.mercadolivre.com.br/MLB-987654321'");
  assert.deepEqual(await automaticVitrine(db,{now}),[]);
- await confirm(db);
- assert.equal((await automaticVitrine(db,{now})).length,1);
+ assert.equal(await confirm(db,now+1),true);
+ assert.equal((await automaticVitrine(db,{now:now+1})).length,1);
  await add({...fresh,id:'og-'+'c'.repeat(32),created_at:3});
  assert.deepEqual(await automaticVitrine(db,{now}),[]);
 });
@@ -158,10 +187,23 @@ test('existing reviewed campaign requires explicit approval with the exact desti
   .run(product.link,'https://produto.mercadolivre.com.br/MLB-123456789');
  assert.equal(await confirm(db),true);
  const version=await publicationFingerprint(old);
- assert.equal(await approveExistingVitrine(db,{id:old.id,version,url:'https://meli.la/Wrong123',now}),null);
+ assert.equal(await rawApprove(db,{id:old.id,version,url:product.link,now,actor}),null);
+ assert.equal(await signedApprove(db,{id:old.id,version,url:'https://meli.la/Wrong123',now,actor}),null);
  assert.deepEqual(await automaticVitrine(db,{now}),[]);
- assert.deepEqual(await approveExistingVitrine(db,{id:old.id,version,url:product.link,now}),{published:true});
+ assert.deepEqual(await signedApprove(db,{id:old.id,version,url:product.link,now,actor}),{published:true});
  assert.equal((await automaticVitrine(db,{now})).length,1);
+ const receipt=sql.prepare("SELECT actor,material FROM human_publication_receipts WHERE kind='vitrine' AND subject_id=?").get(old.id);
+ assert.match(receipt.actor,/^admin-session:[a-f0-9]{64}$/);assert.notEqual(receipt.actor,actor);assert.match(receipt.material,/MLB-123456789/);
+ // An already-live historic item is not removed from public display. It
+ // cannot serve another send without its exact human material receipt.
+ assert.throws(()=>sql.prepare("DELETE FROM human_publication_receipts WHERE kind='proposal' AND subject_id=?").run(old.id),/HUMAN_PUBLICATION_RECEIPT_IMMUTABLE/);
+ // Simulate a pre-migration historical row lacking a C3 receipt only in this
+ // isolated fixture, without weakening the deployed immutability guard.
+ sql.exec('DROP TRIGGER human_publication_receipt_no_delete_v1');
+ sql.prepare("DELETE FROM human_publication_receipts WHERE kind='proposal' AND subject_id=?").run(old.id);
+ assert.equal((await automaticVitrine(db,{now})).length,1);
+ assert.equal((await automaticVitrine(db,{now,forRelease:true})).length,0);
+ assert.equal(await prepareReviewPublication(db,old.id,version,{now}),null);
 });
 
 test('automatic publication routes deny production and never contact Instagram on a simulated approval',async()=>{
@@ -180,21 +222,21 @@ test('an existing approved Redmi editorial releases the confirmed Shopee listing
  const {approveExistingVitrine,automaticVitrine}=await import('../lib/automatic-publication.js');
  const {publicationFingerprint}=await import('../lib/review-publication.js');
  const {saveShopeeLinkJob}=await import('../lib/shopee-links.js');
- const {db,sql}=await fixture();
+ const {db,sql,attest}=await fixture();
  const redmi={...product,id:'redmi-buds-6-play',name:'Redmi Buds 6 Play',category:'Eletrônicos',description:'Fones Redmi Buds 6 Play'};
  sql.prepare('INSERT INTO site_versions VALUES (?,?)').run(2,JSON.stringify({fields:{},products:[redmi]}));
  const editorial={...old,id:'og-'+'d'.repeat(32),payload_json:JSON.stringify({productId:redmi.id,caption,link:redmi.link})};
- sql.prepare('INSERT INTO ai_proposals VALUES (?,?,?,?,?,?)').run(editorial.id,editorial.kind,editorial.created_at,editorial.title,editorial.status,editorial.payload_json);
+ sql.prepare('INSERT INTO ai_proposals(id,kind,created_at,title,status,payload_json) VALUES (?,?,?,?,?,?)').run(editorial.id,editorial.kind,editorial.created_at,editorial.title,editorial.status,editorial.payload_json);await attest(editorial.id);
  const id=await reviewCampaignId(editorial);
  sql.prepare('INSERT INTO marketing_campaigns VALUES (?,?,?,?,?,?,?,?,?,?,?)')
   .run(id,'Editorial Redmi','instagram','social','planned','2026-12-14',caption,redmi.id,now,now,1);
  const listing='https://shopee.com.br/product/829660812/23194926424', link='https://s.shopee.com.br/TESTredmi';
  assert.equal(await saveShopeeLinkJob(db,{campaignId:id,origin:listing,manualLink:link,manualLabel:'redmiteste01'},now),true);
  const version=await publicationFingerprint(editorial);
- assert.equal(await approveExistingVitrine(db,{id:editorial.id,version,url:link,now}),null);
- assert.equal(await confirmReleaseLink(db,{scope:'shopee',campaignId:id,productId:redmi.id,link,listing,confirmed:true},{now}),true);
- assert.equal(await approveExistingVitrine(db,{id:editorial.id,version,url:redmi.link,now}),null);
- assert.deepEqual(await approveExistingVitrine(db,{id:editorial.id,version,url:link,now}),{published:true});
+ assert.equal(await signedApprove(db,{id:editorial.id,version,url:link,now,actor}),null);
+ assert.equal(await confirmReleaseLink(db,{scope:'shopee',campaignId:id,productId:redmi.id,link,listing,confirmed:true,observation:(await releaseSettings(db,now)).shopee.find(x=>x.id===id).observation},{now}),true);
+ assert.equal(await signedApprove(db,{id:editorial.id,version,url:redmi.link,now,actor}),null);
+ assert.deepEqual(await signedApprove(db,{id:editorial.id,version,url:link,now,actor}),{published:true});
  assert.deepEqual((await automaticVitrine(db,{now})).map(x=>x.url),[link]);
 });
 
@@ -244,7 +286,7 @@ test('bio Preview shows the single exact affiliate offer; the production bio doe
  const env={TRAFFIC_DB:db};
  const request=new Request(LINK_GUARD_PREVIEW+'/links');
  assert.doesNotMatch(await (await bio({request,env})).text(),/Ver anúncio conferido/);
- assert.deepEqual(await approveExistingVitrine(db,{id:old.id,version:await publicationFingerprint(old),url:product.link,now}),{published:true});
+ assert.deepEqual(await signedApprove(db,{id:old.id,version:await publicationFingerprint(old),url:product.link,now,actor}),{published:true});
  const shown=await (await bio({request,env})).text();
  assert.match(shown,/href="https:\/\/meli\.la\/TestAsad123" target="_blank" rel="noopener sponsored"/);
  const prod=new Request('https://meccartplace.pages.dev/links');
@@ -269,7 +311,7 @@ test('Feed Preview renders a live, reviewed campaign without contacting Meta or 
  const request=new Request(LINK_GUARD_PREVIEW+'/admin/instagram-feed-preview');
  assert.match(await (await feed({request,env})).text(),/Nenhuma campanha orgânica/);
  assert.equal((await feed({request:new Request('https://meccartplace.pages.dev/admin/instagram-feed-preview'),env})).status,404);
- assert.deepEqual(await approveExistingVitrine(db,{id:old.id,version:await publicationFingerprint(old),url:product.link,now}),{published:true});
+ assert.deepEqual(await signedApprove(db,{id:old.id,version:await publicationFingerprint(old),url:product.link,now,actor}),{published:true});
  const preview=await (await feed({request,env})).text();
  assert.match(preview,/@meccartplace/);assert.ok(preview.includes('/assets/instagram-card-v1.jpg'));
  assert.match(preview,/toque no link da bio/);assert.match(preview,/https:\/\/meli\.la\/TestAsad123/);

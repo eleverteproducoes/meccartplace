@@ -1,3 +1,4 @@
+import {humanPublicationRequired} from '../../lib/human-publication-policy.js';
 import { ensureBrandSelection, selectionHolds, SELECTION_REVIEW } from '../../lib/brand-selection.js';
 import { readSite } from '../../lib/site.js';
 import { LINK_GATE_ERROR, LINK_GUARD_PREVIEW } from '../../lib/affiliate-link-guard.js';
@@ -11,7 +12,7 @@ export async function onRequestGet({env,request}){
  const id=url.searchParams.get('id')||'';
  if(!/^story-reel-c-[a-f0-9]{24}(?:-[a-f0-9-]{36})?$/.test(id))return json({error:'Material inválido.'},400);
  try{
-  const material=await approvedCreative(env.TRAFFIC_DB,id,url.origin);
+  const material=await approvedCreative(env.TRAFFIC_DB,id,url.origin,{requireHuman:humanPublicationRequired(env,request)});
   return material?json({material}):json({error:url.origin===LINK_GUARD_PREVIEW?LINK_GATE_ERROR+' Use a versão aprovada para a mesma loja.':'Aprove o material e confira se a campanha e o produto continuam válidos.'},409);
  }catch{return json({error:'Material indisponível.'},503);}
 }

@@ -107,7 +107,10 @@
     renderBenchmarks(data);
     const list = $('cr-list');
     list.replaceChildren();
-    const items = data.creatives || [];
+    let items=data.creatives||[];
+    const q=new URLSearchParams(location.search), exact=location.origin==='https://feature-control-theme.meccartplace.pages.dev'&&q.has('creative')&&q.has('versao');
+    if(exact){items=items.filter(x=>x.id===q.get('creative')&&String(x.updated_at)===q.get('versao'));if(!items.length){list.append(el('p','hint','A versão solicitada mudou ou está indisponível. Nenhum outro criativo foi aberto.'));return}}
+
     if (!items.length) {
       const empty = el('div', 'admin-empty');
       const pilot = el('button', 'btn btn-outline-primary', 'Gerar piloto Lattafa Asad');
@@ -167,13 +170,19 @@
       capBox.append(el('strong', '', 'Legenda + Aviso de Afiliado'), document.createTextNode(c.caption));
 
       const actions = el('div', 'agent-actions');
-      const appBtn = el('button', 'btn btn-primary', c.status === 'approved' ? 'Marcar publicado' : 'Aprovar');
+      const preview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+      const needsHuman=preview&&c.status==='approved'&&c.humanReceipt!==true;
+      const appBtn = el('button', 'btn btn-primary', needsHuman?'Reaprovar versão exata':c.status === 'approved' ? (preview?'Sala de Publicação':'Marcar publicado') : 'Aprovar');
       appBtn.type = 'button';
       appBtn.disabled = busy || ['published', 'archived', 'paused_offer'].includes(c.status);
-      appBtn.onclick = () => updateStatus(c.id, c.updated_at, c.status === 'approved' ? 'published' : 'approved');
+      appBtn.onclick = () => {
+        if(preview&&c.status==='approved'&&!needsHuman){location.href='/admin/publicacao?creative='+encodeURIComponent(c.id)+'&versao='+encodeURIComponent(c.updated_at)+'#editar-criativo';return;}
+        if(preview&&!confirm((needsHuman?'Reaprovar':'Aprovar')+' esta versão de “'+c.title+'”? Nenhum envio será feito.'))return;
+        updateStatus(c.id, c.updated_at, c.status === 'approved'&&!needsHuman ? 'published' : 'approved');
+      };
 
       const inEditor = Boolean(c.reelScript?.videoPlan);
-      const pubLink = el('a', 'btn btn-outline-primary', inEditor ? 'Editar e exportar vídeo' : 'Simular e exportar');
+      const pubLink = el('a', 'btn btn-outline-primary', preview?(inEditor?'Editar / prévia':'Simular / prévia'):(inEditor ? 'Editar e exportar vídeo' : 'Simular e exportar'));
       pubLink.href = inEditor ? `/admin/criativos?video=${encodeURIComponent(c.id)}#editor-video` : `/admin/publicacao?creative=${encodeURIComponent(c.id)}`;
 
       const winBtn = el('button', 'btn btn-outline-secondary', '★ Marcar Sucesso');
@@ -193,7 +202,7 @@
           updateStatus(c.id,c.updated_at,'archived');
       };
       actions.append(pubLink, winBtn, appBtn, remove);
-      card.append(head, title, info, scriptBox, capBox, actions);
+      card.append(head,title,info);if(needsHuman)card.append(el('p','hint','Aprovação histórica sem recibo da versão atual. Reaprovação humana obrigatória antes de exportar ou publicar.'));card.append(scriptBox,capBox,actions);
       list.append(card);
     }
   }
@@ -208,13 +217,17 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(status==='remove_reference'
           ? {action:'creative_benchmark_remove',id,createdAt:version}
-          : { action: 'creative_status', id, version, status }),
+          : { action: 'creative_status', id, version, status,...(location.origin==='https://feature-control-theme.meccartplace.pages.dev'?{confirmed:true}:{}) }),
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || 'Erro ao atualizar status.');
       busy = false;
+      if(location.origin==='https://feature-control-theme.meccartplace.pages.dev'&&status==='approved'){
+       const url=new URL(location.href),approved=data.creatives?.find(x=>x.id===id&&x.status==='approved'&&x.humanReceipt===true);
+       if(url.searchParams.get('creative')===id&&approved){url.searchParams.set('versao',approved.updated_at);history.replaceState(null,'',url);}
+      }
       render(data);
-      window.adminFeedback.set('cr-status', status==='archived' ? 'Criativo arquivado no painel.' : status==='remove_reference' ? 'Referência excluída.' : status === 'approved' ? 'Criativo aprovado.' : 'Publicação manual registrada.', 'success');
+      window.adminFeedback.set('cr-status', status==='archived' ? 'Criativo arquivado no painel.' : status==='remove_reference' ? 'Referência excluída.' : status === 'approved' ? (location.origin==='https://feature-control-theme.meccartplace.pages.dev'&&(data.creatives||[]).some(x=>x.id===id&&x.humanReceipt===true)?'Recibo humano confirmado. Criativo aprovado, não publicado.':location.origin==='https://feature-control-theme.meccartplace.pages.dev'?'Recibo humano não confirmado. Atualize a lista antes de exportar.':'Criativo aprovado.') : 'Publicação manual registrada.', 'success');
     } catch (e) {
       window.adminFeedback.set('cr-status', e.message, 'error');
     } finally {

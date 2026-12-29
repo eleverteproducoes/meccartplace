@@ -13,10 +13,13 @@ import {scheduledErp} from '../lib/erp-orchestrator.js';
 import { tick } from '../lib/jobs.js';
 import { ensureTeam, stageOrganicEditorial } from '../lib/ai-team.js';
 import { tickTeam } from '../lib/ai-team.js';
+import { drainSiteReleaseOutbox } from '../lib/post-publication-executor.js';
 
 export default {
  async scheduled(event, env, ctx) {
   ctx.waitUntil(tick(env));
+  if(env.MELI_OAUTH_ORIGIN===REVIEW_PREVIEW&&env.REVIEW_DEDUP_PREVIEW==='1')
+   ctx.waitUntil(drainSiteReleaseOutbox(env).catch(()=>console.warn('SITE_RELEASE_OUTBOX_UNAVAILABLE')));
   if(marketRadarEnabled(env)){
    ctx.waitUntil(tickMarketRadar(env).catch(()=>console.warn('MARKET_RADAR_UNAVAILABLE')));
    ctx.waitUntil(tickRoleRadar(env).catch(()=>console.warn('ROLE_RADARS_UNAVAILABLE')));

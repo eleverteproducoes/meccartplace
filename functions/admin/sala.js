@@ -73,7 +73,7 @@ ${preview ? `<section class="card panel" id="fila-de-decisoes">
 </div>
 <section class="card panel" style="margin-top:18px" id="deliberacoes">
   <div class="panel-header"><div><h2>Histórico de deliberações</h2><p class="hint">Votos, pareceres e encaminhamentos.</p></div></div>
-  <div id="chat-decisions" class="decision-feed"></div>
+${preview ? '  <p id="council-exact-status" class="hint" role="status" hidden></p>\n' : ''}  <div id="chat-decisions" class="decision-feed"></div>
 </section>
 </main></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

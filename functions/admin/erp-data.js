@@ -1,7 +1,9 @@
-import {ensurePriceReview,priceReviewRows,decidePriceSelection,validReviewSelection} from '../../lib/erp-price-review.js';
+import {ERP_REVIEW_PREVIEW,ensurePriceReview,priceReviewRows,decidePriceSelection,validReviewSelection} from '../../lib/erp-price-review.js';
 import {ensureErp} from '../../lib/erp.js';
 import {runErpCycle} from '../../lib/erp-orchestrator.js';
 import { readSite } from '../../lib/site.js';
+import {decideSalesMeta} from '../../lib/erp-sales-review.js';
+import {humanDecisionActorFor} from './_middleware.js';
 const respond = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function onRequestGet({ env,request }) {
@@ -16,8 +18,9 @@ export async function onRequestGet({ env,request }) {
   ]);
   const requestedDecision=request?.url?new URL(request.url).searchParams.get('decisao'):null;
   if(requestedDecision!==null&&(!requestedDecision||requestedDecision.length>128))return respond({error:'Decisão inválida.'},400);
-  const decisions=await priceReviewRows(db,site);
-  if(requestedDecision&&!decisions.some(x=>x.id===requestedDecision)){const exact=await priceReviewRows(db,site,Date.now(),requestedDecision);if(!exact.length)return respond({error:'Decisão não encontrada.'},404);decisions.unshift(...exact);}
+  const salesReview=request?.url&&new URL(request.url).origin===ERP_REVIEW_PREVIEW;
+  const decisions=await priceReviewRows(db,site,Date.now(),null,{salesReview,requireOfficialIdentity:salesReview});
+  if(requestedDecision&&!decisions.some(x=>x.id===requestedDecision)){const exact=await priceReviewRows(db,site,Date.now(),requestedDecision,{salesReview,requireOfficialIdentity:salesReview});if(!exact.length)return respond({error:'Decisão não encontrada.'},404);decisions.unshift(...exact);}
   const products = (site?.products || []).filter(p => p.visible).map(p => ({ id: p.id, name: p.name, link: p.link }));
   const sync=(await db.prepare("SELECT source,at_ms,total,state FROM erp_sync").all()).results;
   return respond({ sync, keyConfigured:Boolean(env.SYNC_PRICE_KEY),serverTime:Date.now(), requestedDecision,policies: policies.results, tasks: tasks.results, decisions, products });
@@ -31,22 +34,36 @@ export async function onRequestPost({ env, request, data }) {
   const db = env.TRAFFIC_DB;
   if (!db) return respond({ error: 'Banco indisponivel.' }, 503);
 
-  await ensureErp(db);
+  const preview=new URL(request.url).origin===ERP_REVIEW_PREVIEW;
+  // The retired global approval remains blocked regardless of session or schema.
+  if(!preview)await ensureErp(db);
   if(input?.action==='approve_all_pricing')return respond({error:'Selecione as cotações exatas antes de aprovar. Atualize a página.'},409);
   const selected=input?.action==='approve_selected_pricing';
-  const individual=input?.action==='evaluate_decision'&&typeof input.id==='string'&&
-    (await db.prepare('SELECT department FROM decision_logs WHERE id=?').bind(input.id).first())?.department==='pricing';
+  const evaluation=input?.action==='evaluate_decision';
+  const actor=preview&&(selected||evaluation)?humanDecisionActorFor(data,request,db):data?.erpApprovalActor;
+  if(preview&&(selected||evaluation)&&!actor)return respond({error:'Entre no painel com sua sessão administrativa para decidir.'},403);
+  if(preview&&evaluation&&(typeof input.id!=='string'||!input.id.length||input.id.length>128||!['approved','rejected'].includes(input.outcome_status)))return respond({error:'Confira a ação e os valores.'},400);
+  if(preview)await ensureErp(db);
+  const department=evaluation&&typeof input.id==='string'?(await db.prepare('SELECT department FROM decision_logs WHERE id=?').bind(input.id).first())?.department:null;
+  const individual=department==='pricing';
   if(selected||individual){
-    if(!data?.erpApprovalActor)return respond({error:'Entre no painel com sua sessão administrativa para decidir.'},403);
+    if(!actor)return respond({error:'Entre no painel com sua sessão administrativa para decidir.'},403);
     const selection=selected?input.rows:[{id:input.id,fingerprint:input.fingerprint}];
     const decision=selected?'approved':input.outcome_status;
     if(input.confirmed!==true||!validReviewSelection(selection)||!['approved','rejected'].includes(decision))
       return respond({error:'Confirme os registros selecionados e suas versões.'},400);
     try{
-      const result=await decidePriceSelection(db,selection,{actor:data.erpApprovalActor,decision,exact:individual&&input.review_scope==='exact'});
+      const result=await decidePriceSelection(db,selection,{actor,decision,exact:individual&&input.review_scope==='exact',requireOfficialIdentity:preview});
       return result.status===200?respond({ok:true,...(decision==='approved'?{approved:result.count}:{rejected:result.count})}):
         respond({error:'A cotação, o anúncio, a lista ou a versão mudou. Nenhuma decisão foi aplicada. Atualize a página.'},result.status);
     }catch{return respond({error:'Não foi possível confirmar o lote. Consulte o histórico antes de repetir.'},503);}
+  }
+  if(preview&&evaluation){
+    if(input.confirmed!==true)return respond({error:'Confirme a decisão exata.'},400);
+    try{
+      const status=await decideSalesMeta(db,{id:input.id,fingerprint:input.fingerprint,decision:input.outcome_status,notes:input.feedback_notes,actor});
+      return status===200?respond({ok:true}):respond({error:'Registro ou versão indisponível. Atualize a decisão antes de confirmar.'},status);
+    }catch{return respond({error:'Não foi possível registrar a decisão. Consulte o histórico antes de repetir.'},503);}
   }
   if(input?.action==='cycle')return respond(await runErpCycle(env));
   if(input?.action==='confirm_price')return respond({error:'Use a Conferência rápida na Fila de Hoje; registre a cotação pendente e depois revise a decisão exata.'},409);

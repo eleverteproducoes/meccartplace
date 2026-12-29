@@ -19,6 +19,8 @@ import {cents,today} from './finance-model.js';
  const draftProduct=$('offer-draft-product'),draftPrice=$('offer-draft-price'),draftStatus=$('offer-draft-status');
  let offerDraft=null, linkedProduct=new URLSearchParams(location.search).get('product');
  const historyStatus=$('offer-history-status'),historyList=$('offer-history-list'),historySave=$('offer-history-save');
+ const officialQueue=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+ if(officialQueue)historySave.textContent='Conferir preço na Fila de Hoje';
  const currency=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
  const checkedAt=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
  let history=[],historyRequest=0;
@@ -188,7 +190,7 @@ import {cents,today} from './finance-model.js';
    event.preventDefault();if(busy||submitting||!selectedDrafts.size)return;
    const rows=[...selectedDrafts].map(([id,version])=>({id,version}));
    submitting=save.disabled=cancel.disabled=true;
-   try{if(await load({action:'finish_drafts',rows},'draft-batch-error'))close.close();}
+   try{if(await load({action:'finish_drafts',rows,confirmed:true},'draft-batch-error'))close.close();}
    finally{submitting=save.disabled=cancel.disabled=false;}
   };
  }
@@ -203,7 +205,7 @@ import {cents,today} from './finance-model.js';
  if(prefill?.finish)$('marketing-fields').append(n('p','hint','Ao salvar como Encerrada, a campanha sai dos rascunhos. O histórico, o link e os dados são preservados.'));
  $('marketing-dialog').showModal();
  }
- $('marketing-form').onsubmit=async e=>{e.preventDefault();if(busy)return;const campaign={id:newCampaignId};for(const [k,v] of Object.entries(inputs))campaign[k]=v.value;if(await load({campaign,version:editing?.version||0})){$('marketing-dialog').close();document.dispatchEvent(new Event('marketing-saved'))}};
+ $('marketing-form').onsubmit=async e=>{e.preventDefault();if(busy)return;const campaign={id:newCampaignId};for(const [k,v] of Object.entries(inputs))campaign[k]=v.value;if(await load({campaign,version:editing?.version||0,...(organized?{confirmed:true}:{})})){$('marketing-dialog').close();document.dispatchEvent(new Event('marketing-saved'))}};
  $('marketing-cancel').onclick=()=>{if(!busy)$('marketing-dialog').close()};$('marketing-dialog').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  function clearOfferDraft(){
   offerDraft=null;
@@ -263,6 +265,7 @@ import {cents,today} from './finance-model.js';
  historySave.onclick=async()=>{
   const draft=offerDraft;
   if(!draft||historySave.disabled)return;
+  if(officialQueue){location.href='/admin/aprovacoes#fila-hoje';return;}
   historySave.disabled=true;
   const request=++historyRequest;
   try{

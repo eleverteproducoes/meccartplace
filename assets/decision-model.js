@@ -61,6 +61,8 @@ export function decisionResult(item) {
     return { group: 'draft', label: 'Rascunho de campanha criado' };
   if (item.status === 'voting') return { group: 'voting', label: 'Em votação' };
   if (item.status === 'executive_review') return { group: 'voting', label: 'Aguarda decisão do CEO' };
+  if(item.status==='reviewed'&&item.detail==='Conteúdo aprovado; aguardando aplicação explícita.'&&(catalogChangeKinds.includes(item.kind)||item.kind==='seo_guide'))
+    return {group:'review',label:'Aprovada · aguarda aplicação no site'};
   if (item.status === 'reviewed')
     return catalogChangeKinds.includes(item.kind) ? { group: 'review', label: 'Aguarda aplicação' } : { group: 'manual', label: 'Liberado para uso manual' };
   if (['approved', 'awaiting_review'].includes(item.status))

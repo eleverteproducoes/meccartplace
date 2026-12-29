@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -59,4 +60,29 @@ test('publication timeline UI is only included in Preview',async()=>{
  const page=origin=>sala({request:new Request(origin+'/admin/publicacao')}).text();
  assert.match(await page('https://feature-control-theme.meccartplace.pages.dev'),/id="historico-publicacao"/);
  assert.doesNotMatch(await page('https://meccartplace.pages.dev'),/id="historico-publicacao"/);
+});
+
+test('C4 timeline attributes exact new manual receipt and uncertain Instagram attempt, never historical authorship',async()=>{
+ const {db,sql}=setup();await ensurePublicationTimeline(db);
+ sql.exec(readFileSync('infra/012-publication-action-receipts-preview.sql','utf8'));
+ sql.exec(readFileSync('infra/012-publication-action-receipts-preview.sql','utf8'));
+ sql.exec("CREATE TABLE instagram_feed_attempts(campaign_id TEXT PRIMARY KEY,proposal_id TEXT,fingerprint TEXT,started_at INTEGER,state TEXT,media TEXT)");
+ sql.prepare('INSERT INTO ai_proposals VALUES(?,?,?,?,?,?)').run(old,'organic_editorial','Asad','applied',1000,JSON.stringify(p));
+ const actor='admin-session:'+'a'.repeat(64),fp='b'.repeat(64);
+ const receipt=sql.prepare('INSERT INTO publication_action_receipts VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+ receipt.run('manual_review',old,'current','c-x',fp,actor,4000,'instagram',p.caption,p.link,'https://mercadolivre.com.br/MLB123456');
+ sql.prepare('INSERT INTO publication_timeline_sent VALUES(?,?,?,?,?,?)').run(old,'current',4000,p.caption,p.link,'instagram');
+ sql.prepare('INSERT INTO publication_timeline_sent VALUES(?,?,?,?,?,?)').run(old,'legacy',3000,p.caption,p.link,'instagram');
+ receipt.run('instagram_attempt',old,'new','c-test','c'.repeat(64),actor,5000,'instagram',p.caption,p.link,'https://mercadolivre.com.br/MLB123456');
+ sql.prepare('INSERT INTO instagram_feed_attempts VALUES(?,?,?,?,?,?)').run('c-test',old,'d'.repeat(64),5000,'sending','');
+ const events=(await publicationTimelines(db,old)).events;
+ const verified=events.find(e=>e.id==='send-current');
+ assert.equal(verified.actor,actor.slice(0,26));assert.equal(verified.receiptFingerprint,fp);
+ assert.equal(events.find(e=>e.id==='send-legacy').actor,null);
+ const attempt=events.find(e=>e.event==='attempt');assert.equal(attempt.status,'sending');assert.equal(attempt.providerMedia,'');assert.equal(attempt.actor,actor.slice(0,26));
+ assert.throws(()=>sql.exec("UPDATE publication_action_receipts SET actor='admin-session:changed'"),/MC_PUBLICATION_RECEIPT_IMMUTABLE/);
+ assert.throws(()=>sql.exec('DELETE FROM publication_action_receipts'),/MC_PUBLICATION_RECEIPT_IMMUTABLE/);
+ const oldReceipt=sql.prepare("SELECT * FROM publication_action_receipts WHERE action='manual_review'").get();
+ assert.throws(()=>sql.prepare('INSERT OR REPLACE INTO publication_action_receipts VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(...Object.values(oldReceipt)),/MC_PUBLICATION_RECEIPT_IMMUTABLE/);
+ sql.close();
 });

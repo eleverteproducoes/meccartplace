@@ -1,6 +1,7 @@
 import { channelHref,publicationHref,reviewHref,reviewKey,fixLabel } from './editorial-paths.js';
 const publication=document.getElementById('decisoes-publicacao');
 if(publication){
+ const preview=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
  const focus=reviewKey(new URLSearchParams(location.search).get('revisao'));
  const $=id=>document.getElementById(id);
  const elements=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e;};
@@ -39,20 +40,24 @@ if(publication){
    const actions=elements('div','','actions');
    const extras=elements('div','','actions');
    item.append(elements('h3',row.title),elements('p',kind[row.kind]+' · '+row.reason,'hint'));
-   if(row.state==='ready'){
+   if(preview&&row.reauthorize){
+    const exactHash=row.reviewFingerprint;
+    if(reviewKey(row.id)&&/^[a-f0-9]{64}$/.test(exactHash||''))actions.append(href('Rever aprovação da versão exata','/admin/revisoes?'+new URLSearchParams({id:row.id,exata:'1',versao:exactHash,origem:'publicacao'})+'#propostas','btn btn-primary'));
+    else item.append(elements('p','A versão exata está indisponível. Atualize a fila.','hint'));
+   }else if(row.state==='ready'){
     actions.append(href('Escolher canal de publicação',channelHref(row.id),'btn btn-primary'));
     if(row.kind!=='social_creative'&&!row.autoVisible){
-     const approve=elements('button','Aprovar para vitrine Preview','btn btn-outline-primary');approve.type='button';
+     const approve=elements('button',preview?'Publicar agora na vitrine Preview':'Aprovar para vitrine Preview','btn btn-outline-primary');approve.type='button';
      approve.onclick=async()=>{
       if(busy)return;busy=true;approve.disabled=true;
       try{
        const packet=await request('prepare',row);
-       if(!window.confirm('Publicar automaticamente na vitrine Preview quando as conferências e o ritmo permitirem?\n\nLink conferido: '+packet.url))return;
+       if(!window.confirm((preview?'Publicar esta versão exata agora na vitrine Preview? Não será agendado nem enviado às redes.':'Publicar automaticamente na vitrine Preview quando as conferências e o ritmo permitirem?')+'\n\nLink conferido: '+packet.url))return;
        const response=await fetch('/admin/review-publication',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({action:'approve_vitrine',id:row.id,version:row.version,url:packet.url,confirmed:true})});
        const result=await response.json();
        if(!response.ok)throw Error(result.error||'A versão mudou.');
-       status.textContent=result.published?'Publicada na vitrine Preview.':'Aguardando conferências e limite de campanha. Nada saiu no Instagram.';
+       status.textContent=result.published?'Publicada na vitrine Preview.':preview?'Publicação não confirmada. Nenhuma publicação automática foi agendada.':'Aguardando conferências e limite de campanha. Nada saiu no Instagram.';
       }catch(error){status.textContent=error.message;}
       finally{busy=false;approve.disabled=false;await load(true);}
      };
@@ -62,13 +67,13 @@ if(publication){
     const label=fixLabel(row.fix,location.origin);
     if(label)actions.append(href(label,row.fix,'btn btn-primary'));
    }
-   if(row.review){
+   if(row.review&&!(preview&&row.reauthorize)){
     const label=row.state==='review'?'Abrir esta proposta em Revisões':row.state==='ready'&&row.kind==='social_creative'?
       'Ver versão aprovada e baixar material':'Ver decisão desta versão';
     const primary=!actions.children.length;
     (primary?actions:extras).append(href(label,reviewHref(row.id,{fromPublication:true}),primary?'btn btn-primary':undefined));
    }
-   if(row.review&&!['closed','recorded'].includes(row.state)){
+   if(row.review&&!['closed','recorded'].includes(row.state)&&!(preview&&row.reauthorize)){
     const params=new URLSearchParams({revisao:row.id,versao:row.version});
     actions.append(href('Simular nas redes','/admin/previews-redes?'+params));
    }
@@ -91,7 +96,7 @@ if(publication){
    rows=data.items.map(row=>({...row,autoVisible:data.automatic?.some(entry=>entry.id===row.id&&entry.visible)}));
    if(autoStatus)autoStatus.replaceChildren(...(data.automatic?.length?
     data.automatic.map(entry=>elements('li',entry.title+' · '+(entry.visible?'Visível na vitrine Preview.':entry.reason)))
-    :[elements('li','Nenhuma nova aprovação entrou no teste.')]));
+    :[elements('li',preview?'Nenhuma publicação automática está autorizada.':'Nenhuma nova aprovação entrou no teste.')]));
 
    selection=focus?(rows.find(r=>r.id===focus)?.state||'ready'):(selection||states.find(k=>rows.some(r=>r.state===k))||'ready');
    controls.hidden=false;loaded=true;render();

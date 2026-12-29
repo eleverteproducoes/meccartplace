@@ -1,3 +1,4 @@
+import { humanPublicationRequired } from '../../lib/human-publication-policy.js';
 import { readStoreAutopilot, updateStoreAutopilot } from '../../lib/store-autopilot.js';
 
 const respond = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -10,10 +11,12 @@ export async function onRequestPost({ env, request }) {
   let input;
   try { input = JSON.parse(raw); } catch { return respond({ error: 'Dados inválidos.' }, 400); }
   try {
-    const result = await updateStoreAutopilot(env.TRAFFIC_DB, input);
+    const requireHuman = humanPublicationRequired(env, request);
+    const result = await updateStoreAutopilot(env.TRAFFIC_DB, input, { requireHuman });
+    if (result === 'human_required') return respond({ error: 'Aprovação automática desativada: decisões exigem aprovação humana.' }, 409);
     if (result === 'invalid') return respond({ error: 'Confira os campos da configuração.' }, 400);
     if (result === 'stale') return respond({ error: 'A configuração mudou. Atualize o painel e tente novamente.' }, 409);
-    return respond({ autopilot: await readStoreAutopilot(env.TRAFFIC_DB) });
+    return respond({ autopilot: await readStoreAutopilot(env.TRAFFIC_DB, { requireHuman }) });
   } catch {
     return respond({ error: 'Não foi possível atualizar o piloto automático.' }, 503);
   }

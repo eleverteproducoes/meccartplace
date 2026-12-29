@@ -1,3 +1,4 @@
+import { humanPublicationRequired, PREVIEW_ORIGIN } from '../../lib/human-publication-policy.js';
 import { readSite } from '../../lib/site.js';
 import { initialSite } from '../../lib/defaults.js';
 import { brandValues, loginDefaults } from '../../assets/brand-model.js';
@@ -219,6 +220,22 @@ function securityHeaders(headers, csp) {
 // cannot reproduce the identity of the object passed through Pages context.data.
 const catalogGrants = new WeakMap();
 
+// C1: the human decision context cannot be supplied by a JSON field, Basic
+// authentication, a collector key or an internal caller fabricating an actor.
+// Bind to the signed cookie, the request context and the exact D1 binding.
+const humanDecisionGrants = new WeakMap();
+const decisionPreviewOrigin = PREVIEW_ORIGIN;
+const humanDecisionPaths = new Set(['/admin/review-data','/admin/erp-data','/admin/review-publication','/admin/publication-handoff','/admin/team-data','/admin/instagram-one-click','/admin/brand-selection','/admin/affiliate-link-guard','/admin/browser-manual','/admin/marketing-data','/admin/campaign-pace','/admin/site','/admin/site-release']);
+// C3: no Preview or unknown origin can enter legacy publication/approval routes.
+const protectedMutationPaths=new Set([...humanDecisionPaths,'/admin/autopilot-data','/admin/offer-history','/admin/automation-state','/admin/jobs','/admin/editorial-data','/admin/organic-funnel','/admin/creative-data','/admin/maya-video','/admin/browser-manual','/admin/instagram-publication-permission','/admin/facebook-publication-permission']);
+export function humanDecisionActorFor(data, request, db) {
+  const grant=humanDecisionGrants.get(data?.humanDecisionGrant);
+  return grant && grant.context===data && grant.db===db && grant.url===request?.url &&
+    grant.method===request?.method && grant.expires>Date.now() &&
+    grant.token===readCookie(request, COOKIE_NAME) && data.humanDecisionActor===grant.actor
+    ? grant.actor : null;
+}
+
 export function consumeCatalogGrant(grant, db, id, revision) {
   const decision = catalogGrants.get(grant);
   catalogGrants.delete(grant);
@@ -230,6 +247,17 @@ export async function onRequest({ request, env, next, data }) {
   const url = new URL(request.url);
   const path = url.pathname;
   const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+
+  // Immutable Pages aliases for this project must not fall back to legacy
+  // mutation semantics while bound to Preview D1. Canonical production and
+  // the explicit Preview alias remain the only decision entry points.
+  const decisionPath=path.replace(/\/+$/,'');
+  const canonicalPreview=url.origin===decisionPreviewOrigin;
+  const protectedPath=protectedMutationPaths.has(decisionPath);
+  if (protectedPath&&['POST','PUT','PATCH','DELETE'].includes(request.method)&&
+      ((canonicalPreview&&path!==decisionPath)||(!canonicalPreview&&humanPublicationRequired(env,request)))) {
+    return Response.json({error:'Abra o ambiente canônico para registrar decisões.'},{status:404,headers});
+  }
 
   if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 32) {
     return new Response('Painel ainda não configurado.', { status: 503, headers });
@@ -273,6 +301,28 @@ export async function onRequest({ request, env, next, data }) {
     return new Response(loginPage({ next: path === '/admin/oauth/callback' ? '/admin/infraestrutura' : safeNext(path + url.search), fields, social }), { status: 401, headers });
   }
 
+  // C1: only issue a verified human context on the isolated Preview for
+  // explicit JSON decisions (including legacy DELETE, which the handler blocks).
+  // Keep legacy production and non-decision endpoints unchanged.
+  if (data && url.origin===decisionPreviewOrigin && humanDecisionPaths.has(path)) {
+    delete data.humanDecisionActor;
+    delete data.humanDecisionGrant;
+    if (['POST','PUT','PATCH','DELETE'].includes(request.method) &&
+        request.headers.get('Origin')===url.origin &&
+        request.headers.get('Sec-Fetch-Site')!=='cross-site' &&
+        /^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||'')) {
+      const token=readCookie(request, COOKIE_NAME);
+      const session=await validSessionToken(token,env.ADMIN_PASSWORD);
+      if(session) {
+        const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode('erp-session:'+session.id)));
+        const actor='admin-session:'+Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+        data.humanDecisionActor=actor;
+        data.humanDecisionGrant=Object.freeze({});
+        humanDecisionGrants.set(data.humanDecisionGrant,{context:data,db:env.TRAFFIC_DB,url:request.url,method:request.method,expires:session.exp,token,actor});
+      }
+    }
+  }
+
   // Bind a single confirmed decision to the signed session, never to Basic or a collector key.
   if (data && request.method==='POST' && ['/admin/review-data','/admin/erp-data'].includes(path)) {
     delete data.catalogGrant;
@@ -312,7 +362,11 @@ export async function onRequest({ request, env, next, data }) {
       if(session){const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode('publication-session:'+session.id)));data.publicationApprovalActor='admin-session:'+Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');}
     }
   }
-  const response = await next();
+  let response;
+  try { response = await next(); }
+  finally {
+    if(data?.humanDecisionGrant) humanDecisionGrants.delete(data.humanDecisionGrant);
+  }
   securityHeaders(headers);
   if (response.headers.get('Content-Type')?.includes('text/html')) {
     if (path === '/admin/revisoes') headers.set('Referrer-Policy', 'same-origin');

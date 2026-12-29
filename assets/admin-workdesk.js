@@ -1,3 +1,4 @@
+import {operatorSnapshot} from './operator-snapshot.js';
 const PILOT='lattafa-asad';
 const regions=['desk-review','desk-blocked','desk-changes'];
 const date=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
@@ -56,13 +57,13 @@ if(typeof document!=='undefined'&&get('acoes')){
   }
   wrap.append(table);target.append(wrap);
  }
- async function refresh(){
+ async function refresh(force=false){
   request?.abort();const controller=new AbortController();request=controller;
   const button=get('desk-refresh');button.disabled=true;
   const status=get('desk-status');status.textContent='Consultando a fila…';
   for(const id of regions)get(id).setAttribute('aria-busy','true');
   const fetchJson=async path=>{
-   try{const r=await fetch(path,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});return r.ok?r.json().catch(()=>null):null;}
+   try{if(path==='/admin/operator-data'&&location.origin==='https://feature-control-theme.meccartplace.pages.dev')return await operatorSnapshot({force});const r=await fetch(path,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});return r.ok?r.json().catch(()=>null):null;}
    catch{return null;}
   };
   const [queue,council,changes]=await Promise.all(['/admin/operator-data','/admin/council-action-data','/admin/workdesk-data'].map(fetchJson));
@@ -76,7 +77,7 @@ if(typeof document!=='undefined'&&get('acoes')){
     : 'Algumas evidências não puderam ser consultadas. Os dados exibidos continuam disponíveis.';
   for(const id of regions)get(id).removeAttribute('aria-busy');button.disabled=false;
  }
- get('desk-refresh').addEventListener('click',refresh);
+ get('desk-refresh').addEventListener('click',()=>refresh(true));
  document.addEventListener('admin-workspace-change',e=>{
   document.documentElement.classList.toggle('mc-on-desk',e.detail==='acoes');
  });

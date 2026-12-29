@@ -16,6 +16,13 @@ const viewSwitch=$('review-view-switch');
 const modern=Boolean(viewSwitch);
 const viewButtons=modern?[...viewSwitch.querySelectorAll('[data-review-view]')]:[];
 const query=new URLSearchParams(location.search);
+const exactMode=modern&&location.origin==='https://feature-control-theme.meccartplace.pages.dev'&&Boolean(requested)&&query.get('exata')==='1';
+const expectedVersion=exactMode?query.get('versao'):null;
+const validFingerprint=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const previewDecision=location.origin==='https://feature-control-theme.meccartplace.pages.dev';
+const exactVersionOk=item=>(!previewDecision||(validFingerprint(item.reviewFingerprint)&&validFingerprint(item.reviewDecisionVersion)))&&(!exactMode||(item.id===requested&&
+ (!expectedVersion||item.reviewFingerprint===expectedVersion)));
+const exactHref=item=>'/admin/revisoes?'+new URLSearchParams({id:item.id,exata:'1',...(validFingerprint(item.reviewFingerprint)?{versao:item.reviewFingerprint}:{})})+'#propostas';
 const areaFilters=$('review-area-filters');
 const areas=areaFilters?[...areaFilters.querySelectorAll('[data-area]')]:[];
 let selectedArea=!requested&&modern&&Object.hasOwn(decisionAreas,query.get('area'))?query.get('area'):'';
@@ -135,11 +142,11 @@ function votesBlock(item) {
 }
 
 async function removeProposal(item, button) {
- if(reviewing||loading||!['awaiting_review','approved'].includes(item.status)||!window.confirm('Retirar esta proposta da fila? O registro e os votos permanecem no histórico. Nada será publicado.'))return;
+ if(reviewing||loading||!exactVersionOk(item)||!['awaiting_review','approved'].includes(item.status)||!window.confirm('Retirar esta proposta da fila? O registro e os votos permanecem no histórico. Nada será publicado.'))return;
  reviewing=true;button.disabled=true;button.textContent='Retirando…';$('review-refresh').disabled=true;
  window.adminFeedback.set('review-status','Retirando proposta.','loading');
  try{
-  const response=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'withdraw',id:item.id,expectedStatus:item.status,expectedTitle:item.title,createdAt:Number(item.created_at),reviewFingerprint:item.reviewFingerprint})});
+  const response=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'withdraw',id:item.id,expectedStatus:item.status,expectedTitle:item.title,createdAt:Number(item.created_at),reviewFingerprint:item.reviewFingerprint,...(previewDecision?{reviewDecisionVersion:item.reviewDecisionVersion}:{})})});
   const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||'Falha ao retirar.');
   selectedId=null;await load('Proposta retirada. Histórico e votos preservados.','success');
  }catch(error){window.adminFeedback.set('review-status',error.message,'error');button.disabled=false;button.textContent='Tirar da fila';}
@@ -148,9 +155,38 @@ async function removeProposal(item, button) {
 function withdrawalButton(item){const b=element('button','Tirar da fila','btn btn-outline-danger');b.type='button';b.dataset.intent='withdraw';b.onclick=()=>removeProposal(item,b);return b;}
 
 const autoVitrineKinds=['campaign_draft','organic_editorial'];
+const publicationReceiptKind=item=>['social_creative','social_reply'].includes(item.kind)&&item.status==='reviewed'||autoVitrineKinds.includes(item.kind)&&item.status==='applied';
+function legacyReceipt(item){
+ if(!previewDecision||!publicationReceiptKind(item)||item.humanReceipt===true)return null;
+ const box=element('div',undefined,'review-alert');
+ box.append(element('strong','Aprovação antiga · requer nova confirmação humana'),element('p','O registro histórico permanece. A autorização desta versão deve ser confirmada antes de exportar, copiar ou publicar.'));
+ if(item.humanReceipt!==false||!exactVersionOk(item)){
+  box.append(element('p','Recibo ou versão indisponível. Atualize a fila.'));return box;
+ }
+ const button=element('button','Reaprovar versão exata','btn btn-primary');button.type='button';button.dataset.intent='decision';
+ button.onclick=async()=>{
+  if(reviewing||loading||!exactVersionOk(item)||!confirm('Reaprovar somente esta versão? Nenhuma publicação será realizada.\nRegistro '+item.id+'\nVersão '+item.reviewFingerprint))return;
+  reviewing=true;button.disabled=true;$('review-refresh').disabled=true;
+  try{
+   const response=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'reapprove_publication',id:item.id,reviewFingerprint:item.reviewFingerprint,reviewDecisionVersion:item.reviewDecisionVersion,confirmed:true})});
+   const data=await response.json();
+   if(!response.ok){if(response.status===409)await load();throw Error(data.error||'Não foi possível confirmar o recibo.')}
+   if(data.humanReceipt!==true||data.status!==item.status)throw Error('Recibo da versão não confirmado. Atualize a fila.');
+   await load('Nova aprovação humana registrada. Nenhuma publicação foi enviada.','success');
+  }catch(e){window.adminFeedback.set('review-status',e.message,'error')}
+  finally{reviewing=false;button.disabled=false;$('review-refresh').disabled=false}
+ };
+ box.append(button);return box;
+}
+
 
 async function submit(item, approve, actions, autoVitrine=false) {
-  if (reviewing || loading) return;
+  if (reviewing || loading || !exactVersionOk(item)) return;
+  if(previewDecision){
+    const effect=approve?(catalogChangeKinds.includes(item.kind)||item.kind==='seo_guide'?' Esta ação encaminha a versão exata à fila de aplicação. Não publica no site.':' Apenas revisão; nenhuma postagem nas redes será enviada.'):' A proposta será rejeitada.';
+    if(!confirm('Confirmar decisão da versão identificada '+item.id+'?'+effect))return;
+    autoVitrine=false;
+  }
   reviewing = true;
   $('review-refresh').disabled = true;
   const buttons = actions.querySelectorAll('button');
@@ -160,7 +196,7 @@ async function submit(item, approve, actions, autoVitrine=false) {
     const response = await fetch('/admin/review-data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined, ...(approve && autoVitrine?{autoVitrine:true}:{}), mayaFeedback:actions.closest('article,section')?.querySelector('[data-maya-feedback]')?.value||undefined }),
+      body: JSON.stringify({ id: item.id, approve, revision: item.preview.revision ?? undefined, reviewFingerprint:item.reviewFingerprint ?? undefined,...(previewDecision?{reviewDecisionVersion:item.reviewDecisionVersion}:{}), ...(approve && autoVitrine?{autoVitrine:true}:{}), mayaFeedback:actions.closest('article,section')?.querySelector('[data-maya-feedback]')?.value||undefined }),
     });
     const result = await response.json();
     if (!response.ok) {
@@ -168,7 +204,13 @@ async function submit(item, approve, actions, autoVitrine=false) {
       throw Error(result.error || 'Falha na revisão.');
     }
     const label = result.detail || (approve ? 'Aprovação registrada.' : 'Proposta rejeitada.');
-    if(modern&&approve&&editorialKinds.includes(item.kind)&&['applied','reviewed'].includes(result.status)){
+    if(previewDecision&&approve&&result.release?.id&&validFingerprint(result.release?.fingerprint)&&result.release.status==='approved'){
+      const next=$('review-next-action'); if(next){
+       next.hidden=false;
+       const action=link('Revisar versão aprovada na Sala de Publicação','/admin/publicacao?'+new URLSearchParams({release:result.release.id,versao:result.release.fingerprint})+'#site-releases');action.className='btn btn-primary';
+       next.replaceChildren(element('p','Aprovação registrada: '+item.title+'. Ainda não publicado.'),action);
+      }
+    }else if(modern&&approve&&editorialKinds.includes(item.kind)&&['applied','reviewed'].includes(result.status)){
       const next=$('review-next-action');
       if(next){
        next.hidden=false;
@@ -198,7 +240,7 @@ function versionDiff(differences){
 
 function archiveForm(item){
  const next=item.replacement;
- if(!modern||!item.reviewFingerprint||!next?.fingerprint||!['awaiting_review','approved'].includes(item.status))return null;
+ if(!modern||!exactVersionOk(item)||!validFingerprint(next?.fingerprint)||!validFingerprint(next?.reviewDecisionVersion)||!['awaiting_review','approved'].includes(item.status))return null;
  const box=element('details',undefined,'review-archive');
  box.append(element('summary','Arquivar esta versão anterior'));
  const form=element('form',undefined,'review-archive-form');
@@ -217,7 +259,7 @@ function archiveForm(item){
   btn.disabled=true;reviewing=true;$('review-refresh').disabled=true;status.textContent='Arquivando…';
   try{
    const res=await fetch('/admin/review-data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    action:'archive_version',id:item.id,replacementId:next.id,reason,reviewFingerprint:item.reviewFingerprint,replacementFingerprint:next.fingerprint,
+    action:'archive_version',id:item.id,replacementId:next.id,reason,reviewFingerprint:item.reviewFingerprint,reviewDecisionVersion:item.reviewDecisionVersion,replacementFingerprint:next.fingerprint,replacementDecisionVersion:next.reviewDecisionVersion,
    })});
    const result=await res.json();
    if(!res.ok)throw Error(result.error||'Não foi possível arquivar.');
@@ -233,7 +275,7 @@ function render(item) {
   const preview = item.preview;
   const section = element('article', undefined, 'review-entry decision-card');
   section.tabIndex = -1;
-  section.dataset.focused = String(item.id === requested || Boolean(requested && item.selected_match));
+  section.dataset.focused = String(item.id === requested || Boolean(!exactMode&&requested && item.selected_match));
   const meta = element('div', undefined, 'decision-meta');
   if(modern){
    const area=decisionArea(item),badge=element('span',decisionAreas[area],'decision-pill ops-state');
@@ -245,14 +287,18 @@ function render(item) {
     element('span', preview.result.label, 'decision-pill decision-status'));
   if (item.created_at > 0) meta.append(element('time', clock.format(item.created_at)));
   section.append(meta, element('h3', item.title));
+  if(exactMode||previewDecision){
+   section.append(element('p','Registro exato: '+item.id+' · Versão: '+(validFingerprint(item.reviewFingerprint)?item.reviewFingerprint.slice(0,12):'não confirmada'),'hint'));
+   if(!exactVersionOk(item))section.append(element('p','A versão não corresponde à selecionada ou está sem identificador verificável. Nenhuma ação foi liberada; volte à Central e atualize a fila.','review-alert'));
+  }
   const compact=modern&&view==='pending'&&!historyStatuses.has(item.status);
   const extra=compact?element('details',undefined,'review-comparison review-extra'):section;
   if(compact){
     extra.append(element('summary','Ver detalhes, histórico e votos'));
-    const effect=catalogChangeKinds.includes(item.kind)?'Aplica a alteração na vitrine após a conferência da versão.':
-      autoVitrineKinds.includes(item.kind)?(modern?'Publica na vitrine Preview quando o link, a revisão e o ritmo estiverem em dia. Não envia ao Instagram.':'Cria apenas um rascunho.'):
-      item.kind==='seo_guide'?'Publica o guia na vitrine, não nas redes sociais.':'Libera o material para uso manual. Nada é enviado automaticamente.';
-    section.append(element('p',item.actionable?'Se aprovar: '+effect:'Aprovação indisponível nesta etapa.','review-decision-summary'));
+    const effect=catalogChangeKinds.includes(item.kind)?(previewDecision?'Encaminha a versão exata aprovada à fila de aplicação, sem publicar.':'Aplica a alteração na vitrine após a conferência da versão.'):
+      autoVitrineKinds.includes(item.kind)?(modern&&!exactMode&&!previewDecision?'Publica na vitrine Preview quando o link, a revisão e o ritmo estiverem em dia. Não envia ao Instagram.':'Cria apenas um rascunho.'):
+      item.kind==='seo_guide'?(previewDecision?'Encaminha o guia aprovado à fila de aplicação, sem publicar.':'Publica o guia na vitrine, não nas redes sociais.'):'Libera o material para uso manual. Nada é enviado automaticamente.';
+    section.append(element('p',item.actionable&&exactVersionOk(item)?'Se aprovar: '+effect:'Aprovação indisponível nesta etapa.','review-decision-summary'));
   }
   if (item.versionChanges?.length)
     section.append(element('p','Nova versão · Alterado: '+item.versionChanges.join(', ')+'. A revisão anterior não é transferida.','review-alert'));
@@ -357,7 +403,7 @@ function render(item) {
       const li=element('li');li.append(reference);sources.append(li);
     }
     if(compact)extra.append(sources);else material.append(sources);
-    if(item.status==='applied'){
+    if(item.status==='applied'&&(!previewDecision||item.humanReceipt===true)){
       const copy=element('button','Copiar legenda aprovada','btn btn-outline-secondary');copy.type='button';
       copy.onclick=async()=>{try{await navigator.clipboard.writeText(caption.value);copy.textContent='Legenda copiada';}catch{caption.select();}};
       if(location.hostname!=='feature-control-theme.meccartplace.pages.dev')material.append(copy);
@@ -377,7 +423,7 @@ function render(item) {
   const votes = votesBlock(item);
   if (votes) extra.append(votes);
   if (item.executive_rationale) extra.append(element('p', 'Parecer do CEO: ' + item.executive_rationale, 'decision-rationale'));
-  if (item.kind === 'social_reply' && item.status === 'reviewed') {
+  if (item.kind === 'social_reply' && item.status === 'reviewed' && exactVersionOk(item) && (!previewDecision||item.humanReceipt===true)) {
     const actions = element('div', undefined, 'actions');
     const text = element('textarea', undefined, 'form-control');
     text.value = item.payload.reply || '';
@@ -399,7 +445,7 @@ function render(item) {
       try {
         const response = await fetch('/admin/review-data',{
           method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({action:'record_reply_sent',id:item.id}),
+          body:JSON.stringify({action:'record_reply_sent',id:item.id,...(previewDecision?{reviewFingerprint:item.reviewFingerprint,reviewDecisionVersion:item.reviewDecisionVersion}:{})}),
         });
         const result = await response.json();
         if (!response.ok) throw Error(result.error);
@@ -407,10 +453,12 @@ function render(item) {
         record.hidden = true;
       } catch (error) { message.textContent = error.message; record.disabled = false; }
     };
-    actions.append(copy,record);
+    actions.append(copy);if(!exactMode)actions.append(record);
     section.append(text,actions,message);
   }
-  if (historyStatuses.has(item.status)) {
+  const receiptBox=legacyReceipt(item);if(receiptBox)section.append(receiptBox);
+  if (historyStatuses.has(item.status) || !exactVersionOk(item)) {
+    if((exactMode||previewDecision)&&compact)section.append(extra);
     return section;
   }
   if (!item.actionable) section.append(element('p', item.ceoSupported
@@ -418,25 +466,25 @@ function render(item) {
     : 'A alteração ainda precisa de decisão favorável do CEO.', 'hint'));
   const actions = element('div', undefined, 'actions review-actions');
   const appliesToSite = catalogChangeKinds.includes(item.kind);
-  const approveLabel = appliesToSite ? 'Aprovar e aplicar no site' :
-    autoVitrineKinds.includes(item.kind) ? (modern?'Aprovar para vitrine Preview':'Aprovar e criar rascunho') : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
+  const approveLabel = previewDecision&&(appliesToSite||item.kind==='seo_guide')?'Aprovar versão para aplicação':appliesToSite ? 'Aprovar e aplicar no site' :
+    autoVitrineKinds.includes(item.kind) ? (modern&&!exactMode&&!previewDecision?'Aprovar para vitrine Preview':'Aprovar e criar rascunho') : item.kind === 'seo_guide' ? 'Aprovar e publicar guia' : 'Liberar para uso manual';
   for (const approve of item.actionable ? [true,false] : [false]) {
     const button = element('button', approve ? approveLabel : 'Rejeitar', approve ? 'btn btn-primary' : 'btn btn-outline-secondary');
     button.type = 'button';
     if(modern)button.dataset.intent='decision';
-    button.disabled = approve && appliesToSite && preview.revision === null;
-    button.onclick = () => submit(item, approve, actions, Boolean(approve&&modern&&autoVitrineKinds.includes(item.kind)));
+    button.disabled = approve && (appliesToSite||(previewDecision&&item.kind==='seo_guide')) && (preview.revision === null||preview.revision===undefined);
+    button.onclick = () => submit(item, approve, actions, Boolean(approve&&modern&&!exactMode&&!previewDecision&&autoVitrineKinds.includes(item.kind)));
     actions.append(button);
   }
-  if(modern&&item.actionable&&autoVitrineKinds.includes(item.kind)){
+  if(modern&&!exactMode&&!previewDecision&&item.actionable&&autoVitrineKinds.includes(item.kind)){
     const draft=element('button','Aprovar só o rascunho','btn btn-outline-secondary');
     draft.type='button';draft.dataset.intent='decision';
     draft.onclick=()=>submit(item,true,actions);
     actions.append(draft);
   }
-  if(['awaiting_review','approved'].includes(item.status))actions.append(withdrawalButton(item));
+  if(!exactMode&&['awaiting_review','approved'].includes(item.status))actions.append(withdrawalButton(item));
   section.append(actions);
-  const archive=archiveForm(item);
+  const archive=exactMode?null:archiveForm(item);
   if(archive)section.append(archive);
   if(compact)section.append(extra);
   return section;
@@ -472,6 +520,7 @@ function renderFiltered() {
   list.replaceChildren();
   detail.hidden = !visible.length;
   if (!visible.length) {
+    if(exactMode)list.append(element('p','A versão pedida não está nesta fila. Nenhuma outra proposta foi aberta.','review-alert'));
     list.append(element('p', queue.length ? 'Nenhuma proposta corresponde aos filtros.' : (modern&&view==='history'?'Nenhuma decisão no histórico.':modern&&view==='changes'?'Nenhuma versão pendente difere da última revisão registrada.':'Nenhuma proposta pendente.'), 'admin-empty'));
     detail.replaceChildren();
     return;
@@ -493,7 +542,7 @@ function renderFiltered() {
     button.append(element('strong',label || item.preview.product?.title || item.title),
       element('span',[modern?decisionAreas[decisionArea(item)]:'',decisionNames[item.kind],item.preview.result.label,item.duplicateCount?'+'+item.duplicateCount+' idêntica(s)':'',
         item.versionChanges?.length?'Nova versão':'',modern?clock.format(item.created_at):''].filter(Boolean).join(' · ')));
-    button.onclick=()=>select(item,true);buttons.set(item.id,button);
+    button.onclick=()=>{if(exactMode&&item.id!==requested){location.href=exactHref(item);return}select(item,true)};buttons.set(item.id,button);
     return button;
   }
   for(const [key,items] of groups){
@@ -512,8 +561,8 @@ function renderFiltered() {
     for(const old of other)versions.append(entry(old,old.title));
     topic.append(versions);list.append(topic);
   }
-  const exact=visible.find(item=>item.id===selectedId)||visible.find(item=>focusPending&&item.selected_match);
-  if(modern&&focusPending&&requested&&!exact){
+  const exact=visible.find(item=>item.id===(exactMode?requested:selectedId))||visible.find(item=>!exactMode&&focusPending&&item.selected_match);
+  if((exactMode||modern&&focusPending&&requested)&&!exact){
    list.prepend(element('p','A versão pedida não está nesta fila. Nenhuma outra proposta foi aberta.', 'review-alert'));
    detail.replaceChildren();detail.hidden=true;
    for(const button of buttons.values())button.setAttribute('aria-pressed','false');
@@ -528,20 +577,20 @@ async function load(message, tone) {
   try {
     async function fetchView(selectedView){
       const params=new URLSearchParams({scope:'reviews'});
-      if(selectedId)params.set('id',selectedId);
+      if(exactMode||selectedId)params.set('id',exactMode?requested:selectedId);
       if(modern)params.set('view',selectedView);
       const response=await fetch('/admin/team-data?'+params,{cache:'no-store'});
       if(!response.ok)throw Error('Fila de revisão indisponível.');
       return response.json();
     }
     let data=await fetchView(view);
-    if(modern&&focusPending&&requested&&view==='pending'&&!data.items.some(x=>x.id===requested||x.selected_match)){
+    if(modern&&focusPending&&requested&&view==='pending'&&!data.items.some(x=>x.id===requested||!exactMode&&x.selected_match)){
       const history=await fetchView('history');
-      if(history.items.some(x=>x.id===requested||x.selected_match)){view='history';data=history;}
+      if(history.items.some(x=>x.id===requested||!exactMode&&x.selected_match)){view='history';data=history;}
     }
     updateViewButtons();
     queue = data.items;
-    if(selectedId && !queue.some(item=>item.id===selectedId)) selectedId=queue.find(item=>item.selected_match)?.id || selectedId;
+    if(!exactMode&&selectedId && !queue.some(item=>item.id===selectedId)) selectedId=queue.find(item=>item.selected_match)?.id || selectedId;
     $('review-alerts').replaceChildren(...(data.alerts.length ? data.alerts.map(agent =>
       element('li', agent.name + ' · ' + (agent.status === 'blocked' ? 'Execução bloqueada' : 'Falha na execução'))) :
       [element('li', 'Nenhuma falha urgente no momento.')]));
@@ -554,6 +603,7 @@ async function load(message, tone) {
     }
     window.adminFeedback.set('review-status', message || '', tone);
   } catch (error) {
+    if(exactMode){queue=[];renderFiltered();}
     window.adminFeedback.set('review-status', error.message, 'error');
   } finally {
     loading = false;
@@ -563,7 +613,7 @@ async function load(message, tone) {
 
 for(const b of areas)b.addEventListener('click',()=>{
  if(loading||reviewing)return;
- selectedArea=b.dataset.area;selectedId=null;renderFiltered();
+ selectedArea=b.dataset.area;selectedId=exactMode?requested:null;renderFiltered();
 });
 for (const id of filters) $(id).addEventListener('change', renderFiltered);
 $('review-search').addEventListener('input', renderFiltered);
@@ -571,7 +621,7 @@ $('review-refresh').onclick = () => load();
 updateViewButtons();
 for(const button of viewButtons)button.addEventListener('click',()=>{
  if(loading||reviewing||view===button.dataset.reviewView)return;
- view=button.dataset.reviewView;selectedId=null;focusPending=false;
+ view=button.dataset.reviewView;selectedId=exactMode?requested:null;focusPending=false;
  $('review-state').value='';updateViewButtons();load();
 });
 load();
