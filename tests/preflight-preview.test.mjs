@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {preview} from '../scripts/stage-preview.mjs';
-import {validatePreviewRelease,runPreviewCheck,rolloutManifest,rolloutSchemaSQL,validateRolloutSchema,quietMs,workerName,rolloutMigrations,deploymentPageSize,deploymentMaxPages,jarvisSourceBranch,jarvisMigrationSHA,validateJarvisOff} from '../scripts/preflight-preview.mjs';
+import {validatePreviewRelease,runPreviewCheck,rolloutManifest,rolloutSchemaSQL,validateRolloutSchema,quietMs,workerName,rolloutMigrations,deploymentPageSize,deploymentMaxPages,jarvisSourceBranch,jarvisMigrationSHA,validateJarvisOff,countPreviewTables,previewTableNamesSQL,jarvisAbsenceSQL} from '../scripts/preflight-preview.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {ensureTeam} from '../lib/ai-team.js';
 import {ensureErp} from '../lib/erp.js';
@@ -249,8 +249,8 @@ test('A4 compares actual SQLite DDL for all reviewed migrations through 016; mis
 });
 
 const workerIds={dep:'55555555-5555-5555-5555-555555555555',version:'66666666-6666-6666-6666-666666666666',other:'77777777-7777-7777-7777-777777777777'};
-function transport(input,rows,{alter=()=>{},start=1700000000000,jarvisRows=0}={}){
- const jarvis=input.sourceBranch===jarvisSourceBranch,manifest=rolloutManifest(input.sourceBranch);
+function transport(input,rows,{alter=()=>{},start=1700000000000,jarvisRows=0,preMigrationSql=null}={}){
+ const jarvis=input.sourceBranch===jarvisSourceBranch,beforeMigration=input.phase==='pre-migration',manifest=rolloutManifest(beforeMigration?undefined:input.sourceBranch);
  let now=start,round=0;const calls=[],waits=[];
  const snapshot=()=>{
   const p=fixture(input.phase),state={
@@ -279,6 +279,8 @@ function transport(input,rows,{alter=()=>{},start=1700000000000,jarvisRows=0}={}
   if(p.endsWith('/d1/database/'+preview.databaseId))return Response.json(s.database);
   if(p.endsWith('/d1/database/'+preview.databaseId+'/query')){
    const sql=JSON.parse(options.body).sql;
+   if(beforeMigration&&preMigrationSql&&(sql===previewTableNamesSQL||sql===jarvisAbsenceSQL||/^SELECT COUNT[(][*][)] AS n FROM "[A-Za-z_][A-Za-z0-9_]*"$/.test(sql)))
+    return Response.json(read(preMigrationSql.prepare(sql).all()));
    return Response.json(sql===rolloutSchemaSQL(manifest)?read(s.schema,s.schemaMeta):read([s.health],s.healthMeta));
   }
   throw Error('Unexpected API route');
@@ -418,4 +420,32 @@ test('Jarvis preflight refuses missing/wrong SQL, queue nonempty (including past
  const post=jarvisInput('post');
  await assert.rejects(runPreviewCheck(post,transport(post,rows,{alter:s=>s.deployments.result[1].env_vars.JARVIS_ENABLED.value='1'}).options),/OFF/);
  await assert.rejects(runPreviewCheck(post,transport(post,rows,{jarvisRows:1}).options),/Sinal do Worker/);
+});
+
+test('D1 count helper uses one SELECT per table, even above compound limit, and stops on invalid data',async t=>{
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+ for(let i=0;i<25;i++){db.exec('CREATE TABLE t_'+i+'(x TEXT); INSERT INTO t_'+i+" VALUES ('fixture')");}
+ const calls=[];
+ const counts=await countPreviewTables(async sql=>{calls.push(sql);return db.prepare(sql).all()});
+ assert.equal(Object.keys(counts).length,25);assert.ok(Object.values(counts).every(n=>n===1));assert.equal(calls.length,26);
+ assert.ok(calls.slice(1).every(sql=>/^SELECT COUNT[(][*][)] AS n FROM "t_[0-9]+"$/.test(sql)));
+ let n=0;await assert.rejects(countPreviewTables(async sql=>{n++;return [{name:'t"; DROP TABLE t_0;--'}]}),/Nomes/);assert.equal(n,1);
+ n=0;await assert.rejects(countPreviewTables(async sql=>{n++;return n===1?[{name:'a'},{name:'b'}]:[{n:'0'}]}),/Contagem/);assert.equal(n,2);
+});
+test('pre-migration checks exact Jarvis OFF, absence, baseline schema, counts individually; never returns rolloutReady or opens other branches',async t=>{
+ const f=await schemaFixture(t);const input=jarvisInput('pre-migration'),x=transport(input,f.rows(),{preMigrationSql:f.sql});
+ const result=await runPreviewCheck(input,x.options);
+ assert.equal(result.backupReady,true);assert.equal(result.rolloutReady,false);assert.equal(result.schema.through,'016');
+ assert.equal(result.jarvis.tableAbsent,true);assert.equal(result.jarvis.project.flag,'OFF');
+ const tables=f.sql.prepare(previewTableNamesSQL).all();
+ assert.equal(Object.keys(result.counts).length,tables.length);
+ const sqls=x.calls.filter(c=>c.options.method==='POST').map(c=>JSON.parse(c.options.body).sql);
+ assert.equal(sqls.filter(s=>/^SELECT COUNT[(][*][)] AS n FROM "/.test(s)).length,tables.length);
+ assert.equal(sqls.filter(s=>s===jarvisAbsenceSQL).length,2);
+ assert.ok(sqls.every(s=>s.startsWith('SELECT ')));
+ assert.deepEqual(x.waits,[]);
+ await assert.rejects(runPreviewCheck({...input,sourceBranch:'feature/control-theme'},{...x.options,fetcher:async()=>{throw Error('must not fetch')}}),/ramo fonte autorizado/);
+ f.sql.exec(readFileSync('migrations/jarvis_tasks.sql','utf8'));
+ await assert.rejects(runPreviewCheck(input,transport(input,f.rows(),{preMigrationSql:f.sql}).options),/jarvis_tasks ja existe/);
+ await assert.rejects(runPreviewCheck(input,transport(input,f.rows(),{preMigrationSql:f.sql,alter:s=>s.health.activeLocks=1}).options),/Worker Preview nao esta quieto/);
 });

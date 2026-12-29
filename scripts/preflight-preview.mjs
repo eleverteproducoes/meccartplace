@@ -120,7 +120,7 @@ export function validatePreviewDeployment(deploymentsEnvelope){
   return {id:current.id,commit:meta.commit_hash,dirty:meta.commit_dirty,alias:preview.alias};
 }
 export function validateApproval({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId}={}){
-  if(!['pre','post'].includes(phase)||!SHA.test(commit||'')||!(preview.sourceBranches.includes(sourceBranch)||sourceBranch===jarvisSourceBranch)||
+  if(!['pre','post','pre-migration'].includes(phase)||(phase==='pre-migration'&&sourceBranch!==jarvisSourceBranch)||!SHA.test(commit||'')||!(preview.sourceBranches.includes(sourceBranch)||sourceBranch===jarvisSourceBranch)||
       !UUID.test(productionDeploymentId||'')||!UUID.test(previewDeploymentId||'')||productionDeploymentId===previewDeploymentId)
     error('Exige ramo fonte autorizado, SHA completo e IDs distintos aprovados de produção canônica e Preview.');
 }
@@ -129,7 +129,7 @@ export function validatePreviewRelease({project,deployments,phase='inspect',comm
   const {production}=validatePreviewProject(project), current=validatePreviewDeployment(deployments);
   if(production.id===current.id)error('Isolamento inválido; produção e Preview não podem compartilhar a implantação.');
   if(phase!=='inspect'&&production.id!==productionDeploymentId)error('A produção canônica mudou; não continue.');
-  if(phase==='pre'){
+  if(phase==='pre'||phase==='pre-migration'){
     if(current.id!==previewDeploymentId)error('O Preview atual mudou; revise a nova base antes de publicar.');
     if(current.commit===commit)error('SHA já presente no alias. Valide o resultado existente, não publique novamente.');
   }
@@ -226,6 +226,22 @@ export function rolloutSchemaSQL(manifest=rolloutManifest()){
  const names=manifest.keys(),tables=[...manifest.values()].filter(r=>r.type==='table').map(r=>r.name);
  return "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN ("+listSQL(names)+") OR (type='trigger' AND tbl_name IN ("+listSQL(new Set([...tables,...criticalTables]))+"))"+(manifest.has('jarvis_tasks')?" OR tbl_name='jarvis_tasks'":"")+" ORDER BY name LIMIT 256";
 }
+// D1 restricts compound SELECT terms (HTTP 400/code 7500). One identifier-
+ // validated COUNT per table, no UNION, no retries, no row contents.
+export const previewTableNamesSQL="SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
+export const jarvisAbsenceSQL="SELECT type,name,tbl_name FROM sqlite_master WHERE tbl_name='jarvis_tasks' OR name='jarvis_tasks'";
+export async function countPreviewTables(read){
+ const names=await read(previewTableNamesSQL);
+ if(!Array.isArray(names)||!names.length||names.length>=200||names.some(r=>!r||typeof r.name!=='string'||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(r.name))||
+    new Set(names.map(r=>r.name.toLowerCase())).size!==names.length)error('Nomes de tabelas Preview invalidos. Sem backup.');
+ const counts=Object.create(null);
+ for(const {name} of names){
+  const rows=await read('SELECT COUNT(*) AS n FROM "'+name+'"');
+  if(!Array.isArray(rows)||rows.length!==1||!Number.isSafeInteger(rows[0]?.n)||rows[0].n<0)error('Contagem Preview nao confirmada. Sem backup.');
+  counts[name]=rows[0].n;
+ }
+ return counts;
+}
 const healthSQL=`SELECT CAST(strftime('%s','now') AS INTEGER)*1000 AS checkedAt,
  (SELECT checked FROM job_heartbeat WHERE id=1) AS heartbeat,
  (SELECT COUNT(*) FROM job_rules WHERE lock_until>CAST(strftime('%s','now') AS INTEGER)*1000) AS activeLocks,
@@ -297,7 +313,7 @@ export function requireQuiet(first,last){
 // Official endpoints: GET Pages + Worker metadata, D1 POST /query with only
 // constant SELECT statements (D1 Read permission). Never accept caller SQL.
 export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.fetch,clock=Date.now,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
- const phase=input?.phase,jarvis=input?.sourceBranch===jarvisSourceBranch&&phase!=='inspect';
+ const phase=input?.phase,jarvis=input?.sourceBranch===jarvisSourceBranch&&phase!=='inspect',beforeMigration=phase==='pre-migration';
  if(phase!=='inspect')validateApproval(input);
  if(!/^[a-f0-9]{32}$/i.test(accountId||'')||typeof token!=='string'||token.trim()!==token||!token||/[\r\n]/.test(token))
   error('Preflight remoto exige CLOUDFLARE_ACCOUNT_ID e credencial temporária MECCARTPLACE_PREFLIGHT_TOKEN (Pages Read, D1 Read, Workers Scripts Read).');
@@ -327,7 +343,8 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
  // Inspect remains Pages-only so the owner can identify the current deployment
  // before migrations. It is never accepted as rollout authorization.
  if(phase==='inspect')return {...await pages(),rolloutReady:false};
- const manifest=rolloutManifest(input.sourceBranch);
+ if(beforeMigration)rolloutManifest(jarvisSourceBranch); // pin reviewed migration before any D1 read
+ const manifest=rolloutManifest(beforeMigration?undefined:input.sourceBranch);
  const d1Base='/d1/database/'+preview.databaseId,wBase='/workers/scripts/'+workerName;
  const d1Read=async sql=>{
   const list=unwrap(await call(d1Base+'/query',sql)),r=Array.isArray(list)&&list.length===1?list[0]:null;
@@ -346,7 +363,14 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
   const database=unwrap(await call(d1Base));
   if((database.uuid??database.id)!==preview.databaseId||database.name!==preview.database||(database.uuid!==undefined&&database.id!==undefined&&database.uuid!==database.id))error('Banco Preview não confirmado. Sem deploy.');
   const schema=validateRolloutSchema(await d1Read(rolloutSchemaSQL(manifest)),manifest);
-  const health=validateHealth(await d1Read(jarvis?jarvisHealthSQL:healthSQL),clock(),jarvis);
+  const health=validateHealth(await d1Read(jarvis&&!beforeMigration?jarvisHealthSQL:healthSQL),clock(),jarvis&&!beforeMigration);
+  let counts=null;
+  if(beforeMigration){
+   if(health.activeLocks!==0||health.checkedAt-health.heartbeat<quietMs-1000)error('Worker Preview nao esta quieto ha 20 min. Sem backup.');
+   if((await d1Read(jarvisAbsenceSQL)).length!==0)error('jarvis_tasks ja existe. Sem backup ou migration.');
+   counts=await countPreviewTables(d1Read);
+   if((await d1Read(jarvisAbsenceSQL)).length!==0)error('jarvis_tasks mudou durante leitura. Sem backup.');
+  }
   // Recheck the active deployment and schedule after the D1 reads; never use
   // a pause result observed before a concurrent version/configuration change.
   const workerAfter=unwrap(await call(wBase+'/deployments?max_items=1')).deployments?.[0];
@@ -355,9 +379,12 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
    error('Worker Preview mudou durante a leitura. Sem deploy.');
   const schedulesAfter=unwrap(await call(wBase+'/schedules')).schedules;
   if(!Array.isArray(schedulesAfter)||schedulesAfter.length!==0)error('Cron do Worker Preview mudou durante a leitura. Sem deploy.');
-  return {pages:pageState,worker,schema,health};
+  return {pages:pageState,worker,schema,health,counts};
  };
  const first=await snapshot();
+ if(beforeMigration)return {...first.pages,rolloutReady:false,backupReady:true,worker:first.worker,schema:first.schema,
+   jarvis:{...first.pages.jarvis,tableAbsent:true,migrationSha256:jarvisMigrationSHA},
+   counts:first.counts,quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
  if(phase==='post'){
   if(first.health.activeLocks!==0||first.health.checkedAt-first.health.heartbeat<quietMs-1000)error('Worker Preview voltou a executar. Não repita o deploy; confira Cloudflare.');
   return {...first.pages,rolloutReady:true,worker:first.worker,schema:first.schema,...(jarvis?{jarvis:{...first.pages.jarvis,queueRows:0}}:{}),quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
@@ -369,7 +396,7 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const [phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId,...extra]=process.argv.slice(2);
   try{
-    if(extra.length||!['inspect','pre','post'].includes(phase)||phase==='inspect'&&process.argv.length!==3)error('Use inspect, pre ou post com os parâmetros autorizados.');
+    if(extra.length||!['inspect','pre','post','pre-migration'].includes(phase)||phase==='inspect'&&process.argv.length!==3)error('Use inspect, pre-migration, pre ou post com os parâmetros autorizados.');
     const result=await runPreviewCheck({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId},
       {accountId:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.MECCARTPLACE_PREFLIGHT_TOKEN});
     console.log(JSON.stringify(result));
