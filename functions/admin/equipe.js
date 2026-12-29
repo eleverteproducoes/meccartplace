@@ -1,3 +1,4 @@
+import { multiagentPilotPanel } from '../../lib/multiagent-pilot-panel.js';
 import { MARKET_PREVIEW } from '../../lib/market-radar.js';
 ﻿import { sidebar, workspaceLinks } from '../../lib/admin-shell.js';
 
@@ -10,6 +11,7 @@ export function onRequestGet({request}={}) {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.2/dist/css/tabler.min.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/team.css">
+${marketPreview?'<link rel="stylesheet" href="/assets/multiagent-pilot.css"><script type="module" src="/assets/multiagent-pilot.js"></script>':''}
 <script src="/assets/admin-theme.js"></script>
 <script type="module" src="/assets/commercial-trials.js"></script><script type="module" src="/assets/performance.js"></script><script src="/assets/team.js" defer></script>
 </head><body>${sidebar('/admin/equipe',{marketPreview})}<main id="admin-content" class="team-page" ${marketPreview?'data-role-radars':''} tabindex="-1">
@@ -17,6 +19,7 @@ export function onRequestGet({request}={}) {
   <div><h1>Agentes de IA</h1><p>Acompanhe as entregas, ajuste as rotinas e abra as ferramentas de cada especialista.</p></div>
   <div class="actions">
     ${marketPreview?'<a href="/admin/radares-agentes" class="btn btn-outline-primary">Radares por função</a> <a href="/admin/bases-agentes" class="btn btn-outline-primary">Bases dos Agentes</a>':''}
+    ${marketPreview?'<a href="#multiagent-pilot" class="btn btn-outline-primary">Laboratório multiagente</a>':''}
     <button id="team-refresh" type="button" class="btn btn-outline-secondary">Atualizar</button>
     <button id="team-run-all" type="button" class="btn btn-primary" disabled>Executar rodada</button>
   </div>
@@ -30,6 +33,7 @@ ${workspaceLinks([['especialistas','Especialistas'],['desempenho','Metas e apren
   
 </section>
 <p id="team-message" role="status"></p>
+${marketPreview?multiagentPilotPanel():''}
 <section class="card panel" id="laboratorio">
 <div class="panel-header"><h2>Testes comerciais</h2><button id="trial-refresh" class="btn btn-outline-secondary">Atualizar resultados</button></div>
 <p>Compare dois links exclusivos. Mantenha produto, canal, meio e data iguais. Distribua as versões em condições semelhantes e altere um elemento por vez.</p>
