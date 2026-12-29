@@ -93,7 +93,7 @@ test('C3 actual CEO/manual and scheduled Worker never autoapprove an eligible gu
  const campaign={id:'c-'+'4'.repeat(24),name:'Maya',channel:'instagram',medium:'social',status:'planned',date:today(),caption:'',target:product.id};
  assert.ok(await saveCampaign(f.db,campaign,0));
  const creative={campaignId:campaign.id,productId:product.id,name:product.name,link:product.link,imagePath:product.image};
- await f.db.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status,detail) VALUES('maya',?,'copywriter','social_creative','Maya',?,'awaiting_review','')").bind(Date.now(),JSON.stringify(creative)).run();
+ await f.db.prepare("INSERT INTO ai_proposals(id,created_at,author_id,kind,title,payload_json,status,detail) VALUES('maya',?,'copywriter','social_creative','Maya',?,'awaiting_review','')").bind(f.sql.prepare("SELECT created_at FROM ai_proposals WHERE id=?").get(guide.id).created_at+1,JSON.stringify(creative)).run();
  const check=()=>{
   assert.equal(f.sql.prepare('SELECT count(*) n FROM seo_guides').get().n,0);
   assert.equal(f.sql.prepare('SELECT count(*) n FROM store_autopilot_actions').get().n,0);

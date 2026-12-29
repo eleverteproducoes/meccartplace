@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { preview } from './stage-preview.mjs';
 
+export const jarvisSourceBranch='release/jarvis-v3-preview-p8';
 const SHA=/^[a-f0-9]{40}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 // API examples contain HTTPS URLs; also accept the exact bare Pages hostname if returned.
@@ -24,6 +25,20 @@ function validBinding(config,id){
   return list&&Object.keys(list).length===1&&list[preview.binding]?.id===id;
 }
 const owns=(value,key)=>value!==null&&typeof value==='object'&&Object.hasOwn(value,key);
+// Only explicit Pages environment metadata proves OFF. Never echo secret values.
+export function validateJarvisOff(config){
+  const vars=config?.env_vars;
+  if(!owns(config,'env_vars')||!vars||typeof vars!=='object'||Array.isArray(vars))
+    error('Metadados de variaveis Jarvis nao confirmados. Sem deploy.');
+  const off=key=>{
+    if(!owns(vars,key))return 'absent';
+    const v=vars[key];
+    if(!v||v.type!=='plain_text'||v.value!=='0')error('Jarvis deve permanecer OFF. Sem deploy.');
+    return '0';
+  };
+  if(owns(vars,'JARVIS_TOKEN'))error('Credencial Jarvis inesperada no Preview. Sem deploy.');
+  return {flag:'OFF',enabled:off('JARVIS_ENABLED'),localDev:off('JARVIS_LOCAL_DEV')};
+}
 function validBuildConfig(build){
   if(!owns(build,'destination_dir'))return false;
   if(['public','./public'].includes(build.destination_dir))return true;
@@ -87,9 +102,9 @@ function deploymentFingerprint(envelope){
     d.is_skipped,d.uses_functions,d.latest_stage?.name,d.latest_stage?.status,metadata(d)?.branch,metadata(d)?.commit_hash,
     metadata(d)?.commit_dirty,d.modified_on]));
 }
-function projectFingerprint(envelope){
+function projectFingerprint(envelope,jarvis=false){
   const p=envelope.result,b=p.build_config;
-  return JSON.stringify([validatePreviewProject(envelope),['destination_dir','build_command','root_dir'].map(key=>[owns(b,key),b?.[key]])]);
+  return JSON.stringify([validatePreviewProject(envelope),['destination_dir','build_command','root_dir'].map(key=>[owns(b,key),b?.[key]]),...(jarvis?[validateJarvisOff(p.deployment_configs.preview)]:[])]);
 }
 export function validatePreviewDeployment(deploymentsEnvelope){
   const deployments=unwrap(deploymentsEnvelope);
@@ -105,7 +120,7 @@ export function validatePreviewDeployment(deploymentsEnvelope){
   return {id:current.id,commit:meta.commit_hash,dirty:meta.commit_dirty,alias:preview.alias};
 }
 export function validateApproval({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId}={}){
-  if(!['pre','post'].includes(phase)||!SHA.test(commit||'')||!preview.sourceBranches.includes(sourceBranch)||
+  if(!['pre','post'].includes(phase)||!SHA.test(commit||'')||!(preview.sourceBranches.includes(sourceBranch)||sourceBranch===jarvisSourceBranch)||
       !UUID.test(productionDeploymentId||'')||!UUID.test(previewDeploymentId||'')||productionDeploymentId===previewDeploymentId)
     error('Exige ramo fonte autorizado, SHA completo e IDs distintos aprovados de produção canônica e Preview.');
 }
@@ -120,7 +135,12 @@ export function validatePreviewRelease({project,deployments,phase='inspect',comm
   }
   if(phase==='post'&&(current.id===previewDeploymentId||current.commit!==commit||current.dirty!==false))
     error('Novo SHA limpo ainda não confirmado no alias. Consulte Cloudflare; não repita o deploy.');
+  const jarvis=sourceBranch===jarvisSourceBranch&&phase!=='inspect'?{
+    project:validateJarvisOff(project.result.deployment_configs.preview),
+    deployed:validateJarvisOff(deployments.result.find(d=>d.id===current.id))
+  }:null;
   return {ok:true,phase,project:preview.project,sourceBranch:sourceBranch??null,deployBranch:preview.deployBranch,
+    ...(jarvis?{jarvis}:{}),
     databaseId:preview.databaseId,production,current:{id:current.id,commit:current.commit,alias:current.alias},
     ...(phase==='inspect'?{}:{authorizedCommit:commit,previousPreview:previewDeploymentId})};
 }
@@ -149,12 +169,23 @@ export function normalizeDDL(sql){
  if(tokens.at(-1)===';')tokens.pop();
  return tokens.join(' ');
 }
-export function rolloutManifest(){
+// Exact reviewed bytes from P8. Unlike prior migrations this file lives outside infra.
+export const jarvisMigrationSHA='bb84ffde530b9ce1289326c16917ef2f39bf34b003284390e02c9f55372b5c6e';
+const jarvisFile='jarvis_tasks.sql';
+const jarvisObjects=new Map([['jarvis_tasks','table'],['jarvis_tasks_queue_v1','index'],['jarvis_tasks_created_v1','index'],['jarvis_single_processing_v1','index']]);
+const jarvisImplicit=new Set(['sqlite_autoindex_jarvis_tasks_1','sqlite_autoindex_jarvis_tasks_2']);
+export function rolloutManifest(sourceBranch){
+ const jarvis=sourceBranch===jarvisSourceBranch;
  const manifest=new Map();
- for(const file of rolloutMigrations){
+ for(const file of [...rolloutMigrations,...(jarvis?[jarvisFile]:[])]){
   let text;
-  try{text=readFileSync(new URL('../infra/'+file,import.meta.url),'utf8').replace(/^[ \t]*--.*$/gm,'');}
-  catch{error('Migration local obrigatória ausente: '+file+'. Sem deploy.');}
+  try{
+   const bytes=readFileSync(new URL((file===jarvisFile?'../migrations/':'../infra/')+file,import.meta.url));
+   if(file===jarvisFile&&createHash('sha256').update(bytes).digest('hex')!==jarvisMigrationSHA)
+     error('SHA-256 do SQL Jarvis divergente. Sem deploy.');
+   text=bytes.toString('utf8').replace(/^[ \t]*--.*$/gm,'');
+  }
+  catch(e){if(file===jarvisFile&&e?.message==='SHA-256 do SQL Jarvis divergente. Sem deploy.')throw e;error('Migration local obrigatória ausente: '+file+'. Sem deploy.');}
   // 001 has one known seed, intentionally not executed or compared.
   if(file==='001-foundation.sql'){
    const seed=/^INSERT OR IGNORE INTO automation_state\(id\) VALUES\(1\);\s*$/m;
@@ -173,6 +204,11 @@ export function rolloutManifest(){
    manifest.set(name,{type,name,sql:normalizeDDL(sql),file});
   }
  }
+ if(jarvis){
+  const entries=[...manifest.values()].filter(r=>r.file===jarvisFile);
+  if(entries.length!==jarvisObjects.size||entries.some(r=>jarvisObjects.get(r.name)!==r.type))
+    error('Manifesto Jarvis divergente. Sem deploy.');
+ }
  return manifest;
 }
 const criticalTables=['site_versions','seo_guides','offer_price_sources','offer_price_history','decision_logs','affiliate_release_links','browser_manual_checks',
@@ -188,7 +224,7 @@ const runtimeTriggers=new Map([['site_publication_audit','site_versions'],
 const listSQL=names=>[...names].map(n=>{if(!sqlName.test(n))error('Identificador SQL inesperado.');return "'"+n+"'"}).join(',');
 export function rolloutSchemaSQL(manifest=rolloutManifest()){
  const names=manifest.keys(),tables=[...manifest.values()].filter(r=>r.type==='table').map(r=>r.name);
- return "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN ("+listSQL(names)+") OR (type='trigger' AND tbl_name IN ("+listSQL(new Set([...tables,...criticalTables]))+")) ORDER BY name LIMIT 256";
+ return "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN ("+listSQL(names)+") OR (type='trigger' AND tbl_name IN ("+listSQL(new Set([...tables,...criticalTables]))+"))"+(manifest.has('jarvis_tasks')?" OR tbl_name='jarvis_tasks'":"")+" ORDER BY name LIMIT 256";
 }
 const healthSQL=`SELECT CAST(strftime('%s','now') AS INTEGER)*1000 AS checkedAt,
  (SELECT checked FROM job_heartbeat WHERE id=1) AS heartbeat,
@@ -204,11 +240,21 @@ export function validateRolloutSchema(rows,manifest=rolloutManifest()){
  }
  for(const [name,expected] of manifest){
   const actual=map.get(name);
-  if(actual?.type!==expected.type||normalizeDDL(actual.sql)!==expected.sql)error('Migration Preview pendente ou divergente: '+expected.file+' / '+name+'. Sem deploy.');
+  if(actual?.type!==expected.type||(expected.file===jarvisFile&&actual.tbl_name!=='jarvis_tasks')||normalizeDDL(actual.sql)!==expected.sql)error('Migration Preview pendente ou divergente: '+expected.file+' / '+name+'. Sem deploy.');
  }
  for(const r of rows)if(r.type==='trigger'&&!manifest.has(r.name)&&(runtimeTriggers.get(r.name)!==r.tbl_name||['transaction_invariants','transaction_mutation_counts'].includes(r.tbl_name)))
   error('Gatilho adicional não revisado no D1 Preview: '+r.name+'. Sem deploy.');
- return {objects:manifest.size,fingerprint:createHash('sha256').update(JSON.stringify([...rows].sort((a,b)=>a.name.localeCompare(b.name)).map(r=>[r.type,r.name,r.tbl_name,normalizeDDL(r.sql)]))).digest('hex'),through:'016'};
+ const jarvis=manifest.has('jarvis_tasks');
+ if(jarvis){
+  // Reject any extra attached table/index/trigger, and require the actual implicit
+  // primary-key and UNIQUE indexes. SQL text validates all 19 columns and 3 indexes.
+  for(const r of rows)if(r.tbl_name==='jarvis_tasks'&&!jarvisObjects.has(r.name)&&
+     !(jarvisImplicit.has(r.name)&&r.type==='index'&&r.sql===null))
+    error('Objeto adicional Jarvis nao revisado. Sem deploy.');
+  for(const name of jarvisImplicit){const r=map.get(name);if(r?.tbl_name!=='jarvis_tasks'||r.type!=='index'||r.sql!==null)
+    error('Indice implicito Jarvis nao confirmado. Sem deploy.');}
+ }
+ return {objects:manifest.size,fingerprint:createHash('sha256').update(JSON.stringify([...rows].sort((a,b)=>a.name.localeCompare(b.name)).map(r=>[r.type,r.name,r.tbl_name,normalizeDDL(r.sql)]))).digest('hex'),through:jarvis?'016+jarvis_tasks':'016',...(jarvis?{jarvis:{migrationSha256:jarvisMigrationSHA,columns:19,explicitIndexes:3}}:{})};
 }
 export function validateWorkerPause(deploymentEnvelope,versionEnvelope,scheduleEnvelope){
  const deployments=unwrap(deploymentEnvelope).deployments,dep=deployments?.[0];
@@ -227,11 +273,12 @@ export function validateWorkerPause(deploymentEnvelope,versionEnvelope,scheduleE
  if(!Array.isArray(schedules)||schedules.length!==0)error('Pause os Cron Triggers do Worker Preview no Cloudflare e valide novamente. Sem deploy.');
  return {name:workerName,deploymentId:dep.id,versionId:v.id,cronCount:0,scheduledOnly:true,databaseId:preview.databaseId};
 }
-const validateHealth=(rows,now)=>{
+const jarvisHealthSQL=healthSQL+', (SELECT COUNT(*) FROM jarvis_tasks) AS jarvisRows';
+const validateHealth=(rows,now,jarvis=false)=>{
  const r=Array.isArray(rows)&&rows.length===1?rows[0]:null;
  if(!r||!Number.isSafeInteger(r.checkedAt)||Math.abs(r.checkedAt-now)>120000||
   !Number.isSafeInteger(r.heartbeat)||r.heartbeat<=0||r.heartbeat>r.checkedAt+1000||
-  !Number.isSafeInteger(r.activeLocks)||r.activeLocks<0||r.invariantRows!==0||r.mutationRows!==0)
+  !Number.isSafeInteger(r.activeLocks)||r.activeLocks<0||r.invariantRows!==0||r.mutationRows!==0||(jarvis&&(r.jarvisRows!==0||r.activeLocks!==0)))
   error('Sinal do Worker ou marcadores transacionais do D1 Preview não confirmados. Sem deploy.');
  return r;
 };
@@ -240,7 +287,9 @@ export function requireQuiet(first,last){
  first.schema.fingerprint!==last.schema.fingerprint||first.health.heartbeat!==last.health.heartbeat||
  last.health.checkedAt-first.health.checkedAt<quietMs-1000||last.health.checkedAt-last.health.heartbeat<quietMs-1000||last.health.activeLocks!==0||
  first.pages.production.id!==last.pages.production.id||first.pages.production.commit!==last.pages.production.commit||
- first.pages.current.id!==last.pages.current.id||first.pages.current.commit!==last.pages.current.commit)
+ first.pages.current.id!==last.pages.current.id||first.pages.current.commit!==last.pages.current.commit||
+ JSON.stringify(first.pages.jarvis??null)!==JSON.stringify(last.pages.jarvis??null)||
+ (first.pages.jarvis&&(first.health.jarvisRows!==0||last.health.jarvisRows!==0||first.health.activeLocks!==0)))
  error('Pausa quieta de 20 min, schema e versões não confirmados. Confira o Worker Preview e repita a validação, não o deploy.');
  return {verified:true,observedMs:last.health.checkedAt-first.health.checkedAt,lastHeartbeat:last.health.heartbeat,activeLocks:0,checkedAt:last.health.checkedAt};
 }
@@ -248,7 +297,7 @@ export function requireQuiet(first,last){
 // Official endpoints: GET Pages + Worker metadata, D1 POST /query with only
 // constant SELECT statements (D1 Read permission). Never accept caller SQL.
 export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.fetch,clock=Date.now,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
- const phase=input?.phase;
+ const phase=input?.phase,jarvis=input?.sourceBranch===jarvisSourceBranch&&phase!=='inspect';
  if(phase!=='inspect')validateApproval(input);
  if(!/^[a-f0-9]{32}$/i.test(accountId||'')||typeof token!=='string'||token.trim()!==token||!token||/[\r\n]/.test(token))
   error('Preflight remoto exige CLOUDFLARE_ACCOUNT_ID e credencial temporária MECCARTPLACE_PREFLIGHT_TOKEN (Pages Read, D1 Read, Workers Scripts Read).');
@@ -269,15 +318,16 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
   const repeated=await scanDeployments(call,pagesBase);
   if(deploymentFingerprint(deployments)!==deploymentFingerprint(repeated))pageFailure();
   const projectAfter=await call(pagesBase);
-  if(projectFingerprint(project)!==projectFingerprint(projectAfter))pageFailure();
+  if(projectFingerprint(project,jarvis)!==projectFingerprint(projectAfter,jarvis))pageFailure();
   // Not an atomic remote snapshot; abort on observed drift rather than retry.
-  validatePreviewRelease({...input,project:projectAfter,deployments:repeated});
+  const verified=validatePreviewRelease({...input,project:projectAfter,deployments:repeated});
+  if(jarvis&&JSON.stringify(first.jarvis)!==JSON.stringify(verified.jarvis))pageFailure();
   return first;
  };
  // Inspect remains Pages-only so the owner can identify the current deployment
  // before migrations. It is never accepted as rollout authorization.
  if(phase==='inspect')return {...await pages(),rolloutReady:false};
- const manifest=rolloutManifest();
+ const manifest=rolloutManifest(input.sourceBranch);
  const d1Base='/d1/database/'+preview.databaseId,wBase='/workers/scripts/'+workerName;
  const d1Read=async sql=>{
   const list=unwrap(await call(d1Base+'/query',sql)),r=Array.isArray(list)&&list.length===1?list[0]:null;
@@ -296,7 +346,7 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
   const database=unwrap(await call(d1Base));
   if((database.uuid??database.id)!==preview.databaseId||database.name!==preview.database||(database.uuid!==undefined&&database.id!==undefined&&database.uuid!==database.id))error('Banco Preview não confirmado. Sem deploy.');
   const schema=validateRolloutSchema(await d1Read(rolloutSchemaSQL(manifest)),manifest);
-  const health=validateHealth(await d1Read(healthSQL),clock());
+  const health=validateHealth(await d1Read(jarvis?jarvisHealthSQL:healthSQL),clock(),jarvis);
   // Recheck the active deployment and schedule after the D1 reads; never use
   // a pause result observed before a concurrent version/configuration change.
   const workerAfter=unwrap(await call(wBase+'/deployments?max_items=1')).deployments?.[0];
@@ -310,11 +360,11 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
  const first=await snapshot();
  if(phase==='post'){
   if(first.health.activeLocks!==0||first.health.checkedAt-first.health.heartbeat<quietMs-1000)error('Worker Preview voltou a executar. Não repita o deploy; confira Cloudflare.');
-  return {...first.pages,rolloutReady:true,worker:first.worker,schema:first.schema,quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
+  return {...first.pages,rolloutReady:true,worker:first.worker,schema:first.schema,...(jarvis?{jarvis:{...first.pages.jarvis,queueRows:0}}:{}),quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
  }
  await wait(quietMs+1000);
  const last=await snapshot(),quiet=requireQuiet(first,last);
- return {...last.pages,rolloutReady:true,worker:last.worker,schema:last.schema,quiet};
+ return {...last.pages,rolloutReady:true,worker:last.worker,schema:last.schema,...(jarvis?{jarvis:{...last.pages.jarvis,queueRows:0}}:{}),quiet};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const [phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId,...extra]=process.argv.slice(2);

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {preview} from '../scripts/stage-preview.mjs';
-import {validatePreviewRelease,runPreviewCheck,rolloutManifest,rolloutSchemaSQL,validateRolloutSchema,quietMs,workerName,rolloutMigrations,deploymentPageSize,deploymentMaxPages} from '../scripts/preflight-preview.mjs';
+import {validatePreviewRelease,runPreviewCheck,rolloutManifest,rolloutSchemaSQL,validateRolloutSchema,quietMs,workerName,rolloutMigrations,deploymentPageSize,deploymentMaxPages,jarvisSourceBranch,jarvisMigrationSHA,validateJarvisOff} from '../scripts/preflight-preview.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {ensureTeam} from '../lib/ai-team.js';
 import {ensureErp} from '../lib/erp.js';
@@ -224,13 +224,15 @@ test('CLI refuses incomplete approval before network; PowerShell dry-run returns
  assert.match(wrapper,/preflight-preview\.mjs post/);assert.match(wrapper,/git ls-remote --exit-code origin/);
 });
 
-async function schemaFixture(t){
+async function schemaFixture(t,{jarvis=false}={}){
  const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
  class St{constructor(q,a=[]){this.q=q;this.a=a}bind(...a){return new St(this.q,a)}async first(){return sql.prepare(this.q).get(...this.a)??null}async all(){return {results:sql.prepare(this.q).all(...this.a)}}async run(){return {meta:{changes:Number(sql.prepare(this.q).run(...this.a).changes)}}}}
  const db={prepare:q=>new St(q),async batch(rows){sql.exec('BEGIN');try{const out=[];for(const r of rows)out.push(/^\s*SELECT\b/i.test(r.q)?await r.all():await r.run());sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}};
  sql.exec(readFileSync('infra/001-foundation.sql','utf8'));await ensureTeam(db);await ensureErp(db);await ensureAffiliateReleaseLinks(db);
  for(const file of rolloutMigrations)sql.exec(readFileSync('infra/'+file,'utf8'));
- return {sql,rows:()=>sql.prepare(rolloutSchemaSQL()).all()};
+ if(jarvis)sql.exec(readFileSync('migrations/jarvis_tasks.sql','utf8'));
+ const manifest=rolloutManifest(jarvis?jarvisSourceBranch:undefined);
+ return {sql,manifest,rows:()=>sql.prepare(rolloutSchemaSQL(manifest)).all()};
 }
 
 test('A4 compares actual SQLite DDL for all reviewed migrations through 016; missing, same-name wrong definition and unexpected triggers fail closed',async t=>{
@@ -247,7 +249,8 @@ test('A4 compares actual SQLite DDL for all reviewed migrations through 016; mis
 });
 
 const workerIds={dep:'55555555-5555-5555-5555-555555555555',version:'66666666-6666-6666-6666-666666666666',other:'77777777-7777-7777-7777-777777777777'};
-function transport(input,rows,{alter=()=>{},start=1700000000000}={}){
+function transport(input,rows,{alter=()=>{},start=1700000000000,jarvisRows=0}={}){
+ const jarvis=input.sourceBranch===jarvisSourceBranch,manifest=rolloutManifest(input.sourceBranch);
  let now=start,round=0;const calls=[],waits=[];
  const snapshot=()=>{
   const p=fixture(input.phase),state={
@@ -256,7 +259,13 @@ function transport(input,rows,{alter=()=>{},start=1700000000000}={}){
    version:api({id:workerIds.version,resources:{bindings:[{name:'TRAFFIC_DB',type:'d1',database_id:preview.databaseId},{name:'PRIVATE',type:'secret_text',value:'fake-secret'}],script:{handlers:['scheduled']}}}),
    database:api({uuid:preview.databaseId,name:preview.database}),
    schema:rows.map(x=>({...x})),health:{checkedAt:now,heartbeat:start-quietMs-10000,activeLocks:0,invariantRows:0,mutationRows:0}
-  };alter(state,round);return state;
+  };
+  if(jarvis){
+   state.project.result.deployment_configs.preview.env_vars={JARVIS_ENABLED:{type:'plain_text',value:'0'},PRIVATE:{type:'secret_text',value:'fake-secret'}};
+   state.deployments.result[1].env_vars={JARVIS_ENABLED:{type:'plain_text',value:'0'}};
+   state.health.jarvisRows=jarvisRows;
+  }
+  alter(state,round);return state;
  };
  const read=(results,meta={changed_db:false,changes:0,rows_written:0,served_by_primary:true})=>api([{success:true,meta,results}]);
  const fetcher=async(url,options)=>{
@@ -270,7 +279,7 @@ function transport(input,rows,{alter=()=>{},start=1700000000000}={}){
   if(p.endsWith('/d1/database/'+preview.databaseId))return Response.json(s.database);
   if(p.endsWith('/d1/database/'+preview.databaseId+'/query')){
    const sql=JSON.parse(options.body).sql;
-   return Response.json(sql===rolloutSchemaSQL()?read(s.schema,s.schemaMeta):read([s.health],s.healthMeta));
+   return Response.json(sql===rolloutSchemaSQL(manifest)?read(s.schema,s.schemaMeta):read([s.health],s.healthMeta));
   }
   throw Error('Unexpected API route');
  };
@@ -315,4 +324,98 @@ test('A4 fails closed on cron, missing gates, worker binding/version/handler, D1
  for(const alter of mutations){
   const x=transport(input,rows,{alter});await assert.rejects(runPreviewCheck(input,x.options),undefined,String(alter));
  }
+});
+
+const jarvisInput=(phase='pre')=>({...fixture(phase),sourceBranch:jarvisSourceBranch});
+test('Jarvis migration: pinned SQL, actual SQLite schema, all 19 columns and 3 explicit indexes, legacy unchanged',async t=>{
+ const f=await schemaFixture(t,{jarvis:true}),rows=f.rows();
+ const proof=validateRolloutSchema(rows,f.manifest);
+ assert.equal(proof.through,'016+jarvis_tasks');
+ assert.deepEqual(proof.jarvis,{migrationSha256:jarvisMigrationSHA,columns:19,explicitIndexes:3});
+ assert.equal(jarvisMigrationSHA,'bb84ffde530b9ce1289326c16917ef2f39bf34b003284390e02c9f55372b5c6e');
+ assert.equal(f.sql.prepare("PRAGMA table_info('jarvis_tasks')").all().length,19);
+ assert.equal(f.sql.prepare("PRAGMA index_list('jarvis_tasks')").all().filter(r=>r.origin==='c').length,3);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) AS n FROM jarvis_tasks').get().n,0);
+ assert.ok(!rolloutManifest().has('jarvis_tasks'));
+ for(const name of ['jarvis_tasks','jarvis_tasks_queue_v1','jarvis_tasks_created_v1','jarvis_single_processing_v1','sqlite_autoindex_jarvis_tasks_1','sqlite_autoindex_jarvis_tasks_2']){
+  assert.throws(()=>validateRolloutSchema(rows.filter(r=>r.name!==name),f.manifest),/Jarvis|jarvis_tasks/);
+ }
+ for(const [name,change] of [
+  ['jarvis_tasks',sql=>sql.replace('attempts BETWEEN 0 AND 1','attempts BETWEEN 0 AND 2')],
+  ['jarvis_tasks_queue_v1',sql=>sql.replace('status,created_at,id','created_at,status,id')],
+  ['jarvis_tasks_created_v1',sql=>sql.replace('(created_at)','(updated_at)')],
+  ['jarvis_single_processing_v1',sql=>sql.replace("WHERE status='processando'","WHERE status='pendente'")]
+ ]){
+  assert.throws(()=>validateRolloutSchema(rows.map(r=>r.name===name?{...r,sql:change(r.sql)}:r),f.manifest),/Migration Preview pendente/);
+ }
+ f.sql.exec('CREATE INDEX jarvis_extra ON jarvis_tasks(tipo)');
+ assert.throws(()=>validateRolloutSchema(f.rows(),f.manifest),/Objeto adicional Jarvis/);
+ f.sql.exec('DROP INDEX jarvis_extra; CREATE TRIGGER jarvis_extra BEFORE INSERT ON jarvis_tasks BEGIN SELECT RAISE(IGNORE); END');
+ assert.throws(()=>validateRolloutSchema(f.rows(),f.manifest),/Gatilho adicional/);
+});
+
+test('Jarvis OFF requires explicit env metadata, absent or string zero only, no token or local dev mode; secret never echoed',()=>{
+ const s=value=>({type:'plain_text',value});
+ assert.equal(validateJarvisOff({env_vars:{}}).enabled,'absent');
+ assert.equal(validateJarvisOff({env_vars:{JARVIS_ENABLED:s('0')}}).enabled,'0');
+ for(const env_vars of [undefined,null,[],{JARVIS_ENABLED:s('1')},{JARVIS_ENABLED:s(0)},{JARVIS_ENABLED:s('false')},
+  {JARVIS_ENABLED:{type:'secret_text',value:'fake-secret'}},{JARVIS_ENABLED:{type:'plain_text'}},
+  {JARVIS_TOKEN:{type:'secret_text',value:'fake-secret'}},{JARVIS_LOCAL_DEV:s('1')}]){
+  assert.throws(()=>validateJarvisOff({env_vars}),e=>!e.message.includes('fake-secret')&&/Jarvis/.test(e.message));
+ }
+});
+
+test('Jarvis preflight and postflight read only, prove OFF in project and deployed alias, empty queue, exact binding and quiet window',async t=>{
+ const f=await schemaFixture(t,{jarvis:true}),rows=f.rows(),input=jarvisInput(),x=transport(input,rows);
+ const result=await runPreviewCheck(input,x.options);
+ assert.equal(result.rolloutReady,true);
+ assert.equal(result.schema.through,'016+jarvis_tasks');
+ assert.equal(result.jarvis.project.flag,'OFF');assert.equal(result.jarvis.deployed.flag,'OFF');
+ assert.equal(result.jarvis.queueRows,0);assert.equal(result.worker.databaseId,preview.databaseId);
+ assert.equal(result.worker.cronCount,0);assert.equal(result.quiet.observedMs,quietMs+1000);
+ assert.deepEqual(x.waits,[quietMs+1000]);
+ const sqls=x.calls.filter(c=>c.options.method==='POST').map(c=>JSON.parse(c.options.body).sql);
+ assert.equal(sqls.length,4);
+ assert.equal(sqls.filter(s=>s.includes('COUNT(*) FROM jarvis_tasks')).length,2);
+ for(const {url,options} of x.calls){
+  assert.equal(new URL(url).origin,'https://api.cloudflare.com');
+  assert.ok(!url.includes(preview.productionDatabaseId));assert.ok(!url.includes('/workers/scripts/meccartplace-automation/'));
+  if(options.method==='POST'){assert.ok(url.endsWith('/d1/database/'+preview.databaseId+'/query'));assert.match(JSON.parse(options.body).sql,/^SELECT(?:\s|$)/i);}
+ }
+ assert.doesNotMatch(JSON.stringify(result),/fake-secret|fixture-read-token/);
+ const post=jarvisInput('post'),p=transport(post,rows);
+ const verified=await runPreviewCheck(post,p.options);
+ assert.equal(verified.jarvis.queueRows,0);assert.equal(verified.current.commit,sha.next);assert.deepEqual(p.waits,[]);
+});
+
+test('Jarvis preflight refuses missing/wrong SQL, queue nonempty (including past states), unknown or changed flag, credential, active cron/locks, binding and write metadata',async t=>{
+ const f=await schemaFixture(t,{jarvis:true}),rows=f.rows(),input=jarvisInput();
+ // Use valid actual SQLite fixture to prove even one previously persisted row blocks.
+ f.sql.prepare("INSERT INTO jarvis_tasks(id,tipo,prompt,actor,rota_solicitada,created_at,updated_at) VALUES('fixture','test','fixture',?,'local',1,1)").run('admin-session:'+'a'.repeat(64));
+ const count=f.sql.prepare('SELECT COUNT(*) AS n FROM jarvis_tasks').get().n;
+ const occupied=transport(input,rows,{jarvisRows:count});
+ await assert.rejects(runPreviewCheck(input,occupied.options),/Sinal do Worker/);
+ for(const alter of [
+  s=>delete s.project.result.deployment_configs.preview.env_vars,
+  s=>delete s.deployments.result[1].env_vars,
+  s=>s.project.result.deployment_configs.preview.env_vars.JARVIS_ENABLED.value='1',
+  s=>s.deployments.result[1].env_vars.JARVIS_ENABLED.value='1',
+  s=>s.project.result.deployment_configs.preview.env_vars.JARVIS_TOKEN={type:'secret_text'},
+  s=>s.deployments.result[1].env_vars.JARVIS_LOCAL_DEV={type:'plain_text',value:'1'},
+  (s,round)=>{if(round)delete s.project.result.deployment_configs.preview.env_vars.JARVIS_ENABLED},
+  (s,round)=>{if(round)delete s.deployments.result[1].env_vars.JARVIS_ENABLED},
+  s=>s.schema=s.schema.filter(r=>r.name!=='jarvis_tasks'),
+  s=>s.schema=s.schema.map(r=>r.name==='jarvis_single_processing_v1'?{...r,sql:r.sql.replace('UNIQUE','')}:r),
+  s=>delete s.health.jarvisRows,
+  s=>s.health.jarvisRows='0',
+  (s,round)=>{if(round)s.health.jarvisRows=1},
+  s=>s.health.activeLocks=1,
+  s=>s.schedules.result.schedules=[{cron:'*/5 * * * *'}],
+  s=>s.project.result.deployment_configs.preview.d1_databases.TRAFFIC_DB.id=preview.productionDatabaseId,
+  s=>s.version.result.resources.bindings[0].database_id=preview.productionDatabaseId,
+  s=>s.healthMeta={changed_db:true,changes:1,rows_written:1,served_by_primary:true}
+ ]){const x=transport(input,rows,{alter});await assert.rejects(runPreviewCheck(input,x.options),undefined,String(alter));}
+ const post=jarvisInput('post');
+ await assert.rejects(runPreviewCheck(post,transport(post,rows,{alter:s=>s.deployments.result[1].env_vars.JARVIS_ENABLED.value='1'}).options),/OFF/);
+ await assert.rejects(runPreviewCheck(post,transport(post,rows,{jarvisRows:1}).options),/Sinal do Worker/);
 });

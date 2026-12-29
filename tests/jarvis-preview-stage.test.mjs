@@ -64,7 +64,7 @@ test('P8 exact source branch only and required Jarvis files fail closed',t=>{
  assert.throws(()=>stagePreview({repo:f.repo,out:f.out}),/functions\/admin\/jarvis\/enqueue\.js/);
 });
 
-test('P8 CLI explicit local stage marker; remote approval is denied before any fetch',async t=>{
+test('P8 CLI explicit local stage marker; only exact branch may enter read-only preflight',async t=>{
  const f=fixture(t);
  const script=resolve(fileURLToPath(new URL('../scripts/stage-preview.mjs',import.meta.url)));
  const output=execFileSync(process.execPath,[script,f.out,f.revision,BRANCH],{cwd:f.repo}).toString();
@@ -72,10 +72,14 @@ test('P8 CLI explicit local stage marker; remote approval is denied before any f
  assert.equal(preview.sourceBranches.includes(BRANCH),false);
  for(const phase of ['pre','post']){
   const input={phase,commit:f.revision,sourceBranch:BRANCH,productionDeploymentId:'11111111-1111-4111-8111-111111111111',previewDeploymentId:'22222222-2222-4222-8222-222222222222'};
-  assert.throws(()=>validateApproval(input),/ramo fonte autorizado/);
-  let remoteCalls=0;
-  await assert.rejects(runPreviewCheck(input,{accountId:'a'.repeat(32),token:'fixture-token',fetcher:async()=>{remoteCalls++;throw Error('Unexpected fetch')}}),/ramo fonte autorizado/);
-  assert.equal(remoteCalls,0);
+  assert.doesNotThrow(()=>validateApproval(input));
+  for(const sourceBranch of [BRANCH+'-extra',BRANCH.toUpperCase(),'main']){
+   let remoteCalls=0;
+   const unknown={...input,sourceBranch};
+   assert.throws(()=>validateApproval(unknown),/ramo fonte autorizado/);
+   await assert.rejects(runPreviewCheck(unknown,{accountId:'a'.repeat(32),token:'fixture-token',fetcher:async()=>{remoteCalls++;throw Error('Unexpected fetch')}}),/ramo fonte autorizado/);
+   assert.equal(remoteCalls,0);
+  }
  }
 });
 
