@@ -23,12 +23,21 @@ function validBinding(config,id){
   const list=config?.d1_databases;
   return list&&Object.keys(list).length===1&&list[preview.binding]?.id===id;
 }
+const owns=(value,key)=>value!==null&&typeof value==='object'&&Object.hasOwn(value,key);
+function validBuildConfig(build){
+  if(!owns(build,'destination_dir'))return false;
+  if(['public','./public'].includes(build.destination_dir))return true;
+  // Empty API values mean no build is configured, not a public root destination.
+  // Only the explicit observed all-empty tuple is accepted; auto builds must
+  // still be disabled by the independent checks below. Staging stays public/.
+  return ['destination_dir','build_command','root_dir'].every(key=>owns(build,key)&&build[key]==='');
+}
 export function validatePreviewProject(projectEnvelope){
   const project=unwrap(projectEnvelope), source=project?.source?.config;
   if(project.name!==preview.project||project.subdomain!==preview.project+'.pages.dev'||project.production_branch!==preview.productionBranch||
       project.source?.type!=='github'||[source?.owner,source?.repo_name].join('/').toLowerCase()!==preview.repository||
       source.production_branch!==preview.productionBranch||source.production_deployments_enabled!==false||source.preview_deployment_setting!=='none'||
-      !['public','./public'].includes(project.build_config?.destination_dir)||
+      !validBuildConfig(project.build_config)||
       !validBinding(project.deployment_configs?.preview,preview.databaseId)||!validBinding(project.deployment_configs?.production,preview.productionDatabaseId))
     error('Projeto, repositório, main, builds automáticos, pasta public ou TRAFFIC_DB divergentes. Deploy bloqueado.');
   const production=project.canonical_deployment;
@@ -38,9 +47,54 @@ export function validatePreviewProject(projectEnvelope){
   return {production:{id:production.id,commit:metadata(production).commit_hash}};
 }
 
+// Cloudflare Pages lists at most 25 deployments per request. Bound each scan
+// to 20 pages; an incomplete or changing list cannot authorize deployment.
+export const deploymentPageSize=25, deploymentMaxPages=20;
+const pageFailure=()=>error('Paginacao Preview incompleta, divergente ou acima do limite. Sem deploy.');
+function validateDeploymentRows(rows,seen=new Set()){
+  if(!Array.isArray(rows))pageFailure();
+  for(const row of rows){
+    if(typeof row?.id!=='string'||!UUID.test(row.id)||seen.has(row.id.toLowerCase())||
+      row.environment!=='preview'||row.project_name!==preview.project||!owns(row,'aliases'))pageFailure();
+    seen.add(row.id.toLowerCase());
+    const aliases=row.aliases;
+    const nondeployed=row.is_skipped===true||['idle','skipped','failure','canceled','active'].includes(row.latest_stage?.status);
+    if(aliases===null){if(!nondeployed||success(row))pageFailure();}
+    else if(!Array.isArray(aliases)||aliases.some(value=>typeof value!=='string'||!value||value.trim()!==value))pageFailure();
+  }
+}
+async function scanDeployments(call,pagesBase){
+  const rows=[],seen=new Set();let totalCount,totalPages;
+  for(let page=1;page<=deploymentMaxPages;page++){
+    const envelope=await call(pagesBase+'/deployments?env=preview&page='+page+'&per_page='+deploymentPageSize);
+    const list=unwrap(envelope),info=envelope.result_info;
+    if(!Array.isArray(list)||!['page','per_page','count','total_count','total_pages'].every(key=>owns(info,key)&&Number.isSafeInteger(info[key]))||
+       info.page!==page||info.per_page!==deploymentPageSize||info.count!==list.length||
+       info.total_count<1||info.total_count>deploymentMaxPages*deploymentPageSize||
+       info.total_pages!==Math.ceil(info.total_count/deploymentPageSize)||info.total_pages>deploymentMaxPages||page>info.total_pages||
+       info.count!==Math.min(deploymentPageSize,info.total_count-(page-1)*deploymentPageSize))pageFailure();
+    if(page===1){totalCount=info.total_count;totalPages=info.total_pages;}
+    else if(info.total_count!==totalCount||info.total_pages!==totalPages)pageFailure();
+    validateDeploymentRows(list,seen);rows.push(...list);
+    if(page===totalPages){if(rows.length!==totalCount)pageFailure();return {success:true,result:rows};}
+  }
+  pageFailure();
+}
+// Compare security/identity fields across complete scans without returning
+// secret env_vars or other unrelated API response contents.
+function deploymentFingerprint(envelope){
+  return JSON.stringify(envelope.result.map(d=>[d.id,d.environment,d.project_name,d.aliases===null?null:[...d.aliases].sort(),
+    d.is_skipped,d.uses_functions,d.latest_stage?.name,d.latest_stage?.status,metadata(d)?.branch,metadata(d)?.commit_hash,
+    metadata(d)?.commit_dirty,d.modified_on]));
+}
+function projectFingerprint(envelope){
+  const p=envelope.result,b=p.build_config;
+  return JSON.stringify([validatePreviewProject(envelope),['destination_dir','build_command','root_dir'].map(key=>[owns(b,key),b?.[key]])]);
+}
 export function validatePreviewDeployment(deploymentsEnvelope){
   const deployments=unwrap(deploymentsEnvelope);
   if(!Array.isArray(deployments))error('Lista de implantações Preview inválida.');
+  validateDeploymentRows(deployments);
   // Never infer current deployment from latest/first/idle rows; only the exact alias.
   const candidates=deployments.filter(d=>Array.isArray(d?.aliases)&&d.aliases.some(aliasMatches));
   if(candidates.length!==1)error('Alias atual do Preview não identificado univocamente.');
@@ -210,8 +264,15 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
  const pagesBase='/pages/projects/'+preview.project;
  const pages=async()=>{
   const project=await call(pagesBase);validatePreviewProject(project);
-  const deployments=await call(pagesBase+'/deployments?env=preview&page=1&per_page=100');
-  return validatePreviewRelease({...input,project,deployments});
+  const deployments=await scanDeployments(call,pagesBase);
+  const first=validatePreviewRelease({...input,project,deployments});
+  const repeated=await scanDeployments(call,pagesBase);
+  if(deploymentFingerprint(deployments)!==deploymentFingerprint(repeated))pageFailure();
+  const projectAfter=await call(pagesBase);
+  if(projectFingerprint(project)!==projectFingerprint(projectAfter))pageFailure();
+  // Not an atomic remote snapshot; abort on observed drift rather than retry.
+  validatePreviewRelease({...input,project:projectAfter,deployments:repeated});
+  return first;
  };
  // Inspect remains Pages-only so the owner can identify the current deployment
  // before migrations. It is never accepted as rollout authorization.

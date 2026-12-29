@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {preview} from '../scripts/stage-preview.mjs';
-import {validatePreviewRelease,runPreviewCheck,rolloutManifest,rolloutSchemaSQL,validateRolloutSchema,quietMs,workerName,rolloutMigrations} from '../scripts/preflight-preview.mjs';
+import {validatePreviewRelease,runPreviewCheck,rolloutManifest,rolloutSchemaSQL,validateRolloutSchema,quietMs,workerName,rolloutMigrations,deploymentPageSize,deploymentMaxPages} from '../scripts/preflight-preview.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {ensureTeam} from '../lib/ai-team.js';
 import {ensureErp} from '../lib/erp.js';
@@ -13,6 +13,10 @@ import {ensureAffiliateReleaseLinks} from '../lib/affiliate-link-guard.js';
 const ids={production:'11111111-1111-1111-1111-111111111111',old:'22222222-2222-2222-2222-222222222222',next:'33333333-3333-3333-3333-333333333333',idle:'44444444-4444-4444-4444-444444444444'};
 const sha={production:'a'.repeat(40),old:'b'.repeat(40),next:'c'.repeat(40)};
 const api=result=>({success:true,result});
+function paged(rows,page=1){
+ const result=rows.slice((page-1)*deploymentPageSize,page*deploymentPageSize);
+ return {...api(result),result_info:{page,per_page:deploymentPageSize,count:result.length,total_count:rows.length,total_pages:Math.ceil(rows.length/deploymentPageSize)}};
+}
 function deployment({id,environment,branch,commit,aliases=[],status='success',stage='deploy',dirty=false}){return {id,environment,project_name:preview.project,uses_functions:true,is_skipped:false,latest_stage:{name:stage,status},deployment_trigger:{metadata:{branch,commit_hash:commit,commit_dirty:dirty}},aliases};}
 function fixture(phase='pre'){
  const post=phase==='post';
@@ -78,11 +82,94 @@ test('postflight confirms new clean SHA via exact alias and unchanged canonical 
 test('preflight transport sends exactly read-only official API GETs through injected fake fetch; no response secrets in result',async()=>{
  const input=fixture();const calls=[];const project=input.project;project.result.deployment_configs.preview.env_vars={PRIVATE:{type:'secret_text',value:'fake-response-private'}};
  const result=await runPreviewCheck({...input,phase:'inspect'},{accountId:'a'.repeat(32),token:'fixture-read-token',fetcher:async(url,options)=>{
-  calls.push({url,options});return Response.json(calls.length===1?project:input.deployments);
+  calls.push({url,options});return Response.json(new URL(url).pathname.endsWith('/deployments')?paged(input.deployments.result):project);
  }});
- assert.equal(result.rolloutReady,false);assert.equal(calls.length,2);assert.ok(calls[0].url.endsWith('/pages/projects/meccartplace'));assert.ok(calls[1].url.endsWith('/deployments?env=preview&page=1&per_page=100'));
+ assert.equal(result.rolloutReady,false);assert.equal(calls.length,4);assert.ok(calls[0].url.endsWith('/pages/projects/meccartplace'));assert.ok(calls[3].url.endsWith('/pages/projects/meccartplace'));for(const i of [1,2])assert.ok(calls[i].url.endsWith('/deployments?env=preview&page=1&per_page=25'));
  for(const {url,options} of calls){assert.equal(new URL(url).origin,'https://api.cloudflare.com');assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.headers.Authorization,'Bearer fixture-read-token');}
  const summary=JSON.stringify(result);assert.ok(!summary.includes('fake-response-private'));assert.ok(!summary.includes('fixture-read-token'));
+});
+
+test('build configuration accepts only the explicit observed empty tuple, with all independent guards intact',()=>{
+ const empty={destination_dir:'',build_command:'',root_dir:''};
+ for(const config of [empty,{destination_dir:'public'},{destination_dir:'./public'}]){
+  const input=fixture();input.project.result.build_config=config;assert.equal(validatePreviewRelease(input).ok,true);
+ }
+ for(const key of Object.keys(empty)){
+  const missing={...empty};delete missing[key];
+  const inherited=Object.assign(Object.create({[key]:''}),missing);
+  for(const build of [missing,inherited,...[null,undefined,' ','.','build','./src',0,false].map(value=>({...empty,[key]:value}))]){
+   const input=fixture();input.project.result.build_config=build;assert.throws(()=>validatePreviewRelease(input),/Deploy bloqueado/);
+  }
+ }
+ for(const mutate of [p=>p.source.config.production_deployments_enabled=true,p=>delete p.source.config.production_deployments_enabled,p=>p.source.config.preview_deployment_setting='all',p=>p.source.config.preview_deployment_setting=null,p=>p.production_branch='other',p=>p.deployment_configs.preview.d1_databases.TRAFFIC_DB.id=preview.productionDatabaseId]){
+  const input=fixture();input.project.result.build_config=empty;mutate(input.project.result);assert.throws(()=>validatePreviewRelease(input),/Deploy bloqueado/);
+ }
+});
+
+const historic=i=>deployment({id:'88888888-8888-8888-8888-'+String(i).padStart(12,'0'),environment:'preview',branch:preview.deployBranch,commit:sha.old});
+function manyRows(count){const input=fixture();return [input.deployments.result[0],...Array.from({length:count-2},(_,i)=>historic(i)),input.deployments.result[1]];}
+function pagesFixture(rows,{mutate=()=>{},mutateProject=()=>{}}={}){
+ let sweep=0,projectCalls=0;const calls=[],input=fixture();
+ const opts={accountId:'a'.repeat(32),token:'fixture-read-token',fetcher:async(url,options)=>{
+  const u=new URL(url);calls.push({url,options});
+  if(u.pathname.endsWith('/deployments')){
+   const page=Number(u.searchParams.get('page'));if(page===1)sweep++;
+   assert.equal(u.searchParams.get('per_page'),'25');assert.equal(u.searchParams.get('env'),'preview');
+   const value=structuredClone(paged(rows,page));mutate(value,page,sweep);return Response.json(value);
+  }
+  const value=structuredClone(input.project);mutateProject(value,++projectCalls);return Response.json(value);
+ }};return {calls,run:()=>runPreviewCheck({...input,phase:'inspect'},opts)};
+}
+
+test('complete pagination finds later exact alias, never selects idle first; exact 25 and 500 limit',async()=>{
+ for(const count of [25,26,50,500]){
+  const rows=manyRows(count);rows[0].aliases=null;
+  const x=pagesFixture(rows),result=await x.run();assert.equal(result.current.id,ids.old);
+  const nums=x.calls.filter(c=>c.url.includes('/deployments?')).map(c=>Number(new URL(c.url).searchParams.get('page')));
+  const expected=Array.from({length:Math.ceil(count/25)},(_,i)=>i+1);
+  assert.deepEqual(nums,[...expected,...expected]);
+ }
+});
+
+test('pagination refuses missing, malformed, incomplete or inconsistent metadata, duplicate IDs and over-cap listing',async()=>{
+ const cases=[
+  (e,p)=>{if(p===2)delete e.result_info;},
+  (e,p)=>{if(p===2)e.result_info.count=2;},
+  e=>e.result_info.page=7,e=>e.result_info.per_page=100,e=>e.result_info.total_count='26',
+  e=>e.result_info.total_count=Number.MAX_SAFE_INTEGER+1,e=>e.result_info.total_pages=3,
+  e=>{delete e.result_info.total_pages;},e=>e.result_info.count=25.5,
+  (e,p)=>{if(p===2){e.result=[];e.result_info.count=0;}},
+  (e,p)=>{if(p===2){e.result.push(historic(28));e.result_info.count=2;e.result_info.total_count=27;}},
+  (e,p)=>{if(p===2)e.result[0].id=historic(0).id.toUpperCase();},
+  (e,p)=>{if(p===2)e.result[0].environment='production';},
+  (e,p)=>{if(p===2)e.result[0].project_name='other';},
+  e=>e.result[0].id='invalid',e=>{delete e.result[0].aliases;},
+  e=>e.result[0].aliases=['bad',null],e=>e.result[0].aliases=[' '],
+  (e,p)=>{if(p===2)e.result[0].aliases=null;},
+ ];
+ for(const mutate of cases){const x=pagesFixture(manyRows(26),{mutate});await assert.rejects(x.run(),/Paginacao Preview/,String(mutate));assert.ok(x.calls.length<=3);}
+ const x=pagesFixture(manyRows(deploymentPageSize*deploymentMaxPages+1));await assert.rejects(x.run(),/Paginacao Preview/);assert.equal(x.calls.length,2);
+});
+
+test('exact alias must be unique across every page, and missing alias never authorizes deployment',async()=>{
+ const duplicate=manyRows(26);duplicate[0].aliases=[preview.alias];
+ await assert.rejects(pagesFixture(duplicate).run(),/univocamente/);
+ const missing=manyRows(26);missing.at(-1).aliases=['https://different.pages.dev'];
+ await assert.rejects(pagesFixture(missing).run(),/univocamente/);
+});
+
+test('second complete scan and final project read detect same-count drift; no retry',async()=>{
+ for(const mutate of [
+  (e,p,n)=>{if(n===2&&p===1)e.result[0].latest_stage.status='failure';},
+  (e,p,n)=>{if(n===2&&p===1)e.result[1].aliases=[preview.alias];},
+  (e,p,n)=>{if(n===2&&p===2)e.result[0].deployment_trigger.metadata.commit_hash=sha.next;},
+  (e,p,n)=>{if(n===2&&p===1)e.result[1].id=historic(999).id;},
+ ]){const x=pagesFixture(manyRows(26),{mutate});await assert.rejects(x.run(),/Paginacao Preview/);assert.equal(x.calls.length,5);}
+ for(const mutateProject of [
+  (p,n)=>{if(n===2)p.result.canonical_deployment.id=ids.next;},
+  (p,n)=>{if(n===2)p.result.build_config={destination_dir:'./public'};},
+  (p,n)=>{if(n===2)p.result.source.config.production_deployments_enabled=true;},
+ ]){const x=pagesFixture(manyRows(26),{mutateProject});await assert.rejects(x.run(),/Paginacao Preview|Deploy bloqueado/);assert.equal(x.calls.length,6);}
 });
 
 test('remote preflight requires valid consent before fetch; redacts network error and stops on project mismatch',async()=>{
@@ -145,7 +232,7 @@ function transport(input,rows,{alter=()=>{},start=1700000000000}={}){
   calls.push({url,options});
   const u=new URL(url),s=snapshot(),p=u.pathname;
   if(p.endsWith('/pages/projects/meccartplace'))return Response.json(s.project);
-  if(p.endsWith('/pages/projects/meccartplace/deployments'))return Response.json(s.deployments);
+  if(p.endsWith('/pages/projects/meccartplace/deployments'))return Response.json(paged(s.deployments.result,Number(u.searchParams.get('page'))));
   if(p.endsWith('/workers/scripts/'+workerName+'/schedules'))return Response.json(s.schedules);
   if(p.endsWith('/workers/scripts/'+workerName+'/deployments'))return Response.json(s.workerDeployments);
   if(p.includes('/workers/scripts/'+workerName+'/versions/'))return Response.json(s.version);
@@ -163,7 +250,7 @@ test('A4 preflight reads two live snapshots across a virtual propagation window,
  const result=await runPreviewCheck(input,x.options);
  assert.equal(result.rolloutReady,true);assert.equal(result.worker.databaseId,preview.databaseId);assert.equal(result.worker.cronCount,0);
  assert.equal(result.quiet.observedMs,quietMs+1000);assert.equal(result.schema.through,'016');
- assert.deepEqual(x.waits,[quietMs+1000]);assert.equal(x.calls.length,20);
+ assert.deepEqual(x.waits,[quietMs+1000]);assert.equal(x.calls.length,24);
  for(const {url,options} of x.calls){
   assert.equal(new URL(url).origin,'https://api.cloudflare.com');assert.equal(options.redirect,'error');assert.equal(options.headers['Cache-Control'],'no-cache');
   assert.ok(!url.includes(preview.productionDatabaseId));assert.ok(!url.includes('/workers/scripts/meccartplace-automation/'));
