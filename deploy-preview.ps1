@@ -2,13 +2,18 @@
 param(
     [switch]$Publicar,
     [switch]$ConfirmarPreview,
-    [ValidateSet('feature/command-center','feature/multiagent-preview','feature/control-theme','feature/admin-obsidiana')]
+    [ValidateSet('feature/command-center','feature/multiagent-preview','feature/control-theme','feature/admin-obsidiana','release/jarvis-v3-preview-p8')]
     [string]$RamoFonte = 'feature/command-center',
     [string]$CommitEsperado,
     [string]$ProducaoDeploymentEsperado,
     [string]$PreviewDeploymentAnterior
 )
 $ErrorActionPreference = 'Stop'
+# Jarvis P8 is a local candidate: neither credentials nor remote preflight may be used.
+$localValidationOnly = $RamoFonte -ieq 'release/jarvis-v3-preview-p8'
+if ($Publicar -and $localValidationOnly) {
+    throw 'Jarvis P8 permite somente validacao local. Publicacao bloqueada ate autorizacao separada e preflight do schema Jarvis revisado.'
+}
 # The source ref holds the code; the deployment ref is always the existing Preview alias.
 # This script never pushes any Git branch, never deploys main/Workers and never mutates D1.
 $project = 'meccartplace'
@@ -66,7 +71,8 @@ try {
     $artifactJson = node scripts\stage-preview.mjs $stage $revision $RamoFonte
     if ($LASTEXITCODE -ne 0) { throw 'Staging falhou.' }
     $artifact = $artifactJson | Out-String | ConvertFrom-Json
-    if ($artifact.commit -cne $revision -or $artifact.sourceBranch -cne $RamoFonte -or
+    if ($artifact.localValidationOnly -ne $localValidationOnly -or
+        $artifact.commit -cne $revision -or $artifact.sourceBranch -cne $RamoFonte -or
         $artifact.project -cne $project -or $artifact.deployBranch -cne $deployBranch -or
         $artifact.alias -cne $previewAlias -or $artifact.databaseId -cne $databaseId) {
         throw 'Artefato de staging diverge do Preview autorizado.'

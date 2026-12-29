@@ -68,6 +68,15 @@ async function validSessionToken(token, secret) {
   }
 }
 
+/* Jarvis API aliases require the existing signed session, never Basic auth. */
+export async function signedJarvisActor(request,env){
+ const secret=env?.ADMIN_PASSWORD;
+ if(typeof secret!=='string'||secret.length<32)return null;
+ const session=await validSessionToken(readCookie(request,COOKIE_NAME),secret);
+ if(!session)return null;
+ const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode('jarvis-session:'+session.id)));
+ return 'admin-session:'+Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+}
 async function validPassword(password, secret) {
   if (typeof password !== 'string' || !password || password.length > 512) return false;
   const digest = value => crypto.subtle.digest('SHA-256', encoder.encode(value));

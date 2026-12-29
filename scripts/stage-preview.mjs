@@ -9,6 +9,8 @@ export const preview = Object.freeze({
   project: 'meccartplace',
   repository: 'eleverteproducoes/meccartplace',
   sourceBranches: Object.freeze(['feature/command-center','feature/multiagent-preview','feature/control-theme','feature/admin-obsidiana']),
+  // These branches may be staged locally but must never reach deploy preflight.
+  localOnlySourceBranches: Object.freeze(['release/jarvis-v3-preview-p8']),
   productionBranch: 'main',
   deployBranch: 'feature/control-theme',
   alias: 'https://feature-control-theme.meccartplace.pages.dev',
@@ -86,7 +88,8 @@ export function stagePreview({repo=process.cwd(),out,revision='HEAD',sourceBranc
   if(!out)throw Error('Informe a pasta temporária de staging.');
   repo=realpathSync(git(repo,['rev-parse','--show-toplevel']).toString().trim());
   const branch=git(repo,['branch','--show-current']).toString().trim();
-  if(!preview.sourceBranches.includes(branch)||(sourceBranch!==undefined&&sourceBranch!==branch))throw Error('Ramo fonte não autorizado para Preview. Sem staging.');
+  const localValidationOnly=preview.localOnlySourceBranches.includes(branch);
+  if((!preview.sourceBranches.includes(branch)&&!localValidationOnly)||(sourceBranch!==undefined&&sourceBranch!==branch))throw Error('Ramo fonte não autorizado para Preview. Sem staging.');
   if(revision!=='HEAD'&&!/^[a-f0-9]{40}$/.test(revision))throw Error('Informe HEAD ou o SHA completo autorizado.');
   const commit=git(repo,['rev-parse','--verify',revision+'^{commit}']).toString().trim();
   if(commit!==git(repo,['rev-parse','HEAD']).toString().trim())throw Error('SHA autorizado divergente de HEAD. Sem staging.');
@@ -116,10 +119,11 @@ export function stagePreview({repo=process.cwd(),out,revision='HEAD',sourceBranc
       if(target.startsWith('public/'))count++;
     }
   }
-  for(const required of [...publicRoots].map(x=>'public/'+x).concat(['wrangler.toml','functions/index.js','functions/_middleware.js','functions/admin/_middleware.js'])){
+  const jarvisRequired=localValidationOnly?['functions/admin/jarvis/enqueue.js','functions/admin/jarvis/status.js','functions/api/jarvis/enqueue.js','functions/api/jarvis/status.js','functions/api/jarvis/next.js','functions/api/jarvis/complete.js','lib/jarvis-http.js','lib/jarvis-policy.js','lib/jarvis-tasks.js']:[];
+  for(const required of [...publicRoots].map(x=>'public/'+x).concat(['wrangler.toml','functions/index.js','functions/_middleware.js','functions/admin/_middleware.js'],jarvisRequired)){
     if(!existsSync(join(out,required)))throw Error('Arquivo obrigatório ausente: '+required);
   }
-  return {commit,sourceBranch:branch,deployBranch:preview.deployBranch,alias:preview.alias,project:preview.project,database:preview.database,databaseId:preview.databaseId,publicFiles:count,stage:out};
+  return {commit,sourceBranch:branch,deployBranch:preview.deployBranch,alias:preview.alias,project:preview.project,database:preview.database,databaseId:preview.databaseId,publicFiles:count,stage:out,localValidationOnly};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const [out,revision,sourceBranch,...extra]=process.argv.slice(2);
