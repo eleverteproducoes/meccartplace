@@ -26,6 +26,7 @@ NEXT = '/api/jarvis/next'
 COMPLETE = '/api/jarvis/complete'
 CASE = 'J02'
 SCHEMA = b.SCHEMA
+_DEFAULT_EXPECTED = object()
 BODY_LIMIT = 24_000  # exact J02 is much smaller; fail closed otherwise
 TIMEOUT_SECONDS = 8
 LEASE_RESERVE_MS = 75_000 + TIMEOUT_SECONDS * 1000 + 20_000
@@ -105,6 +106,12 @@ class Wire:
     path: str
     authorization: str = field(repr=False)
     body: bytes | None = field(repr=False, default=None)
+    expected_task_id: str | None = field(repr=False, default=None)
+
+    @property
+    def target(self):
+        checked_wire(self)
+        return self.path+'?expected_task_id='+self.expected_task_id if self.path==NEXT else self.path
 
     def headers(self):
         result = {'Authorization': self.authorization, 'Accept':'application/json',
@@ -123,18 +130,22 @@ class Reply:
     encoding: str = ''
 
 
-def request(base, credential, method, path, body=None):
+def request(base, credential, method, path, body=None, *, expected_id=_DEFAULT_EXPECTED):
     origin(base)
     token(credential)
     if (method,path) == ('GET',NEXT):
         if body is not None:
             fail('REQUEST_INVALID')
+        # Compatibility for old offline fixture tests only; real sessions must
+        # supply their explicitly approved expected_id. No unscoped GET wire.
+        expected_id=TASK_ID if expected_id is _DEFAULT_EXPECTED else task_id(expected_id)
     elif (method,path) == ('POST',COMPLETE):
-        if type(body) is not dict:
+        if type(body) is not dict or expected_id is not _DEFAULT_EXPECTED:
             fail('REQUEST_INVALID')
+        expected_id=None
     else:
         fail('REQUEST_INVALID')
-    return Wire(base,method,path,'Bearer '+credential,encode(body) if body is not None else None)
+    return Wire(base,method,path,'Bearer '+credential,encode(body) if body is not None else None,expected_id)
 
 
 def checked_wire(wire):
@@ -147,7 +158,10 @@ def checked_wire(wire):
     if (wire.method,wire.path)==('GET',NEXT):
         if wire.body is not None:
             fail('REQUEST_INVALID')
+        task_id(wire.expected_task_id)
     elif (wire.method,wire.path)==('POST',COMPLETE):
+        if wire.expected_task_id is not None:
+            fail('REQUEST_INVALID')
         if type(wire.body) is not bytes or not 0 < len(wire.body) <= BODY_LIMIT:
             fail('HTTP_BODY_LIMIT')
     else:
@@ -270,10 +284,10 @@ def _future_https_child():
             fail('HTTP_BODY_LIMIT')
         dry,_=b._verified_modules()
         job=dry._decode(raw)
-        if type(job) is not dict or set(job)!={'origin','method','path','authorization','body'}:
+        if type(job) is not dict or set(job)!={'origin','method','path','authorization','body','expected_task_id'}:
             fail('REQUEST_INVALID')
         wire=checked_wire(Wire(job['origin'],job['method'],job['path'],job['authorization'],
-                               job['body'].encode('utf8') if job['body'] is not None else None))
+                               job['body'].encode('utf8') if job['body'] is not None else None,job['expected_task_id']))
         if wire.path==COMPLETE:
             payload=dry._decode(wire.body)
             if (type(payload) is not dict or set(payload)!={'id','claim_token','status','modelo_usado','resposta','erro'}
@@ -285,7 +299,7 @@ def _future_https_child():
         # automatically follows Location. Verified TLS hostname and cert.
         connection=http.client.HTTPSConnection(HOST,443,timeout=TIMEOUT_SECONDS,
                                                 context=ssl.create_default_context())
-        connection.request(wire.method,wire.path,body=wire.body,headers=wire.headers())
+        connection.request(wire.method,wire.target,body=wire.body,headers=wire.headers())
         response=connection.getresponse()
         # Redirect/no-success bodies are deliberately never read.
         status=response.status
@@ -315,7 +329,8 @@ def _future_exchange(wire):
     _hard_off()
     wire=checked_wire(wire)
     message=encode({'origin':wire.origin,'method':wire.method,'path':wire.path,
-                    'authorization':wire.authorization,'body':wire.body.decode('utf8') if wire.body else None})
+                    'authorization':wire.authorization,'body':wire.body.decode('utf8') if wire.body else None,
+                    'expected_task_id':wire.expected_task_id})
     # Absolute child-process deadline includes connect/DNS/headers/body; no
     # retry even if a claim or completion might have been written remotely.
     try:
@@ -450,7 +465,7 @@ class PilotSession:
             dry,_=b._verified_modules()
             bridge=b.Bridge(clock=self._clock,monotonic=self._mono,infer=_fake_infer(dry))
             now=bridge._now()
-            claimed=self._exchange(peer,request(base,credential,'GET',NEXT),dry)
+            claimed=self._exchange(peer,request(base,credential,'GET',NEXT,expected_id=expected_id),dry)
             row=_claim_row(claimed,expected_id,bridge._now(),dry)
             if row is None:
                 return _safe_result(status='idle')
