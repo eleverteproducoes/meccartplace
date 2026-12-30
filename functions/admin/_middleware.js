@@ -1,3 +1,4 @@
+import { jarvisAdminPaths } from '../../lib/jarvis-policy.js';
 import { humanPublicationRequired, PREVIEW_ORIGIN } from '../../lib/human-publication-policy.js';
 import { readSite } from '../../lib/site.js';
 import { initialSite } from '../../lib/defaults.js';
@@ -299,7 +300,8 @@ export async function onRequest({ request, env, next, data }) {
   }
 
   if (!(await authorized(request, env.ADMIN_PASSWORD))) {
-    const wantsJson = request.method !== 'GET' || request.headers.get('Accept')?.includes('application/json');
+    // Jarvis aliases are JSON APIs. Never render/load the site or social login data on denied Jarvis requests.
+    const wantsJson = jarvisAdminPaths.has(path) || request.method !== 'GET' || request.headers.get('Accept')?.includes('application/json');
     if (wantsJson) {
       return Response.json({ error: 'Acesso restrito.' }, { status: 401, headers });
     }

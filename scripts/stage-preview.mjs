@@ -9,8 +9,8 @@ export const preview = Object.freeze({
   project: 'meccartplace',
   repository: 'eleverteproducoes/meccartplace',
   sourceBranches: Object.freeze(['feature/command-center','feature/multiagent-preview','feature/control-theme','feature/admin-obsidiana']),
-  // These branches may be staged locally but must never reach deploy preflight.
-  localOnlySourceBranches: Object.freeze(['release/jarvis-v3-preview-p8']),
+  // Jarvis sources never belong to legacy release authorization.
+  localOnlySourceBranches: Object.freeze(['release/jarvis-v3-preview-p8','release/jarvis-v3-preview-p10a1']),
   productionBranch: 'main',
   deployBranch: 'feature/control-theme',
   alias: 'https://feature-control-theme.meccartplace.pages.dev',
@@ -90,6 +90,7 @@ export function stagePreview({repo=process.cwd(),out,revision='HEAD',sourceBranc
   const branch=git(repo,['branch','--show-current']).toString().trim();
   const localValidationOnly=preview.localOnlySourceBranches.includes(branch);
   if((!preview.sourceBranches.includes(branch)&&!localValidationOnly)||(sourceBranch!==undefined&&sourceBranch!==branch))throw Error('Ramo fonte não autorizado para Preview. Sem staging.');
+  if(branch==='release/jarvis-v3-preview-p10a1'&&(sourceBranch!==branch||!/^[a-f0-9]{40}$/.test(revision)))throw Error('Jarvis P10A exige ramo e SHA completos autorizados.');
   if(revision!=='HEAD'&&!/^[a-f0-9]{40}$/.test(revision))throw Error('Informe HEAD ou o SHA completo autorizado.');
   const commit=git(repo,['rev-parse','--verify',revision+'^{commit}']).toString().trim();
   if(commit!==git(repo,['rev-parse','HEAD']).toString().trim())throw Error('SHA autorizado divergente de HEAD. Sem staging.');

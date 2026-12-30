@@ -3,7 +3,11 @@ param(
     [switch]$Publicar,
     [switch]$ConfirmarPreview,
     [switch]$ConfirmarJarvisOff,
-    [ValidateSet('feature/command-center','feature/multiagent-preview','feature/control-theme','feature/admin-obsidiana','release/jarvis-v3-preview-p8')]
+    [switch]$ConfirmarJarvisEncerramento,
+    [string]$JarvisTarefaEsperada,
+    [string]$JarvisReciboEsperado,
+    [string]$JarvisPrazoEsperado,
+    [ValidateSet('feature/command-center','feature/multiagent-preview','feature/control-theme','feature/admin-obsidiana','release/jarvis-v3-preview-p8','release/jarvis-v3-preview-p10a1')]
     [string]$RamoFonte = 'feature/command-center',
     [string]$CommitEsperado,
     [string]$ProducaoDeploymentEsperado,
@@ -12,14 +16,16 @@ param(
     [string]$PreviewCommitAnterior
 )
 $ErrorActionPreference = 'Stop'
-# Jarvis P8 remains marked as a local-validation artifact. A separate explicit
-# OFF-only permission is mandatory to use the existing Preview publication path.
-$jarvisSource = 'release/jarvis-v3-preview-p8'
-$localValidationOnly = $RamoFonte -ieq $jarvisSource
-if ($ConfirmarJarvisOff -and (-not $Publicar -or $RamoFonte -cne $jarvisSource)) {
-    throw 'ConfirmarJarvisOff exige Publicar e o ramo Jarvis P8 canonico exato. Sem deploy.'
+# Jarvis sources remain local-validation artifacts. Both publication and
+# cleanup need explicit OFF authorization, never legacy branch authorization.
+$jarvisSources = @('release/jarvis-v3-preview-p8','release/jarvis-v3-preview-p10a1')
+$localValidationOnly = $RamoFonte -iin $jarvisSources
+$canonicalJarvis = $RamoFonte -cin $jarvisSources
+$pilotSource = $RamoFonte -ceq 'release/jarvis-v3-preview-p10a1'
+if ($ConfirmarJarvisOff -and (-not $Publicar -or -not $canonicalJarvis)) {
+    throw 'ConfirmarJarvisOff exige Publicar e o ramo Jarvis canonico exato. Sem deploy.'
 }
-if ($Publicar -and $localValidationOnly -and (-not $ConfirmarJarvisOff -or $RamoFonte -cne $jarvisSource)) {
+if ($Publicar -and $localValidationOnly -and (-not $ConfirmarJarvisOff -or -not $canonicalJarvis)) {
     throw 'Jarvis P8 permite somente validacao local sem permissao OFF separada. Sem deploy.'
 }
 if ($Publicar -and $localValidationOnly -and ($ProducaoCommitEsperado -cnotmatch '^[a-f0-9]{40}$' -or
@@ -37,10 +43,28 @@ $previewAlias = 'https://feature-control-theme.meccartplace.pages.dev'
 $databaseId = '3a5da994-77d2-4e4c-a090-e8493abbbcc2'
 $wrangler = 'wrangler@4.173.1'
 $uuid = '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+$cleanupGate = [bool]$ConfirmarJarvisEncerramento
+if ($cleanupGate -or $PSBoundParameters.ContainsKey('JarvisTarefaEsperada') -or $PSBoundParameters.ContainsKey('JarvisReciboEsperado') -or $PSBoundParameters.ContainsKey('JarvisPrazoEsperado')) {
+    if (-not $cleanupGate -or -not $pilotSource -or -not $Publicar -or -not $ConfirmarJarvisOff -or
+        $JarvisTarefaEsperada.Length -ne 36 -or $JarvisTarefaEsperada -cnotmatch $uuid -or
+        $JarvisReciboEsperado.Length -ne 64 -or $JarvisReciboEsperado -cnotmatch '^[a-f0-9]{64}$' -or
+        $JarvisPrazoEsperado.Length -ne 13 -or $JarvisPrazoEsperado -cnotmatch '^[1-9][0-9]{12}$' -or
+        [long]$JarvisPrazoEsperado -gt [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) {
+        throw 'Encerramento Jarvis exige autorizacao OFF exclusiva, UUID, fingerprint e prazo expirado exatos. Sem deploy.'
+    }
+}
 if ($Publicar -and (-not $ConfirmarPreview -or $CommitEsperado -cnotmatch '^[a-f0-9]{40}$' -or
         $ProducaoDeploymentEsperado -notmatch $uuid -or $PreviewDeploymentAnterior -notmatch $uuid -or
         $ProducaoDeploymentEsperado -eq $PreviewDeploymentAnterior)) {
     throw 'Publicar exige confirmacao exclusiva do Preview, SHA completo e IDs aprovados da producao canonica e do Preview anterior.'
+}
+
+if ($pilotSource -and ($CommitEsperado.Length -ne 40 -or $CommitEsperado -cnotmatch '^[a-f0-9]{40}$')) {
+    throw 'Jarvis P10A exige SHA completo e exato para staging. Sem deploy.'
+}
+if ($pilotSource -and $Publicar -and ($ProducaoCommitEsperado.Length -ne 40 -or $PreviewCommitAnterior.Length -ne 40 -or
+        ($PreviewCommitAnterior -ceq $CommitEsperado -and -not $cleanupGate) -or $ProducaoDeploymentEsperado.Length -ne 36 -or $PreviewDeploymentAnterior.Length -ne 36)) {
+    throw 'Jarvis P10A exige SHAs e IDs anteriores exatos. Sem deploy.'
 }
 
 $stage = $null
@@ -106,12 +130,34 @@ try {
     function Test-ExactZero($value) {
         return ($value -is [int] -or $value -is [long]) -and $value -eq 0
     }
+    function Test-ExactOne($value) {
+        return ($value -is [int] -or $value -is [long]) -and $value -eq 1
+    }
+    function Assert-PilotHistory($jarvis) {
+        if (-not $pilotSource) { return }
+        if (-not $jarvis.PSObject.Properties['history']) {
+            throw 'Prova historica Jarvis P10A ausente. Sem deploy.'
+        }
+        if ($cleanupGate) {
+            $h = $jarvis.history
+            if (-not (Test-ExactOne $jarvis.queueRows) -or -not $h -or
+                @($h.PSObject.Properties).Count -ne 5 -or
+                $h.taskId -isnot [string] -or $h.completionFingerprint -isnot [string] -or $h.expiresAt -isnot [string] -or $h.status -isnot [string] -or
+                $h.taskId -cne $JarvisTarefaEsperada -or $h.completionFingerprint -cne $JarvisReciboEsperado -or $h.expiresAt -cne $JarvisPrazoEsperado -or
+                $h.status -cne 'concluido' -or $h.rowFingerprint -isnot [string] -or
+                $h.rowFingerprint.Length -ne 64 -or $h.rowFingerprint -cnotmatch '^[a-f0-9]{64}$') {
+                throw 'Recibo Jarvis J02 divergente no encerramento. Sem deploy.'
+            }
+        } elseif (-not (Test-ExactZero $jarvis.queueRows) -or $null -ne $jarvis.history) {
+            throw 'Gate OFF inicial exige fila vazia. Sem deploy.'
+        }
+    }
     function Assert-JarvisOffProof($proof,[string]$phase) {
         if (-not $localValidationOnly) { return }
         if ($proof.ok -isnot [bool] -or -not $proof.ok -or
             $proof.rolloutReady -isnot [bool] -or -not $proof.rolloutReady -or
             $proof.phase -cne $phase -or $proof.project -cne $project -or
-            $proof.sourceBranch -cne $jarvisSource -or $proof.authorizedCommit -cne $revision -or
+            $proof.sourceBranch -cne $RamoFonte -or $proof.authorizedCommit -cne $revision -or
             $proof.deployBranch -cne $deployBranch -or $proof.current.alias -cne $previewAlias -or
             $proof.databaseId -cne $databaseId -or $proof.previousPreview -cne $PreviewDeploymentAnterior -or
             $proof.production.id -cne $ProducaoDeploymentEsperado -or $proof.production.commit -cne $ProducaoCommitEsperado -or
@@ -121,7 +167,7 @@ try {
             $proof.schema.jarvis.columns -ne 19 -or
             ($proof.schema.jarvis.explicitIndexes -isnot [int] -and $proof.schema.jarvis.explicitIndexes -isnot [long]) -or
             $proof.schema.jarvis.explicitIndexes -ne 3 -or
-            -not (Test-ExactZero $proof.jarvis.queueRows) -or
+            (-not $pilotSource -and -not (Test-ExactZero $proof.jarvis.queueRows)) -or
             $proof.worker.databaseId -cne $databaseId -or $proof.worker.name -cne 'meccartplace-automation-preview' -or
             $proof.worker.deploymentId -cnotmatch $uuid -or $proof.worker.versionId -cnotmatch $uuid -or
             $proof.worker.scheduledOnly -isnot [bool] -or -not $proof.worker.scheduledOnly -or
@@ -130,11 +176,34 @@ try {
             -not (Test-ExactZero $proof.quiet.activeLocks)) {
             throw 'Prova Jarvis OFF divergente (schema/identidade/fila/Worker). Sem autorizacao.'
         }
-        foreach ($metadata in @($proof.jarvis.project,$proof.jarvis.deployed)) {
-            if ($metadata.flag -cne 'OFF' -or $metadata.enabled -isnot [string] -or $metadata.enabled -cnotin @('0','absent') -or
+        Assert-PilotHistory $proof.jarvis
+        $metas = @($proof.jarvis.project,$proof.jarvis.deployed)
+        for ($m=0; $m -lt $metas.Count; $m++) {
+            $metadata = $metas[$m]
+            $expiredAlias = $pilotSource -and $cleanupGate -and $phase -ceq 'pre' -and $m -eq 1 -and $metadata.flag -ceq 'EXPIRED_PILOT'
+            if ($metadata.flag -isnot [string] -or (-not $expiredAlias -and $metadata.flag -cne 'OFF') -or $metadata.enabled -isnot [string] -or $metadata.enabled -cnotin @('0','absent') -or
                 $metadata.localDev -isnot [string] -or $metadata.localDev -cnotin @('0','absent')) {
                 throw 'Jarvis OFF nao comprovado no projeto e deployment. Sem autorizacao.'
             }
+            if ($pilotSource) {
+                if (@($metadata.PSObject.Properties).Count -ne 7 -or $metadata.pilotRestricted -isnot [string] -or
+                        $metadata.pilotTaskId -isnot [string] -or $metadata.pilotExpiresAt -isnot [string] -or $metadata.token -isnot [string]) {
+                    throw 'Metadados P10A incompletos. Sem deploy.'
+                }
+                if ($expiredAlias) {
+                    if ($metadata.pilotRestricted -cne '1' -or $metadata.pilotTaskId -cne $JarvisTarefaEsperada -or
+                            $metadata.pilotExpiresAt -cne $JarvisPrazoEsperado -or $metadata.token -cnotin @('sealed','absent')) {
+                        throw 'Janela anterior Jarvis divergente. Sem deploy.'
+                    }
+                } elseif ($metadata.pilotRestricted -cnotin @('0','absent') -or $metadata.pilotTaskId -cne 'absent' -or
+                        $metadata.pilotExpiresAt -cne 'absent' -or $metadata.token -cne 'absent') {
+                    throw 'Janela ou credencial Jarvis piloto nao comprovada OFF. Sem deploy.'
+                }
+            }
+        }
+        if ($pilotSource -and $phase -ceq 'pre' -and $proof.current.commit -ceq $revision -and
+                ($proof.jarvis.deployed.flag -cne 'EXPIRED_PILOT' -or -not $cleanupGate)) {
+            throw 'SHA ja presente no alias OFF. Nao repita deploy.'
         }
         if ($phase -ceq 'pre' -and ($proof.current.id -cne $PreviewDeploymentAnterior -or $proof.current.commit -cne $PreviewCommitAnterior -or
             ($proof.quiet.observedMs -isnot [int] -and $proof.quiet.observedMs -isnot [long]) -or $proof.quiet.observedMs -lt 1199000)) {
@@ -150,6 +219,9 @@ try {
             [Math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [long]$proof.quiet.checkedAt) -gt 120000) {
             throw 'Evidencia temporal Jarvis nao confirmada ou expirada. Nao prossiga.'
         }
+        if ($cleanupGate -and [long]$JarvisPrazoEsperado -gt $proof.quiet.checkedAt) {
+            throw 'Janela anterior Jarvis nao expirou no relogio D1. Sem deploy.'
+        }
     }
     if ($env:CLOUDFLARE_ACCOUNT_ID -notmatch '^[a-f0-9]{32}$' -or [string]::IsNullOrWhiteSpace($env:MECCARTPLACE_PREFLIGHT_TOKEN)) {
         throw 'Preflight remoto exige CLOUDFLARE_ACCOUNT_ID e MECCARTPLACE_PREFLIGHT_TOKEN (Pages Read, D1 Read, Workers Scripts Read). Sem deploy.'
@@ -160,7 +232,12 @@ try {
     # Complete remote checks while still in the source checkout; no configuration mutation.
     Assert-RemoteSource $revision
     Write-Host "Preflight D1/Worker somente leitura: aguardar janela de 20 min sem cron ativo (implantacao controlada)."
-    $pre = node scripts\preflight-preview.mjs pre $revision $RamoFonte $ProducaoDeploymentEsperado $PreviewDeploymentAnterior
+    $pilotGateArgs = @()
+    if ($pilotSource) {
+        $pilotGateArgs = @($ProducaoCommitEsperado,$PreviewCommitAnterior)
+        if ($cleanupGate) { $pilotGateArgs += @('cleanup',$JarvisTarefaEsperada,$JarvisReciboEsperado,$JarvisPrazoEsperado) }
+    }
+    $pre = node scripts\preflight-preview.mjs pre $revision $RamoFonte $ProducaoDeploymentEsperado $PreviewDeploymentAnterior @pilotGateArgs
     if ($LASTEXITCODE -ne 0) { throw 'Preflight nao confirmado. Sem deploy.' }
     $preflight = $pre | Out-String | ConvertFrom-Json
     Assert-JarvisOffProof $preflight pre
@@ -195,10 +272,18 @@ try {
         Pop-Location
     }
 
-    $post = node scripts\preflight-preview.mjs post $revision $RamoFonte $ProducaoDeploymentEsperado $PreviewDeploymentAnterior
+    $post = node scripts\preflight-preview.mjs post $revision $RamoFonte $ProducaoDeploymentEsperado $PreviewDeploymentAnterior @pilotGateArgs
     if ($LASTEXITCODE -ne 0) { throw 'Execucao de deploy retornou, mas novo alias nao confirmado. Confira a Cloudflare; nao repita o deploy.' }
     $postflight = $post | Out-String | ConvertFrom-Json
     Assert-JarvisOffProof $postflight post
+    if ($pilotSource -and (
+            ($preflight.jarvis.project | ConvertTo-Json -Depth 6 -Compress) -cne ($postflight.jarvis.project | ConvertTo-Json -Depth 6 -Compress) -or
+            ($preflight.jarvis.history | ConvertTo-Json -Depth 6 -Compress) -cne ($postflight.jarvis.history | ConvertTo-Json -Depth 6 -Compress) -or
+            $preflight.jarvis.queueRows -ne $postflight.jarvis.queueRows -or
+            ($preflight.jarvis.deployed.flag -ceq 'OFF' -and
+            ($preflight.jarvis.deployed | ConvertTo-Json -Depth 6 -Compress) -cne ($postflight.jarvis.deployed | ConvertTo-Json -Depth 6 -Compress)))) {
+        throw 'Prova Jarvis P10A mudou apos deploy. Nao repita; confira Cloudflare.'
+    }
     if ($postflight.ok -ne $true -or $postflight.current.commit -cne $revision -or
         $postflight.production.id -ne $preflight.production.id -or $postflight.production.commit -cne $preflight.production.commit -or
         $postflight.current.id -eq $PreviewDeploymentAnterior -or $postflight.current.alias -cne $previewAlias -or

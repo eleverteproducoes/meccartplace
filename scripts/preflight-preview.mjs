@@ -5,9 +5,17 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { preview } from './stage-preview.mjs';
+import { parseJarvisJSON } from '../lib/jarvis-tasks.js';
 
 export const jarvisSourceBranch='release/jarvis-v3-preview-p8';
+export const jarvisPilotSourceBranch='release/jarvis-v3-preview-p10a1';
+const isJarvisBranch=branch=>branch===jarvisSourceBranch||branch===jarvisPilotSourceBranch;
 const SHA=/^[a-f0-9]{40}$/;
+const RECEIPT=/^[a-f0-9]{64}$/;
+const PILOT_UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const validPilotId=id=>typeof id==='string'&&id.length===36&&PILOT_UUID.test(id);
+const validReceipt=digest=>typeof digest==='string'&&digest.length===64&&RECEIPT.test(digest);
+const validDeadline=deadline=>typeof deadline==='string'&&deadline.length===13&&/^[1-9][0-9]{12}$/.test(deadline)&&Number.isSafeInteger(Number(deadline));
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 // API examples contain HTTPS URLs; also accept the exact bare Pages hostname if returned.
 // No prefix/suffix, credentials, ports, path or query matching.
@@ -26,7 +34,7 @@ function validBinding(config,id){
 }
 const owns=(value,key)=>value!==null&&typeof value==='object'&&Object.hasOwn(value,key);
 // Only explicit Pages environment metadata proves OFF. Never echo secret values.
-export function validateJarvisOff(config){
+export function validateJarvisOff(config,strictPilot=false){
   const vars=config?.env_vars;
   if(!owns(config,'env_vars')||!vars||typeof vars!=='object'||Array.isArray(vars))
     error('Metadados de variaveis Jarvis nao confirmados. Sem deploy.');
@@ -37,7 +45,33 @@ export function validateJarvisOff(config){
     return '0';
   };
   if(owns(vars,'JARVIS_TOKEN'))error('Credencial Jarvis inesperada no Preview. Sem deploy.');
-  return {flag:'OFF',enabled:off('JARVIS_ENABLED'),localDev:off('JARVIS_LOCAL_DEV')};
+  // Even the old Jarvis gate refuses a surviving pilot configuration.
+  const pilotRestricted=off('JARVIS_PILOT_RESTRICTED');
+  if(owns(vars,'JARVIS_PILOT_TASK_ID')||owns(vars,'JARVIS_PILOT_EXPIRES_AT'))
+    error('Escopo Jarvis piloto inesperado no Preview. Sem deploy.');
+  return {flag:'OFF',enabled:off('JARVIS_ENABLED'),localDev:off('JARVIS_LOCAL_DEV'),
+    ...(strictPilot?{pilotRestricted,pilotTaskId:'absent',pilotExpiresAt:'absent',token:'absent'}:{})};
+}
+// Shutdown exception is ONLY for the exact expired prior alias in explicit
+// cleanup mode. The project configuration and the new deployment are strictly
+// OFF, secret absent. Never deploy from an active or unbound prior pilot.
+export function validateJarvisClosedAlias(config,{taskId,expiresAt},now){
+ try { return validateJarvisOff(config,true); } catch {}
+ const vars=config?.env_vars;
+ if(!validPilotId(taskId)||!validDeadline(expiresAt)||!Number.isSafeInteger(now)||Number(expiresAt)>now||
+    !owns(config,'env_vars')||!vars||typeof vars!=='object'||Array.isArray(vars))
+  error('Janela anterior Jarvis ainda ativa ou nao confirmada. Sem deploy.');
+ const exactPlain=(key,value)=>owns(vars,key)&&vars[key]?.type==='plain_text'&&vars[key].value===value;
+ const off=key=>{
+  if(!owns(vars,key))return 'absent';
+  if(!exactPlain(key,'0'))error('Jarvis geral deve permanecer OFF. Sem deploy.');
+  return '0';
+ };
+ if(!exactPlain('JARVIS_PILOT_RESTRICTED','1')||!exactPlain('JARVIS_PILOT_TASK_ID',taskId)||!exactPlain('JARVIS_PILOT_EXPIRES_AT',expiresAt)||
+    (owns(vars,'JARVIS_TOKEN')&&vars.JARVIS_TOKEN?.type!=='secret_text'))
+  error('Janela anterior Jarvis divergente. Sem deploy.');
+ return {flag:'EXPIRED_PILOT',enabled:off('JARVIS_ENABLED'),localDev:off('JARVIS_LOCAL_DEV'),pilotRestricted:'1',
+  pilotTaskId:taskId,pilotExpiresAt:expiresAt,token:owns(vars,'JARVIS_TOKEN')?'sealed':'absent'};
 }
 function validBuildConfig(build){
   if(!owns(build,'destination_dir'))return false;
@@ -102,9 +136,9 @@ function deploymentFingerprint(envelope){
     d.is_skipped,d.uses_functions,d.latest_stage?.name,d.latest_stage?.status,metadata(d)?.branch,metadata(d)?.commit_hash,
     metadata(d)?.commit_dirty,d.modified_on]));
 }
-function projectFingerprint(envelope,jarvis=false){
+function projectFingerprint(envelope,jarvis=false,strictPilot=false){
   const p=envelope.result,b=p.build_config;
-  return JSON.stringify([validatePreviewProject(envelope),['destination_dir','build_command','root_dir'].map(key=>[owns(b,key),b?.[key]]),...(jarvis?[validateJarvisOff(p.deployment_configs.preview)]:[])]);
+  return JSON.stringify([validatePreviewProject(envelope),['destination_dir','build_command','root_dir'].map(key=>[owns(b,key),b?.[key]]),...(jarvis?[validateJarvisOff(p.deployment_configs.preview,strictPilot)]:[])]);
 }
 export function validatePreviewDeployment(deploymentsEnvelope){
   const deployments=unwrap(deploymentsEnvelope);
@@ -119,26 +153,42 @@ export function validatePreviewDeployment(deploymentsEnvelope){
     error('Alias não aponta para implantação Preview válida, com Functions.');
   return {id:current.id,commit:meta.commit_hash,dirty:meta.commit_dirty,alias:preview.alias};
 }
-export function validateApproval({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId}={}){
-  if(!['pre','post','pre-migration'].includes(phase)||(phase==='pre-migration'&&sourceBranch!==jarvisSourceBranch)||!SHA.test(commit||'')||!(preview.sourceBranches.includes(sourceBranch)||sourceBranch===jarvisSourceBranch)||
+export function validateApproval({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId,productionCommit,previewCommit,cleanup,cleanupTaskId,cleanupFingerprint,cleanupExpiresAt}={}){
+  if(!['pre','post','pre-migration'].includes(phase)||(phase==='pre-migration'&&sourceBranch!==jarvisSourceBranch)||!SHA.test(commit||'')||!(preview.sourceBranches.includes(sourceBranch)||isJarvisBranch(sourceBranch))||
       !UUID.test(productionDeploymentId||'')||!UUID.test(previewDeploymentId||'')||productionDeploymentId===previewDeploymentId)
     error('Exige ramo fonte autorizado, SHA completo e IDs distintos aprovados de produção canônica e Preview.');
+  const pilot=sourceBranch===jarvisPilotSourceBranch;
+  if(pilot?typeof productionCommit!=='string'||productionCommit.length!==40||!SHA.test(productionCommit)||typeof previewCommit!=='string'||previewCommit.length!==40||!SHA.test(previewCommit)||(previewCommit===commit&&cleanup!==true):
+      productionCommit!==undefined||previewCommit!==undefined)
+    error('SHAs anteriores aprovados exigidos exclusivamente pelo gate Jarvis P10A. Sem deploy.');
+  if(cleanup!==undefined||cleanupTaskId!==undefined||cleanupFingerprint!==undefined||cleanupExpiresAt!==undefined){
+    if(!pilot||cleanup!==true||!validPilotId(cleanupTaskId)||!validReceipt(cleanupFingerprint)||!validDeadline(cleanupExpiresAt))
+      error('Encerramento Jarvis exige autorizacao exclusiva, UUID e fingerprint completos. Sem deploy.');
+  }
 }
-export function validatePreviewRelease({project,deployments,phase='inspect',commit,sourceBranch,productionDeploymentId,previewDeploymentId}){
-  if(phase!=='inspect')validateApproval({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId});
+export function validatePreviewRelease({project,deployments,phase='inspect',commit,sourceBranch,productionDeploymentId,previewDeploymentId,productionCommit,previewCommit,cleanup,cleanupTaskId,cleanupFingerprint,cleanupExpiresAt,now=Date.now()}){
+  if(phase!=='inspect')validateApproval({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId,productionCommit,previewCommit,cleanup,cleanupTaskId,cleanupFingerprint,cleanupExpiresAt});
+  const pilot=sourceBranch===jarvisPilotSourceBranch&&phase!=='inspect';
   const {production}=validatePreviewProject(project), current=validatePreviewDeployment(deployments);
   if(production.id===current.id)error('Isolamento inválido; produção e Preview não podem compartilhar a implantação.');
   if(phase!=='inspect'&&production.id!==productionDeploymentId)error('A produção canônica mudou; não continue.');
+  if(pilot&&(production.commit!==productionCommit||(phase==='pre'&&current.commit!==previewCommit)))
+    error('SHAs anteriores Jarvis P10A divergentes. Sem deploy.');
   if(phase==='pre'||phase==='pre-migration'){
     if(current.id!==previewDeploymentId)error('O Preview atual mudou; revise a nova base antes de publicar.');
-    if(current.commit===commit)error('SHA já presente no alias. Valide o resultado existente, não publique novamente.');
+    if(current.commit===commit&&!(pilot&&phase==='pre'&&cleanup===true))error('SHA já presente no alias. Valide o resultado existente, não publique novamente.');
   }
   if(phase==='post'&&(current.id===previewDeploymentId||current.commit!==commit||current.dirty!==false))
     error('Novo SHA limpo ainda não confirmado no alias. Consulte Cloudflare; não repita o deploy.');
-  const jarvis=sourceBranch===jarvisSourceBranch&&phase!=='inspect'?{
-    project:validateJarvisOff(project.result.deployment_configs.preview),
-    deployed:validateJarvisOff(deployments.result.find(d=>d.id===current.id))
+  const jarvis=isJarvisBranch(sourceBranch)&&phase!=='inspect'?{
+    project:validateJarvisOff(project.result.deployment_configs.preview,pilot),
+    deployed:pilot&&phase==='pre'&&cleanup===true?validateJarvisClosedAlias(deployments.result.find(d=>d.id===current.id),{taskId:cleanupTaskId,expiresAt:cleanupExpiresAt},now):
+      validateJarvisOff(deployments.result.find(d=>d.id===current.id),pilot)
   }:null;
+  // Same SHA is allowed only to close a provably expired pilot deployment;
+  // a duplicate attempt against an already OFF alias is never authorized.
+  if(pilot&&phase==='pre'&&current.commit===commit&&jarvis?.deployed?.flag!=='EXPIRED_PILOT')
+    error('SHA ja presente no alias OFF. Nao repita o deploy.');
   return {ok:true,phase,project:preview.project,sourceBranch:sourceBranch??null,deployBranch:preview.deployBranch,
     ...(jarvis?{jarvis}:{}),
     databaseId:preview.databaseId,production,current:{id:current.id,commit:current.commit,alias:current.alias},
@@ -175,7 +225,7 @@ const jarvisFile='jarvis_tasks.sql';
 const jarvisObjects=new Map([['jarvis_tasks','table'],['jarvis_tasks_queue_v1','index'],['jarvis_tasks_created_v1','index'],['jarvis_single_processing_v1','index']]);
 const jarvisImplicit=new Set(['sqlite_autoindex_jarvis_tasks_1','sqlite_autoindex_jarvis_tasks_2']);
 export function rolloutManifest(sourceBranch){
- const jarvis=sourceBranch===jarvisSourceBranch;
+ const jarvis=isJarvisBranch(sourceBranch);
  const manifest=new Map();
  for(const file of [...rolloutMigrations,...(jarvis?[jarvisFile]:[])]){
   let text;
@@ -294,22 +344,62 @@ export function validateWorkerPause(deploymentEnvelope,versionEnvelope,scheduleE
  return {name:workerName,deploymentId:dep.id,versionId:v.id,cronCount:0,scheduledOnly:true,databaseId:preview.databaseId};
 }
 const jarvisHealthSQL=healthSQL+', (SELECT COUNT(*) FROM jarvis_tasks) AS jarvisRows';
-const validateHealth=(rows,now,jarvis=false)=>{
+// Same read-only D1 statement returns count and exactly one sanitized row.
+// Validate actor/claim_token shape within SQL; never return their contents.
+export const pilotCleanupHealthSQL=jarvisHealthSQL+`, (SELECT json_object(
+ 'id',id,'tipo',tipo,'prompt',prompt,'payload',payload,'rota_solicitada',rota_solicitada,
+ 'external_confirmed',external_confirmed,'status',status,'modelo_usado',modelo_usado,
+ 'resposta',resposta,'erro',erro,'created_at',created_at,'updated_at',updated_at,
+ 'claimed_at',claimed_at,'lease_expires_at',lease_expires_at,'completed_at',completed_at,
+ 'attempts',attempts,'completion_fingerprint',completion_fingerprint,
+ 'actor_valid',CASE WHEN typeof(actor)='text' AND length(actor)=78 AND substr(actor,1,14)='admin-session:' AND substr(actor,15) NOT GLOB '*[^a-f0-9]*' THEN 1 ELSE 0 END,
+ 'claim_valid',CASE WHEN typeof(claim_token)='text' AND length(claim_token)=36 AND substr(claim_token,9,1)='-' AND substr(claim_token,14,1)='-' AND substr(claim_token,19,1)='-' AND substr(claim_token,24,1)='-' AND length(replace(claim_token,'-',''))=32 AND replace(claim_token,'-','') NOT GLOB '*[^a-f0-9]*' THEN 1 ELSE 0 END
+ ) FROM jarvis_tasks LIMIT 1) AS jarvisReceipt`;
+const exactObject=(value,keys)=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(key=>owns(value,key));
+const receiptFail=()=>error('Recibo Jarvis J02 nao confirmado para encerramento. Sem deploy.');
+const j02Prompt='DRY_RUN FICTICIO J02: evento 05/06 as 08:30, formato e ano desconhecidos.';
+const resultKeys=['schema','case','review_ready','human_review_required','model_executed','cloud_enabled','execution_allowed','approval_granted','publication_allowed','result'];
+const historyKeys=['id','tipo','prompt','payload','rota_solicitada','external_confirmed','status','modelo_usado','resposta','erro','created_at','updated_at','claimed_at','lease_expires_at','completed_at','attempts','completion_fingerprint','actor_valid','claim_valid'];
+export function validatePilotCleanupHistory(raw,count,checkedAt,taskId,expectedFingerprint,expiresAt){
+ if(count!==1||!Number.isSafeInteger(checkedAt)||!validPilotId(taskId)||!validReceipt(expectedFingerprint)||!validDeadline(expiresAt)||Number(expiresAt)>checkedAt||typeof raw!=='string'||Buffer.byteLength(raw)>10000)receiptFail();
+ let row,value;
+ try{row=parseJarvisJSON(raw);value=parseJarvisJSON(row.resposta);}catch{receiptFail();}
+ if(!exactObject(row,historyKeys)||row.id!==taskId||row.completion_fingerprint!==expectedFingerprint||
+   row.tipo!=='j02'||row.prompt!==j02Prompt||row.payload!==JSON.stringify({case:'J02',schema:'jarvis.dry_run.v1'})||
+   row.rota_solicitada!=='local'||row.external_confirmed!==0||row.status!=='concluido'||row.modelo_usado!=='qwen3.5:4b'||row.erro!==null||
+   row.attempts!==1||row.actor_valid!==1||row.claim_valid!==1||
+   !['created_at','updated_at','claimed_at','lease_expires_at','completed_at'].every(k=>Number.isSafeInteger(row[k])&&row[k]>0)||
+   row.created_at>row.claimed_at||row.claimed_at>row.completed_at||row.completed_at!==row.updated_at||
+   row.completed_at>=row.lease_expires_at||row.lease_expires_at-row.claimed_at!==15*60*1000||row.completed_at>checkedAt+999||row.completed_at>=Number(expiresAt)||row.created_at<Number(expiresAt)-15*60*1000||
+   !exactObject(value,resultKeys)||value.schema!=='jarvis.dry_run.v1'||value.case!=='J02'||
+   value.review_ready!==true||value.human_review_required!==true||value.model_executed!==true||
+   ['cloud_enabled','execution_allowed','approval_granted','publication_allowed'].some(k=>value[k]!==false)||
+   !exactObject(value.result,['data_original','data_iso','horario'])||value.result.data_original!=='05/06'||value.result.data_iso!==null||value.result.horario!=='08:30')receiptFail();
+ // Expected fingerprint is an independently retained local receipt, not a
+ // cryptographic attestation that physical inference occurred.
+ return {taskId,completionFingerprint:expectedFingerprint,expiresAt,rowFingerprint:createHash('sha256').update(JSON.stringify(historyKeys.map(k=>row[k]))).digest('hex'),status:'concluido'};
+}
+const validateHealth=(rows,now,jarvis=false,cleanup=null)=>{
  const r=Array.isArray(rows)&&rows.length===1?rows[0]:null;
  if(!r||!Number.isSafeInteger(r.checkedAt)||Math.abs(r.checkedAt-now)>120000||
   !Number.isSafeInteger(r.heartbeat)||r.heartbeat<=0||r.heartbeat>r.checkedAt+1000||
-  !Number.isSafeInteger(r.activeLocks)||r.activeLocks<0||r.invariantRows!==0||r.mutationRows!==0||(jarvis&&(r.jarvisRows!==0||r.activeLocks!==0)))
+  !Number.isSafeInteger(r.activeLocks)||r.activeLocks<0||r.invariantRows!==0||r.mutationRows!==0||(jarvis&&(r.jarvisRows!==(cleanup?1:0)||r.activeLocks!==0)))
   error('Sinal do Worker ou marcadores transacionais do D1 Preview não confirmados. Sem deploy.');
+ if(cleanup){
+  const history=validatePilotCleanupHistory(r.jarvisReceipt,r.jarvisRows,r.checkedAt,cleanup.taskId,cleanup.fingerprint,cleanup.expiresAt);
+  return {checkedAt:r.checkedAt,heartbeat:r.heartbeat,activeLocks:r.activeLocks,invariantRows:r.invariantRows,mutationRows:r.mutationRows,jarvisRows:r.jarvisRows,history};
+ }
  return r;
 };
-export function requireQuiet(first,last){
+export function requireQuiet(first,last,cleanup=false){
  if(first.worker.versionId!==last.worker.versionId||first.worker.deploymentId!==last.worker.deploymentId||
  first.schema.fingerprint!==last.schema.fingerprint||first.health.heartbeat!==last.health.heartbeat||
  last.health.checkedAt-first.health.checkedAt<quietMs-1000||last.health.checkedAt-last.health.heartbeat<quietMs-1000||last.health.activeLocks!==0||
  first.pages.production.id!==last.pages.production.id||first.pages.production.commit!==last.pages.production.commit||
  first.pages.current.id!==last.pages.current.id||first.pages.current.commit!==last.pages.current.commit||
  JSON.stringify(first.pages.jarvis??null)!==JSON.stringify(last.pages.jarvis??null)||
- (first.pages.jarvis&&(first.health.jarvisRows!==0||last.health.jarvisRows!==0||first.health.activeLocks!==0)))
+ (first.pages.jarvis&&(first.health.jarvisRows!==(cleanup?1:0)||last.health.jarvisRows!==(cleanup?1:0)||first.health.activeLocks!==0||
+  (cleanup&&(!first.health.history||JSON.stringify(first.health.history)!==JSON.stringify(last.health.history))))))
  error('Pausa quieta de 20 min, schema e versões não confirmados. Confira o Worker Preview e repita a validação, não o deploy.');
  return {verified:true,observedMs:last.health.checkedAt-first.health.checkedAt,lastHeartbeat:last.health.heartbeat,activeLocks:0,checkedAt:last.health.checkedAt};
 }
@@ -317,8 +407,9 @@ export function requireQuiet(first,last){
 // Official endpoints: GET Pages + Worker metadata, D1 POST /query with only
 // constant SELECT statements (D1 Read permission). Never accept caller SQL.
 export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.fetch,clock=Date.now,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
- const phase=input?.phase,jarvis=input?.sourceBranch===jarvisSourceBranch&&phase!=='inspect',beforeMigration=phase==='pre-migration';
+ const phase=input?.phase,jarvis=isJarvisBranch(input?.sourceBranch)&&phase!=='inspect',beforeMigration=phase==='pre-migration',pilot=input?.sourceBranch===jarvisPilotSourceBranch&&phase!=='inspect';
  if(phase!=='inspect')validateApproval(input);
+ const cleanup=pilot&&input.cleanup===true?{taskId:input.cleanupTaskId,fingerprint:input.cleanupFingerprint,expiresAt:input.cleanupExpiresAt}:null;
  if(!/^[a-f0-9]{32}$/i.test(accountId||'')||typeof token!=='string'||token.trim()!==token||!token||/[\r\n]/.test(token))
   error('Preflight remoto exige CLOUDFLARE_ACCOUNT_ID e credencial temporária MECCARTPLACE_PREFLIGHT_TOKEN (Pages Read, D1 Read, Workers Scripts Read).');
  const base='https://api.cloudflare.com/client/v4/accounts/'+accountId;
@@ -334,13 +425,13 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
  const pages=async()=>{
   const project=await call(pagesBase);validatePreviewProject(project);
   const deployments=await scanDeployments(call,pagesBase);
-  const first=validatePreviewRelease({...input,project,deployments});
+  const first=validatePreviewRelease({...input,project,deployments,now:clock()});
   const repeated=await scanDeployments(call,pagesBase);
   if(deploymentFingerprint(deployments)!==deploymentFingerprint(repeated))pageFailure();
   const projectAfter=await call(pagesBase);
-  if(projectFingerprint(project,jarvis)!==projectFingerprint(projectAfter,jarvis))pageFailure();
+  if(projectFingerprint(project,jarvis,pilot)!==projectFingerprint(projectAfter,jarvis,pilot))pageFailure();
   // Not an atomic remote snapshot; abort on observed drift rather than retry.
-  const verified=validatePreviewRelease({...input,project:projectAfter,deployments:repeated});
+  const verified=validatePreviewRelease({...input,project:projectAfter,deployments:repeated,now:clock()});
   if(jarvis&&JSON.stringify(first.jarvis)!==JSON.stringify(verified.jarvis))pageFailure();
   return first;
  };
@@ -367,7 +458,7 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
   const database=unwrap(await call(d1Base));
   if((database.uuid??database.id)!==preview.databaseId||database.name!==preview.database||(database.uuid!==undefined&&database.id!==undefined&&database.uuid!==database.id))error('Banco Preview não confirmado. Sem deploy.');
   const schema=validateRolloutSchema(await d1Read(rolloutSchemaSQL(manifest)),manifest);
-  const health=validateHealth(await d1Read(jarvis&&!beforeMigration?jarvisHealthSQL:healthSQL),clock(),jarvis&&!beforeMigration);
+  const health=validateHealth(await d1Read(cleanup?pilotCleanupHealthSQL:jarvis&&!beforeMigration?jarvisHealthSQL:healthSQL),clock(),jarvis&&!beforeMigration,cleanup);
   let counts=null;const excludedSystemTables=[];
   if(beforeMigration){
    if(health.activeLocks!==0||health.checkedAt-health.heartbeat<quietMs-1000)error('Worker Preview nao esta quieto ha 20 min. Sem backup.');
@@ -386,22 +477,27 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
   return {pages:pageState,worker,schema,health,counts,excludedSystemTables};
  };
  const first=await snapshot();
+ const jarvisProof=s=>({jarvis:{...s.pages.jarvis,queueRows:s.health.jarvisRows,...(pilot?{history:s.health.history??null}:{})}});
  if(beforeMigration)return {...first.pages,rolloutReady:false,backupReady:true,worker:first.worker,schema:first.schema,
    jarvis:{...first.pages.jarvis,tableAbsent:true,migrationSha256:jarvisMigrationSHA},
    counts:first.counts,excludedSystemTables:first.excludedSystemTables,quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
  if(phase==='post'){
   if(first.health.activeLocks!==0||first.health.checkedAt-first.health.heartbeat<quietMs-1000)error('Worker Preview voltou a executar. Não repita o deploy; confira Cloudflare.');
-  return {...first.pages,rolloutReady:true,worker:first.worker,schema:first.schema,...(jarvis?{jarvis:{...first.pages.jarvis,queueRows:0}}:{}),quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
+  return {...first.pages,rolloutReady:true,worker:first.worker,schema:first.schema,...(jarvis?jarvisProof(first):{}),quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
  }
  await wait(quietMs+1000);
- const last=await snapshot(),quiet=requireQuiet(first,last);
- return {...last.pages,rolloutReady:true,worker:last.worker,schema:last.schema,...(jarvis?{jarvis:{...last.pages.jarvis,queueRows:0}}:{}),quiet};
+ const last=await snapshot(),quiet=requireQuiet(first,last,!!cleanup);
+ return {...last.pages,rolloutReady:true,worker:last.worker,schema:last.schema,...(jarvis?jarvisProof(last):{}),quiet};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const [phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId,...extra]=process.argv.slice(2);
   try{
-    if(extra.length||!['inspect','pre','post','pre-migration'].includes(phase)||phase==='inspect'&&process.argv.length!==3)error('Use inspect, pre-migration, pre ou post com os parâmetros autorizados.');
-    const result=await runPreviewCheck({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId},
+    if(!['inspect','pre','post','pre-migration'].includes(phase)||phase==='inspect'&&process.argv.length!==3)error('Use inspect, pre-migration, pre ou post com os parâmetros autorizados.');
+    const pilot=sourceBranch===jarvisPilotSourceBranch;
+    if(pilot?!(extra.length===2||extra.length===6&&extra[2]==='cleanup'):extra.length!==0)error('Parametros Jarvis P10A nao confirmados. Sem deploy.');
+    const [productionCommit,previewCommit,,cleanupTaskId,cleanupFingerprint,cleanupExpiresAt]=extra;
+    const result=await runPreviewCheck({phase,commit,sourceBranch,productionDeploymentId,previewDeploymentId,
+      ...(pilot?{productionCommit,previewCommit}:{}),...(extra.length===6?{cleanup:true,cleanupTaskId,cleanupFingerprint,cleanupExpiresAt}:{})},
       {accountId:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.MECCARTPLACE_PREFLIGHT_TOKEN});
     console.log(JSON.stringify(result));
   }catch(e){console.error(e.message);process.exitCode=1;}

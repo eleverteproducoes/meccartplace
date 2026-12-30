@@ -1,7 +1,7 @@
-"""P10A: offline-only, J02 one-shot Preview transport candidate.
+"""P10A.2: J02 one-shot Preview transport candidate, release HARD OFF.
 
 No live network, credentials, GPU or queue writes can be enabled by CLI/env.
-The future HTTPS primitive is intentionally unreachable in this release.
+The reviewed live orchestration and HTTPS primitive remain unreachable.
 """
 from __future__ import annotations
 import hmac
@@ -33,6 +33,13 @@ LEASE_RESERVE_MS = 75_000 + TIMEOUT_SECONDS * 1000 + 20_000
 # Code-reviewed activation only; no env/CLI/task/transport can change this.
 _REAL_NETWORK_ENABLED = False
 _REAL_MODEL_ENABLED = False
+# Separate release attestation: previous two switches alone remain insufficient.
+# All three require another reviewed local commit and explicit authorization.
+_PILOT_RELEASE_APPROVED = False
+_MAX_PILOT_WINDOW_MS = 15 * 60_000
+_START_RESERVE_MS = LEASE_RESERVE_MS + TIMEOUT_SECONDS * 1000
+_LIVE_PROCESS_LOCK = threading.Lock()
+_live_process_used = False
 _TOKEN = re.compile(r'[A-Za-z0-9_-]{32,256}\Z', re.ASCII)
 _UUID = re.compile(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\Z', re.ASCII)
 _FAKE_TOKEN = 'FAKE_ONLY_P10A_0123456789abcdefghijklmnopqrstuvwxyz'
@@ -50,7 +57,13 @@ SAFE_ERRORS = frozenset({
     'V3_UNAVAILABLE', 'V3_SOURCE_CHANGED', 'V3_PATH_INVALID', 'V3_MODULE_CONFLICT',
     'REAL_NETWORK_DISABLED', 'REAL_MODEL_DISABLED', 'RESULT_INVALID',
     'EXTERNAL_ROUTE_DENIED', 'PAYLOAD_LIMIT', 'ENVELOPE_INVALID',
-    'MOCK_ONLY', 'PILOT_UNAVAILABLE',
+    'MOCK_ONLY', 'PILOT_UNAVAILABLE', 'PILOT_WINDOW_INVALID', 'PILOT_WINDOW_EXPIRED',
+    'PILOT_WINDOW_INSUFFICIENT', 'PILOT_INTERRUPTED', 'CLEANUP_UNCONFIRMED',
+    'PREFLIGHT_RAM', 'PREFLIGHT_VRAM', 'PREFLIGHT_TEMPERATURE', 'MONITOR_INVALID',
+    'MONITOR_FAILED', 'INSTALLATION_NOT_CONFIRMED', 'PREEXISTING_OLLAMA_OR_PORT',
+    'SAFETY_TEMPERATURE', 'SAFETY_RAM', 'SAFETY_VRAM', 'MONITOR_STALE',
+    'MODEL_INCOMPLETE', 'TRANSPORT_TIMEOUT', 'TRANSPORT_METADATA_INVALID',
+    'REASONING_OUTPUT_BLOCKED', 'COLD_NOT_CONFIRMED', 'PROFILE_CLEANUP_UNCONFIRMED',
 })
 
 
@@ -256,16 +269,27 @@ def _check_receipt(value, row, completed, now_ms):
 
 
 def _hard_off():
-    if _REAL_NETWORK_ENABLED is not True or _REAL_MODEL_ENABLED is not True:
+    if (_REAL_NETWORK_ENABLED is not True or _REAL_MODEL_ENABLED is not True
+            or _PILOT_RELEASE_APPROVED is not True):
         fail('REAL_NETWORK_DISABLED')
-    # Additional independent hard stop: P8 next cannot atomically select J02.
-    # Activation must replace this stop only after the approved server gate.
-    fail('REAL_NETWORK_DISABLED')
 
 
-def run_remote(*_args, **_kwargs):
-    """No CLI/env input can activate an outbound connection in Phase 10A."""
+def run_remote(*, expected_id=None, pilot_expires_at=None, credential=None, base=PREVIEW):
+    """Future reviewed one-shot entry point. Release gate before any IO.
+
+    No injected transport/clock/model, no credential from env or argv. One
+    attempt per process (even rejection/idle); the scoped server CAS binds the
+    one approved UUID across process restarts.
+    """
     _hard_off()
+    global _live_process_used
+    with _LIVE_PROCESS_LOCK:
+        if _live_process_used:
+            return _live_result(error='REPLAY_CONFLICT', live=True)
+        _live_process_used=True
+    return PilotSession()._run_one_shot(expected_id=expected_id,
+        pilot_expires_at=pilot_expires_at,credential=credential,base=base,
+        live=True)
 
 
 def _future_https_child():
@@ -325,6 +349,16 @@ def _future_https_child():
             connection.close()
 
 
+def _private_child_env():
+    # Child uses the system TLS store and the pinned absolute executable.
+    # Do not inherit proxy, OpenAI, Cloudflare, Jarvis or Python override vars.
+    import os
+    allowed={'SYSTEMROOT','WINDIR','SYSTEMDRIVE','USERPROFILE','LOCALAPPDATA',
+             'APPDATA','TEMP','TMP','PROGRAMFILES','PROGRAMFILES(X86)','PROGRAMDATA',
+             'COMSPEC','NUMBER_OF_PROCESSORS','PROCESSOR_ARCHITECTURE','OS'}
+    return {k:v for k,v in os.environ.items() if k.upper() in allowed}
+
+
 def _future_exchange(wire):
     _hard_off()
     wire=checked_wire(wire)
@@ -334,8 +368,9 @@ def _future_exchange(wire):
     # Absolute child-process deadline includes connect/DNS/headers/body; no
     # retry even if a claim or completion might have been written remotely.
     try:
-        child=subprocess.run([sys.executable,'-B',str(Path(__file__).resolve()),'--private-wire-child'],
-                             input=message,capture_output=True,timeout=TIMEOUT_SECONDS,check=False)
+        child=subprocess.run([sys.executable,'-I','-B',str(Path(__file__).resolve()),'--private-wire-child'],
+                             input=message,capture_output=True,timeout=TIMEOUT_SECONDS,check=False,
+                             env=_private_child_env())
     except subprocess.TimeoutExpired:
         fail('HTTP_TIMEOUT')
     except Exception:
@@ -343,7 +378,8 @@ def _future_exchange(wire):
     if child.returncode!=0 or len(child.stdout)>BODY_LIMIT*2+2048:
         fail('HTTP_UNAVAILABLE')
     try:
-        answer=json.loads(child.stdout)
+        dry,_=b._verified_modules()
+        answer=dry._decode(child.stdout)
         if type(answer) is not dict:
             fail('HTTP_BODY_INVALID')
         if set(answer)=={'error'}:
@@ -426,8 +462,240 @@ def _safe_result(status='rejected', error=None, *, review_ready=False, digest=No
             'local_completion_fingerprint':digest,'error':error}
 
 
+def _pilot_window(expires_at, now, *, reserve=0):
+    # Canonical 13-digit epoch milliseconds, matching the server's narrow
+    # authorization. Never accept a far-future or expired approval.
+    if type(expires_at) is not int or not 10**12 <= expires_at < 10**13:
+        fail('PILOT_WINDOW_INVALID')
+    remaining=expires_at-now
+    if remaining<=0:
+        fail('PILOT_WINDOW_EXPIRED')
+    if remaining>_MAX_PILOT_WINDOW_MS:
+        fail('PILOT_WINDOW_INVALID')
+    if remaining<=reserve:
+        fail('PILOT_WINDOW_INSUFFICIENT')
+
+
+def _claim_window(row, expires_at, now, *, reserve=0):
+    _pilot_window(expires_at,now,reserve=reserve)
+    remaining=row['lease_expires_at']-now
+    if remaining<=0:
+        fail('LEASE_EXPIRED')
+    if remaining<=reserve:
+        fail('LEASE_INSUFFICIENT')
+
+
+def _live_preflight():
+    # The model is not started to sample telemetry. Installation/port/process
+    # checks and the exact existing safety thresholds are repeated by the
+    # guarded streaming transport before startup and before generation.
+    _hard_off()
+    b._verified_modules()
+    import pilot_qwen_guard as guard
+    if Path(guard.__file__).resolve()!=b.V3/'pilot_qwen_guard.py':
+        fail('V3_MODULE_CONFLICT')
+    guard.verify_installation()
+    if not guard.port_available() or guard.other_ollama():
+        fail('PREEXISTING_OLLAMA_OR_PORT')
+    monitor=guard.Telemetry()
+    time.sleep(.15)
+    guard.check_preflight(monitor())
+
+
+def _live_model_factory(pilot):
+    _hard_off()
+    # No caller configuration or local model URL is used. This exact pinned
+    # adapter enforces qwen3.5:4b, think:false, temperature:0, streaming,
+    # Windows profile, resource and thermal watchdogs, Job Object and cleanup.
+    return pilot._streaming_transport()
+
+
+def _exact_j02_card(card):
+    """Project a result of the pinned PilotQwen, never invent a fixture value."""
+    if (type(card) is not dict or card.get('case')!=CASE or
+            card.get('status')!='concluido' or card.get('review_ready') is not True):
+        fail(safe_code(type('Failure',(),{'code':card.get('error') if type(card) is dict else None})(),
+                       'RESULT_INVALID'))
+    if (card.get('human_review_required') is not True or
+            card.get('model_executed') is not True or
+            card.get('inference_attempted') is not True or
+            card.get('model_fixture_used') is not False or
+            card.get('model_source')!='transport_real' or
+            any(card.get(flag) is not False for flag in
+                ('execution_allowed','approval_granted','publication_allowed',
+                 'queue_write_allowed','cloud_enabled'))):
+        fail('MODEL_OUTPUT_INVALID')
+    validation=card['result']['layer1']['validation']['result']
+    if validation.get('validated') is not True or validation.get('real_world_verified') is not False:
+        fail('MODEL_OUTPUT_INVALID')
+    value=validation['value']
+    if b._canonical(value)!=b._canonical({'data_original':'05/06','data_iso':None,'horario':'08:30'}):
+        fail('MODEL_OUTPUT_INVALID')
+    info=card.get('inference')
+    if (type(info) is not dict or info.get('model_executed') is not True or
+            info.get('done_reason')!='stop' or info.get('cold') is not True):
+        fail('MODEL_OUTPUT_INVALID')
+    # Exact validated data from the pipeline; the completion schema does not
+    # include raw text, claim material, expanded logs or arbitrary telemetry.
+    return {'schema':SCHEMA,'case':CASE,'review_ready':True,
+            'human_review_required':True,'model_executed':True,
+            'cloud_enabled':False,'execution_allowed':False,'approval_granted':False,
+            'publication_allowed':False,'result':value}
+
+
+def _confirmed_guard(transport, card):
+    """Verify the owned Job Object and cleanup, and expose only safe metrics."""
+    report=transport.report()
+    if (type(report) is not dict or report.get('cleanup_confirmed') is not True or
+            report.get('code') is not None or type(report.get('requests_attempted')) is not int
+            or report['requests_attempted']!=1):
+        fail('CLEANUP_UNCONFIRMED')
+    attempts=report.get('stream_attempts')
+    if (type(attempts) is not list or len(attempts)!=1 or
+            type(attempts[0]) is not dict or attempts[0].get('case')!=CASE or
+            attempts[0].get('phase')!='cold' or attempts[0].get('status')!='completed'):
+        fail('MODEL_OUTPUT_INVALID')
+    info=card['inference']
+    start=report.get('initial')
+    peak=report.get('peak')
+    if type(start) is not dict or type(peak) is not dict:
+        fail('MODEL_OUTPUT_INVALID')
+    telemetry={'ram_free_start_mib':start.get('ram_free_mib'),
+               'vram_free_start_mib':start.get('vram_free_mib'),
+               'gpu_temp_start_c':start.get('gpu_temp_c'),
+               'gpu_temp_peak_c':peak.get('gpu_temp_c'),
+               'ttft_ms':info.get('ttft_ms'),'latency_ms':info.get('latency_ms'),
+               'cleanup_confirmed':True}
+    if any(type(v) not in (int,float) or not math.isfinite(v) or v<0
+           for k,v in telemetry.items() if k!='cleanup_confirmed'):
+        fail('MODEL_OUTPUT_INVALID')
+    if (telemetry['ram_free_start_mib']<6144 or telemetry['vram_free_start_mib']<5120 or
+            not 0<telemetry['gpu_temp_start_c']<65 or not 0<telemetry['gpu_temp_peak_c']<75 or
+            telemetry['ttft_ms']>telemetry['latency_ms']):
+        fail('MODEL_OUTPUT_INVALID')
+    return telemetry
+
+
+def _live_result(status='rejected', error=None, *, live=False, attempted=False,
+                 model=False, claimed=False, completion_attempted=False,
+                 uncertain=False, digest=None, verified=False, telemetry=None):
+    # Test-only execution traverses the same protocol with synthetic fixtures
+    # but cannot label a real inference, real network or real D1 receipt.
+    return {'mode':'p10a2_live_pilot' if live else 'p10a2_offline_protocol_test',
+            'remote_enabled':bool(live),'network_attempted':bool(live and attempted),
+            'model_executed':bool(live and model),'cloud_enabled':False,'cost_ceiling_brl':0,
+            'execution_allowed':False,'approval_granted':False,'publication_allowed':False,
+            'queue_write_allowed':False,'human_review_required':True,'status':status,
+            'review_ready':bool(live and verified),
+            'claim_confirmed':bool(live and claimed),
+            'completion_attempted':bool(live and completion_attempted),
+            'completion_verified':bool(live and verified),
+            'simulated_completion_verified':bool(not live and verified),
+            'verification_required':bool(live and uncertain),
+            'no_automatic_retry':True,'local_completion_fingerprint':digest,
+            'telemetry':telemetry if live else None,'error':error}
+
+
+class _ProtocolFixtureGuard:
+    """Memory-only synthetic shape for testing the *future wire validator*.
+
+    model_executed:true in the private fixture is a protocol test value, not
+    an execution claim. The only public report for this fixture is explicitly
+    p10a2_offline_protocol_test with model_executed:false and no telemetry.
+    No GPU, process or network primitive exists in this class.
+    """
+    def __init__(self, dry):
+        self._dry=dry
+        self._closed=False
+        self.calls=0
+        self._sample={'elapsed_ms':0,'phase':'cold','cpu_pct':0,'ram_free_mib':8192,
+                      'ram_used_mib':8192,'ram_total_mib':16384,'gpu_pct':0,
+                      'gpu_temp_c':45,'vram_free_mib':6000,'vram_used_mib':2192,
+                      'vram_total_mib':8192}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self,*_):
+        self._closed=True
+
+    def __call__(self,model_request):
+        # The exact local request is still validated by the pinned pipeline.
+        self.calls+=1
+        if self.calls!=1:
+            fail('REPLAY_CONFLICT')
+        from model_contracts import build_request
+        expected=build_request(CASE,self._dry.make_fixture(CASE)['task']['prompt'])
+        if b._canonical(model_request)!=b._canonical(expected):
+            fail('MODEL_OUTPUT_INVALID')
+        return {'raw':self._dry.fixture_model_output(CASE),'done_reason':'stop',
+                'latency_ms':2,'samples':[dict(self._sample),dict(self._sample,elapsed_ms=2)],
+                'model_executed':True,'ttft_ms':1,'cold':True}
+
+    def report(self):
+        return {'cleanup_confirmed':self._closed,'code':None,'requests_attempted':self.calls,
+                'stream_attempts':[{'case':CASE,'phase':'cold','status':'completed'}],
+                'initial':dict(self._sample),'peak':{'gpu_temp_c':45}}
+
+
+class _ProtocolFixture:
+    """Exact in-memory peer; no caller-supplied live callbacks or URL."""
+
+    def __init__(self,envelope,dry):
+        self._wire=encode(envelope)
+        self._dry=dry
+        self.preflight_calls=0
+        self.next_calls=0
+        self.complete_calls=0
+        self.model_calls=0
+        self.guard=None
+
+    def preflight(self):
+        self.preflight_calls+=1
+
+    def model_factory(self,_pilot):
+        self.model_calls+=1
+        if self.model_calls!=1:
+            fail('REPLAY_CONFLICT')
+        self.guard=_ProtocolFixtureGuard(self._dry)
+        return self.guard
+
+    def exchange(self,wire):
+        checked_wire(wire)
+        if not hmac.compare_digest(wire.authorization,'Bearer '+_FAKE_TOKEN):
+            return Reply(401,b'')
+        if wire.path==NEXT:
+            self.next_calls+=1
+            return Reply(200,self._wire) if self.next_calls==1 else Reply(409,b'')
+        self.complete_calls+=1
+        if self.next_calls!=1 or self.complete_calls!=1:
+            return Reply(409,b'')
+        try:
+            row=self._dry._decode(self._wire)['task']
+            submitted=self._dry._decode(wire.body)
+            if row is None or submitted['claim_token']!=row['claim_token']:
+                return Reply(409,b'')
+            verified=_completion_body(row,{k:v for k,v in submitted.items() if k!='claim_token'},
+                                      live=True,dry=self._dry)
+            if b._canonical(submitted)!=b._canonical(verified):
+                return Reply(409,b'')
+            public={k:v for k,v in row.items() if k!='claim_token'}
+            public.update({k:verified[k] for k in ('status','modelo_usado','resposta','erro')})
+            public.update(updated_at=row['claimed_at'],completed_at=row['claimed_at'],lease_expired=False)
+            return Reply(200,encode({'ok':True,'task':public}))
+        except Exception:
+            return Reply(409,b'')
+
+
+class _OneShotPeer:
+    """Single exchange adapter internal to the real/test orchestration."""
+
+    def __init__(self, exchange):
+        self.exchange=exchange
+
+
 class PilotSession:
-    """Single use in this process; no polling, retries or remote path."""
+    """Single use; no polling or retries; live release gate remains OFF."""
     def __init__(self, *, clock=None, monotonic=None):
         self._clock=clock if clock is not None else lambda:int(time.time()*1000)
         self._mono=monotonic if monotonic is not None else time.monotonic
@@ -440,6 +708,8 @@ class PilotSession:
             reply=peer.exchange(wire)
         except (TimeoutError,socket.timeout):
             fail('HTTP_TIMEOUT')
+        except PilotError:
+            raise
         except Exception:
             fail('HTTP_UNAVAILABLE')
         end=self._mono()
@@ -449,6 +719,112 @@ class PilotSession:
         if end-start>=TIMEOUT_SECONDS:
             fail('HTTP_TIMEOUT')
         return _decode_reply(reply,dry)
+
+    def _run_one_shot(self, *, expected_id, pilot_expires_at, credential, base,
+                      live, fixture=None):
+        """Shared protocol: exact real adapters or exact memory-only fixture.
+
+        No caller-supplied callbacks can select a real adapter in test mode.
+        Test reports cannot claim physical execution. On a lost response the
+        terminal report asks for READ-ONLY inspection; never poll or retry
+        /next or /complete.
+        """
+        if live is True:
+            _hard_off()
+            if fixture is not None:
+                fail('REQUEST_INVALID')
+            preflight,exchange,model_factory=_live_preflight,_future_exchange,_live_model_factory
+        elif live is False and type(fixture) is _ProtocolFixture:
+            preflight,exchange,model_factory=fixture.preflight,fixture.exchange,fixture.model_factory
+        else:
+            fail('MOCK_ONLY')
+        if not self._lock.acquire(blocking=False):
+            return _live_result(error='BUSY',live=live)
+        attempted=claimed=model=completion_attempted=False
+        digest=telemetry=None
+        try:
+            if self._used:
+                fail('REPLAY_CONFLICT')
+            self._used=True
+            origin(base)
+            task_id(expected_id)
+            token(credential)
+            dry,pilot=b._verified_modules()
+            clock=b.Bridge(clock=self._clock,monotonic=self._mono)
+            _pilot_window(pilot_expires_at,clock._now(),reserve=_START_RESERVE_MS)
+            preflight()
+            _pilot_window(pilot_expires_at,clock._now(),reserve=_START_RESERVE_MS)
+            peer=_OneShotPeer(exchange)
+            # /next itself writes a lease. Once attempted, even a missing
+            # response is uncertain; never fetch a replacement or retry.
+            attempted=True
+            envelope=self._exchange(peer,request(base,credential,'GET',NEXT,
+                                                 expected_id=expected_id),dry)
+            now=clock._now()
+            _pilot_window(pilot_expires_at,now,reserve=LEASE_RESERVE_MS)
+            row=_claim_row(envelope,expected_id,now,dry)
+            if row is None:
+                return _live_result(status='idle',live=live,attempted=True)
+            claimed=True
+            _claim_window(row,pilot_expires_at,now,reserve=LEASE_RESERVE_MS)
+            _,case,translated=b._prepare({'task':row},now,dry)
+            if case!=CASE:
+                fail('CLAIM_UNEXPECTED')
+            # The pinned pipeline generates exactly one J02 request from a
+            # trusted local fixture. Failing/invalid model output is never
+            # converted to a synthetic completion.
+            def guarded_infer(model_request):
+                before=clock._now()
+                _claim_window(row,pilot_expires_at,before,reserve=LEASE_RESERVE_MS)
+                b._prepare({'task':row},before,dry)
+                transport=model_factory(pilot)
+                # Context exit must confirm cleanup, preceding any POST.
+                with transport:
+                    _claim_window(row,pilot_expires_at,clock._now(),
+                                  reserve=30_000+TIMEOUT_SECONDS*1000+20_000)
+                    response=transport(model_request)
+                _claim_window(row,pilot_expires_at,clock._now(),
+                              reserve=TIMEOUT_SECONDS*1000+20_000)
+                owned.append(transport)
+                return response
+            owned=[]
+            with pilot.PilotQwen(guarded_infer,now_ms=now) as pipeline:
+                card=pipeline.receive(translated)
+            result=_exact_j02_card(card)
+            if len(owned)!=1:
+                fail('MODEL_OUTPUT_INVALID')
+            telemetry=_confirmed_guard(owned[0],card)
+            model=True
+            preview={'id':row['id'],'status':'concluido',
+                     'modelo_usado':b.REAL_MODEL_LABEL,'resposta':b._canonical(result),
+                     'erro':None}
+            completed=_completion_body(row,preview,live=True,dry=dry)
+            digest=b._completion_digest(completed)
+            before=clock._now()
+            _claim_window(row,pilot_expires_at,before,reserve=TIMEOUT_SECONDS*1000+20_000)
+            b._prepare({'task':row},before,dry)
+            completion_attempted=True
+            receipt=self._exchange(peer,request(base,credential,'POST',COMPLETE,completed),dry)
+            end=clock._now()
+            _claim_window(row,pilot_expires_at,end)
+            if _check_receipt(receipt,row,completed,end)!=digest:
+                fail('RECEIPT_INVALID')
+            if receipt['task']['completed_at']>=pilot_expires_at:
+                fail('RECEIPT_INVALID')
+            return _live_result(status='concluido',live=live,attempted=True,claimed=True,
+                                model=True,completion_attempted=True,digest=digest,
+                                verified=True,telemetry=telemetry)
+        except (Exception,KeyboardInterrupt) as exc:
+            # Retain only a safe fingerprint for the later authenticated
+            # read-only reconciliation; no claim token, HTTP body or prompt.
+            return _live_result(status='uncertain' if attempted else 'rejected',
+                 error='PILOT_INTERRUPTED' if isinstance(exc,KeyboardInterrupt) else safe_code(exc),
+                 live=live,attempted=attempted,claimed=claimed,model=model,
+                 completion_attempted=completion_attempted,uncertain=attempted,
+                 digest=digest if completion_attempted else None,telemetry=telemetry)
+        finally:
+            self._lock.release()
+
 
     def run_mock(self, peer, *, expected_id=TASK_ID, base=PREVIEW, credential=_FAKE_TOKEN):
         if not self._lock.acquire(blocking=False):
@@ -502,6 +878,42 @@ def mock_demo():
     return PilotSession(clock=lambda:now,monotonic=lambda:0).run_mock(peer)
 
 
+def _live_cli():
+    # No environment-derived credentials, no argument carrying secret, and
+    # no echoing fallback if the terminal cannot conceal typed input.
+    try:
+        _hard_off()
+    except PilotError as exc:
+        print(json.dumps(_safe_result(error=exc.code)))
+        return 2
+    import getpass
+    import warnings
+    result=None
+    try:
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            fail('AUTH_INVALID')
+        expected_id=input('UUID J02 previamente autorizado: ')
+        raw_deadline=input('Prazo aprovado em epoch-ms (13 digitos): ')
+        task_id(expected_id)
+        if re.fullmatch(r'[1-9][0-9]{12}',raw_deadline,re.ASCII) is None:
+            fail('PILOT_WINDOW_INVALID')
+        deadline=int(raw_deadline)
+        _pilot_window(deadline,int(time.time()*1000),reserve=_START_RESERVE_MS)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error',getpass.GetPassWarning)
+            credential=getpass.getpass('Credencial exclusiva Jarvis Preview (nao sera exibida): ')
+        try:
+            result=run_remote(expected_id=expected_id,pilot_expires_at=deadline,credential=credential)
+        finally:
+            del credential
+    except (Exception,KeyboardInterrupt) as exc:
+        # No exception text or user-provided strings are echoed.
+        result=_live_result(live=True,error='PILOT_INTERRUPTED' if isinstance(exc,KeyboardInterrupt)
+                            else safe_code(exc,'PILOT_UNAVAILABLE'))
+    print(json.dumps(result,ensure_ascii=True,allow_nan=False,sort_keys=True))
+    return 0 if result.get('completion_verified') is True else 1
+
+
 def main():
     args=sys.argv[1:]
     # Unknown argv could accidentally contain a token; never echo it.
@@ -510,7 +922,10 @@ def main():
             _future_https_child()
         except PilotError:
             print('{"error":"REAL_NETWORK_DISABLED"}')
-        return 2
+            return 2
+        return 0
+    if args==['--live-pilot']:
+        return _live_cli()
     if args!=['--mock-demo']:
         print(json.dumps(_safe_result(error='REAL_NETWORK_DISABLED')))
         return 2
