@@ -2,17 +2,32 @@
 param(
     [switch]$Publicar,
     [switch]$ConfirmarPreview,
+    [switch]$ConfirmarJarvisOff,
     [ValidateSet('feature/command-center','feature/multiagent-preview','feature/control-theme','feature/admin-obsidiana','release/jarvis-v3-preview-p8')]
     [string]$RamoFonte = 'feature/command-center',
     [string]$CommitEsperado,
     [string]$ProducaoDeploymentEsperado,
-    [string]$PreviewDeploymentAnterior
+    [string]$PreviewDeploymentAnterior,
+    [string]$ProducaoCommitEsperado,
+    [string]$PreviewCommitAnterior
 )
 $ErrorActionPreference = 'Stop'
-# Jarvis P8 is a local candidate: neither credentials nor remote preflight may be used.
-$localValidationOnly = $RamoFonte -ieq 'release/jarvis-v3-preview-p8'
-if ($Publicar -and $localValidationOnly) {
-    throw 'Jarvis P8 permite somente validacao local. Publicacao bloqueada ate autorizacao separada e preflight do schema Jarvis revisado.'
+# Jarvis P8 remains marked as a local-validation artifact. A separate explicit
+# OFF-only permission is mandatory to use the existing Preview publication path.
+$jarvisSource = 'release/jarvis-v3-preview-p8'
+$localValidationOnly = $RamoFonte -ieq $jarvisSource
+if ($ConfirmarJarvisOff -and (-not $Publicar -or $RamoFonte -cne $jarvisSource)) {
+    throw 'ConfirmarJarvisOff exige Publicar e o ramo Jarvis P8 canonico exato. Sem deploy.'
+}
+if ($Publicar -and $localValidationOnly -and (-not $ConfirmarJarvisOff -or $RamoFonte -cne $jarvisSource)) {
+    throw 'Jarvis P8 permite somente validacao local sem permissao OFF separada. Sem deploy.'
+}
+if ($Publicar -and $localValidationOnly -and ($ProducaoCommitEsperado -cnotmatch '^[a-f0-9]{40}$' -or
+        $PreviewCommitAnterior -cnotmatch '^[a-f0-9]{40}$')) {
+    throw 'Jarvis OFF exige SHAs completos aprovados da producao canonica e do Preview anterior. Sem deploy.'
+}
+if (-not $localValidationOnly -and ($ProducaoCommitEsperado -or $PreviewCommitAnterior)) {
+    throw 'SHAs anteriores adicionais pertencem somente ao gate Jarvis OFF. Sem deploy.'
 }
 # The source ref holds the code; the deployment ref is always the existing Preview alias.
 # This script never pushes any Git branch, never deploys main/Workers and never mutates D1.
@@ -71,7 +86,7 @@ try {
     $artifactJson = node scripts\stage-preview.mjs $stage $revision $RamoFonte
     if ($LASTEXITCODE -ne 0) { throw 'Staging falhou.' }
     $artifact = $artifactJson | Out-String | ConvertFrom-Json
-    if ($artifact.localValidationOnly -ne $localValidationOnly -or
+    if ($artifact.localValidationOnly -isnot [bool] -or $artifact.localValidationOnly -ne $localValidationOnly -or
         $artifact.commit -cne $revision -or $artifact.sourceBranch -cne $RamoFonte -or
         $artifact.project -cne $project -or $artifact.deployBranch -cne $deployBranch -or
         $artifact.alias -cne $previewAlias -or $artifact.databaseId -cne $databaseId) {
@@ -83,6 +98,59 @@ try {
         return
     }
 
+    # Do not let Jarvis code ride an older source branch through its legacy gate.
+    $jarvisPaths = @('functions/admin/jarvis','functions/api/jarvis','lib/jarvis-tasks.js','lib/jarvis-http.js','lib/jarvis-policy.js')
+    if (-not $localValidationOnly -and @($jarvisPaths | Where-Object { Test-Path -LiteralPath (Join-Path $stage $_) }).Count -gt 0) {
+        throw 'Codigo Jarvis no artefato de ramo legado. Sem deploy.'
+    }
+    function Test-ExactZero($value) {
+        return ($value -is [int] -or $value -is [long]) -and $value -eq 0
+    }
+    function Assert-JarvisOffProof($proof,[string]$phase) {
+        if (-not $localValidationOnly) { return }
+        if ($proof.ok -isnot [bool] -or -not $proof.ok -or
+            $proof.rolloutReady -isnot [bool] -or -not $proof.rolloutReady -or
+            $proof.phase -cne $phase -or $proof.project -cne $project -or
+            $proof.sourceBranch -cne $jarvisSource -or $proof.authorizedCommit -cne $revision -or
+            $proof.deployBranch -cne $deployBranch -or $proof.current.alias -cne $previewAlias -or
+            $proof.databaseId -cne $databaseId -or $proof.previousPreview -cne $PreviewDeploymentAnterior -or
+            $proof.production.id -cne $ProducaoDeploymentEsperado -or $proof.production.commit -cne $ProducaoCommitEsperado -or
+            $proof.schema.through -cne '016+jarvis_tasks' -or $proof.schema.fingerprint -cnotmatch '^[a-f0-9]{64}$' -or
+            $proof.schema.jarvis.migrationSha256 -cne 'bb84ffde530b9ce1289326c16917ef2f39bf34b003284390e02c9f55372b5c6e' -or
+            ($proof.schema.jarvis.columns -isnot [int] -and $proof.schema.jarvis.columns -isnot [long]) -or
+            $proof.schema.jarvis.columns -ne 19 -or
+            ($proof.schema.jarvis.explicitIndexes -isnot [int] -and $proof.schema.jarvis.explicitIndexes -isnot [long]) -or
+            $proof.schema.jarvis.explicitIndexes -ne 3 -or
+            -not (Test-ExactZero $proof.jarvis.queueRows) -or
+            $proof.worker.databaseId -cne $databaseId -or $proof.worker.name -cne 'meccartplace-automation-preview' -or
+            $proof.worker.deploymentId -cnotmatch $uuid -or $proof.worker.versionId -cnotmatch $uuid -or
+            $proof.worker.scheduledOnly -isnot [bool] -or -not $proof.worker.scheduledOnly -or
+            -not (Test-ExactZero $proof.worker.cronCount) -or
+            $proof.quiet.verified -isnot [bool] -or -not $proof.quiet.verified -or
+            -not (Test-ExactZero $proof.quiet.activeLocks)) {
+            throw 'Prova Jarvis OFF divergente (schema/identidade/fila/Worker). Sem autorizacao.'
+        }
+        foreach ($metadata in @($proof.jarvis.project,$proof.jarvis.deployed)) {
+            if ($metadata.flag -cne 'OFF' -or $metadata.enabled -isnot [string] -or $metadata.enabled -cnotin @('0','absent') -or
+                $metadata.localDev -isnot [string] -or $metadata.localDev -cnotin @('0','absent')) {
+                throw 'Jarvis OFF nao comprovado no projeto e deployment. Sem autorizacao.'
+            }
+        }
+        if ($phase -ceq 'pre' -and ($proof.current.id -cne $PreviewDeploymentAnterior -or $proof.current.commit -cne $PreviewCommitAnterior -or
+            ($proof.quiet.observedMs -isnot [int] -and $proof.quiet.observedMs -isnot [long]) -or $proof.quiet.observedMs -lt 1199000)) {
+            throw 'Identidade anterior ou janela quieta Jarvis nao confirmada. Sem deploy.'
+        }
+        if ($phase -ceq 'post' -and ($proof.current.id -cnotmatch $uuid -or $proof.current.id -ceq $PreviewDeploymentAnterior -or
+            $proof.current.commit -cne $revision)) {
+            throw 'Identidade posterior Jarvis nao confirmada. Nao repita o deploy.'
+        }
+        if (($proof.quiet.checkedAt -isnot [int] -and $proof.quiet.checkedAt -isnot [long]) -or
+            ($proof.quiet.lastHeartbeat -isnot [int] -and $proof.quiet.lastHeartbeat -isnot [long]) -or
+            $proof.quiet.lastHeartbeat -le 0 -or $proof.quiet.checkedAt - $proof.quiet.lastHeartbeat -lt 1199000 -or
+            [Math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [long]$proof.quiet.checkedAt) -gt 120000) {
+            throw 'Evidencia temporal Jarvis nao confirmada ou expirada. Nao prossiga.'
+        }
+    }
     if ($env:CLOUDFLARE_ACCOUNT_ID -notmatch '^[a-f0-9]{32}$' -or [string]::IsNullOrWhiteSpace($env:MECCARTPLACE_PREFLIGHT_TOKEN)) {
         throw 'Preflight remoto exige CLOUDFLARE_ACCOUNT_ID e MECCARTPLACE_PREFLIGHT_TOKEN (Pages Read, D1 Read, Workers Scripts Read). Sem deploy.'
     }
@@ -95,9 +163,11 @@ try {
     $pre = node scripts\preflight-preview.mjs pre $revision $RamoFonte $ProducaoDeploymentEsperado $PreviewDeploymentAnterior
     if ($LASTEXITCODE -ne 0) { throw 'Preflight nao confirmado. Sem deploy.' }
     $preflight = $pre | Out-String | ConvertFrom-Json
+    Assert-JarvisOffProof $preflight pre
+    $expectedSchema = if ($localValidationOnly) { "016+jarvis_tasks" } else { "016" }
     if ($preflight.ok -ne $true -or $preflight.authorizedCommit -cne $revision -or $preflight.deployBranch -cne $deployBranch -or
         $preflight.production.id -ne $ProducaoDeploymentEsperado -or $preflight.current.id -ne $PreviewDeploymentAnterior -or
-        $preflight.rolloutReady -ne $true -or $preflight.schema.through -cne "016" -or
+        $preflight.rolloutReady -ne $true -or $preflight.schema.through -cne $expectedSchema -or
         $preflight.schema.fingerprint -cnotmatch "^[a-f0-9]{64}$" -or
         $preflight.worker.databaseId -ne $databaseId -or $preflight.worker.name -cne "meccartplace-automation-preview" -or
         $preflight.worker.scheduledOnly -ne $true -or $preflight.worker.cronCount -ne 0 -or
@@ -128,6 +198,7 @@ try {
     $post = node scripts\preflight-preview.mjs post $revision $RamoFonte $ProducaoDeploymentEsperado $PreviewDeploymentAnterior
     if ($LASTEXITCODE -ne 0) { throw 'Execucao de deploy retornou, mas novo alias nao confirmado. Confira a Cloudflare; nao repita o deploy.' }
     $postflight = $post | Out-String | ConvertFrom-Json
+    Assert-JarvisOffProof $postflight post
     if ($postflight.ok -ne $true -or $postflight.current.commit -cne $revision -or
         $postflight.production.id -ne $preflight.production.id -or $postflight.production.commit -cne $preflight.production.commit -or
         $postflight.current.id -eq $PreviewDeploymentAnterior -or $postflight.current.alias -cne $previewAlias -or
