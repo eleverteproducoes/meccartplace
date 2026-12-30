@@ -425,22 +425,25 @@ test('Jarvis preflight refuses missing/wrong SQL, queue nonempty (including past
 test('D1 count helper uses one SELECT per table, even above compound limit, and stops on invalid data',async t=>{
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  for(let i=0;i<25;i++){db.exec('CREATE TABLE t_'+i+'(x TEXT); INSERT INTO t_'+i+" VALUES ('fixture')");}
- const calls=[];
- const counts=await countPreviewTables(async sql=>{calls.push(sql);return db.prepare(sql).all()});
- assert.equal(Object.keys(counts).length,25);assert.ok(Object.values(counts).every(n=>n===1));assert.equal(calls.length,26);
- assert.ok(calls.slice(1).every(sql=>/^SELECT COUNT[(][*][)] AS n FROM "t_[0-9]+"$/.test(sql)));
+ db.exec('CREATE TABLE "_cf_KV"(secret TEXT); CREATE TABLE "_cf_KV_other"(x TEXT)');
+ const calls=[],excluded=[];
+ const counts=await countPreviewTables(async sql=>{calls.push(sql);if(sql.includes('FROM "_cf_KV"'))throw Error('SQLITE_AUTH');return db.prepare(sql).all()},excluded);
+ assert.equal(Object.keys(counts).length,26);assert.equal(counts._cf_KV_other,0);
+ assert.ok(Object.entries(counts).filter(([k])=>k.startsWith('t_')).every(([,n])=>n===1));assert.equal(calls.length,27);
+ assert.deepEqual(excluded,[{name:'_cf_KV',reason:'Cloudflare internal table: SQLITE_AUTH (7500)'}]);
+ assert.ok(calls.slice(1).every(sql=>/^SELECT COUNT[(][*][)] AS n FROM "(t_[0-9]+|_cf_KV_other)"$/.test(sql)));
  let n=0;await assert.rejects(countPreviewTables(async sql=>{n++;return [{name:'t"; DROP TABLE t_0;--'}]}),/Nomes/);assert.equal(n,1);
  n=0;await assert.rejects(countPreviewTables(async sql=>{n++;return n===1?[{name:'a'},{name:'b'}]:[{n:'0'}]}),/Contagem/);assert.equal(n,2);
 });
 test('pre-migration checks exact Jarvis OFF, absence, baseline schema, counts individually; never returns rolloutReady or opens other branches',async t=>{
- const f=await schemaFixture(t);const input=jarvisInput('pre-migration'),x=transport(input,f.rows(),{preMigrationSql:f.sql});
+ const f=await schemaFixture(t);f.sql.exec('CREATE TABLE "_cf_KV"(secret TEXT)');const input=jarvisInput('pre-migration'),x=transport(input,f.rows(),{preMigrationSql:f.sql});
  const result=await runPreviewCheck(input,x.options);
  assert.equal(result.backupReady,true);assert.equal(result.rolloutReady,false);assert.equal(result.schema.through,'016');
  assert.equal(result.jarvis.tableAbsent,true);assert.equal(result.jarvis.project.flag,'OFF');
  const tables=f.sql.prepare(previewTableNamesSQL).all();
- assert.equal(Object.keys(result.counts).length,tables.length);
+ assert.equal(Object.keys(result.counts).length,tables.length-1);assert.deepEqual(result.excludedSystemTables,[{name:'_cf_KV',reason:'Cloudflare internal table: SQLITE_AUTH (7500)'}]);
  const sqls=x.calls.filter(c=>c.options.method==='POST').map(c=>JSON.parse(c.options.body).sql);
- assert.equal(sqls.filter(s=>/^SELECT COUNT[(][*][)] AS n FROM "/.test(s)).length,tables.length);
+ assert.equal(sqls.filter(s=>/^SELECT COUNT[(][*][)] AS n FROM "/.test(s)).length,tables.length-1);assert.ok(!sqls.some(s=>s.includes('FROM "_cf_KV"')));
  assert.equal(sqls.filter(s=>s===jarvisAbsenceSQL).length,2);
  assert.ok(sqls.every(s=>s.startsWith('SELECT ')));
  assert.deepEqual(x.waits,[]);

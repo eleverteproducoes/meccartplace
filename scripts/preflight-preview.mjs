@@ -230,16 +230,20 @@ export function rolloutSchemaSQL(manifest=rolloutManifest()){
  // validated COUNT per table, no UNION, no retries, no row contents.
 export const previewTableNamesSQL="SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
 export const jarvisAbsenceSQL="SELECT type,name,tbl_name FROM sqlite_master WHERE tbl_name='jarvis_tasks' OR name='jarvis_tasks'";
-export async function countPreviewTables(read){
+export async function countPreviewTables(read,excludedSystemTables=[]){
  const names=await read(previewTableNamesSQL);
  if(!Array.isArray(names)||!names.length||names.length>=200||names.some(r=>!r||typeof r.name!=='string'||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(r.name))||
     new Set(names.map(r=>r.name.toLowerCase())).size!==names.length)error('Nomes de tabelas Preview invalidos. Sem backup.');
  const counts=Object.create(null);
  for(const {name} of names){
+  // Cloudflare reserves exactly _cf_KV; D1 Read returned SQLITE_AUTH (7500).
+  // This is provider metadata, not an application table. Never query its rows.
+  if(name==='_cf_KV'){excludedSystemTables.push({name,reason:'Cloudflare internal table: SQLITE_AUTH (7500)'});continue;}
   const rows=await read('SELECT COUNT(*) AS n FROM "'+name+'"');
   if(!Array.isArray(rows)||rows.length!==1||!Number.isSafeInteger(rows[0]?.n)||rows[0].n<0)error('Contagem Preview nao confirmada. Sem backup.');
   counts[name]=rows[0].n;
  }
+ if(!Object.keys(counts).length)error('Nenhuma tabela da aplicacao confirmada. Sem backup.');
  return counts;
 }
 const healthSQL=`SELECT CAST(strftime('%s','now') AS INTEGER)*1000 AS checkedAt,
@@ -364,11 +368,11 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
   if((database.uuid??database.id)!==preview.databaseId||database.name!==preview.database||(database.uuid!==undefined&&database.id!==undefined&&database.uuid!==database.id))error('Banco Preview não confirmado. Sem deploy.');
   const schema=validateRolloutSchema(await d1Read(rolloutSchemaSQL(manifest)),manifest);
   const health=validateHealth(await d1Read(jarvis&&!beforeMigration?jarvisHealthSQL:healthSQL),clock(),jarvis&&!beforeMigration);
-  let counts=null;
+  let counts=null;const excludedSystemTables=[];
   if(beforeMigration){
    if(health.activeLocks!==0||health.checkedAt-health.heartbeat<quietMs-1000)error('Worker Preview nao esta quieto ha 20 min. Sem backup.');
    if((await d1Read(jarvisAbsenceSQL)).length!==0)error('jarvis_tasks ja existe. Sem backup ou migration.');
-   counts=await countPreviewTables(d1Read);
+   counts=await countPreviewTables(d1Read,excludedSystemTables);
    if((await d1Read(jarvisAbsenceSQL)).length!==0)error('jarvis_tasks mudou durante leitura. Sem backup.');
   }
   // Recheck the active deployment and schedule after the D1 reads; never use
@@ -379,12 +383,12 @@ export async function runPreviewCheck(input,{accountId,token,fetcher=globalThis.
    error('Worker Preview mudou durante a leitura. Sem deploy.');
   const schedulesAfter=unwrap(await call(wBase+'/schedules')).schedules;
   if(!Array.isArray(schedulesAfter)||schedulesAfter.length!==0)error('Cron do Worker Preview mudou durante a leitura. Sem deploy.');
-  return {pages:pageState,worker,schema,health,counts};
+  return {pages:pageState,worker,schema,health,counts,excludedSystemTables};
  };
  const first=await snapshot();
  if(beforeMigration)return {...first.pages,rolloutReady:false,backupReady:true,worker:first.worker,schema:first.schema,
    jarvis:{...first.pages.jarvis,tableAbsent:true,migrationSha256:jarvisMigrationSHA},
-   counts:first.counts,quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
+   counts:first.counts,excludedSystemTables:first.excludedSystemTables,quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
  if(phase==='post'){
   if(first.health.activeLocks!==0||first.health.checkedAt-first.health.heartbeat<quietMs-1000)error('Worker Preview voltou a executar. Não repita o deploy; confira Cloudflare.');
   return {...first.pages,rolloutReady:true,worker:first.worker,schema:first.schema,...(jarvis?{jarvis:{...first.pages.jarvis,queueRows:0}}:{}),quiet:{verified:true,checkedAt:first.health.checkedAt,lastHeartbeat:first.health.heartbeat,activeLocks:0}};
