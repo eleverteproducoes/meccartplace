@@ -1,3 +1,4 @@
+import { privateHostDenied } from '../../lib/public-host.js';
 import { readSite } from '../../lib/site.js';
 import { initialSite } from '../../lib/defaults.js';
 import { brandValues, loginDefaults } from '../../assets/brand-model.js';
@@ -230,6 +231,8 @@ export async function onRequest({ request, env, next, data }) {
   const url = new URL(request.url);
   const path = url.pathname;
   const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+
+  if (privateHostDenied(request)) return new Response('Página não encontrada.',{status:404,headers});
 
   if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 32) {
     return new Response('Painel ainda não configurado.', { status: 503, headers });

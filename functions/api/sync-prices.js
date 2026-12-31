@@ -1,3 +1,4 @@
+import {collectorHostDenied} from '../../lib/public-host.js';
 import {readSite} from '../../lib/site.js';
 import {collectorPaused} from '../../lib/automatic-price-control.js';
 import {ERP_REVIEW_PREVIEW,ensurePriceReview} from '../../lib/erp-price-review.js';
@@ -49,6 +50,7 @@ async function robust({env,request,body}){
  return reply({ok:true,saved,failed,results:outcomes,executor:body.executor});
 }
 async function handle({env,request}){
+ if(collectorHostDenied(request))return reply({error:'Não encontrado.'},404);
  if(!env.SYNC_PRICE_KEY||request.headers.get('x-sync-key')!==env.SYNC_PRICE_KEY)return reply({error:'Não autorizado.'},401);
  try{
  const db=env.TRAFFIC_DB,preview=new URL(request.url).origin===ERP_REVIEW_PREVIEW;
