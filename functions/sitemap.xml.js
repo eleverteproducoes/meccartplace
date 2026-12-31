@@ -1,10 +1,11 @@
+import { publicOrigin } from '../lib/editorial/public-domain.js';
 import { redmiGuide } from '../lib/editorial/redmi-guide.js';
 function esc(v) {
   return String(v || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
 export async function onRequestGet({ env, request }) {
-  const origin = new URL(request.url).origin;
+  const origin = publicOrigin;
   const urls = [`${origin}/`, `${origin}/links`, `${origin}/guia`, `${origin}/privacidade`, `${origin}/termos`,`${origin}/produto/samsung-windfree`,`${origin}/produto/redmi-buds-6-play`,`${origin}/produto/apple-usbc-20w`];
   const editorialUrl = new URL('/guia', origin);
   editorialUrl.searchParams.set('slug', redmiGuide.slug);

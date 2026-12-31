@@ -1,3 +1,4 @@
+import { publicOrigin } from '../lib/editorial/public-domain.js';
 import { redmiGuide, renderRedmiGuide } from '../lib/editorial/redmi-guide.js';
 import { readSite } from '../lib/site.js';
 import { internalTrafficHref, supportedAffiliateUrl, trafficContext } from '../assets/traffic-source.js';
@@ -52,6 +53,8 @@ export async function onRequestGet({ env, request }) {
       if(Array.isArray(ids))productLinks=site.products.filter(p=>p.visible&&ids.includes(p.id)&&supportedAffiliateUrl(p.link));
     }catch{}
   }
+  const canonical=new URL('/guia',publicOrigin);
+  if(slug&&guide)canonical.searchParams.set('slug',slug);
   let faqHtml = '';
   let jsonLd = '';
   if (guide) {
@@ -63,6 +66,7 @@ export async function onRequestGet({ env, request }) {
       jsonLd = `<script type="application/ld+json" nonce="${nonce}">${JSON.stringify({
         '@context': 'https://schema.org',
         '@type': 'FAQPage',
+        '@id': canonical.href+'#faq',
         mainEntity: faq.map((f) => ({
           '@type': 'Question',
           name: f.q,
@@ -76,6 +80,7 @@ export async function onRequestGet({ env, request }) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${guide ? esc(guide.title) : 'Guias & Comparativos'} | MECCARTPLACE</title>
 <meta name="description" content="${guide ? esc(guide.summary) : 'Guias comparativos e reviews de ofertas verificadas MECCARTPLACE.'}">
+${!slug||guide?`<link rel="canonical" href="${esc(canonical.href)}"><meta property="og:url" content="${esc(canonical.href)}">`:''}
 <link rel="icon" href="/assets/favicon.svg">
 ${jsonLd}
 <style>

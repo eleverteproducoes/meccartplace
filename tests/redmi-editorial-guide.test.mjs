@@ -39,7 +39,7 @@ test('JSON-LD Article, Product e FAQPage coerentes com o conteúdo visible',asyn
  assert.equal(product.offers,undefined);
  assert.equal(data['@graph'][2].mainEntity.length,5);
  for(const item of data['@graph'][2].mainEntity) assert.ok(html.includes(item.name));
- assert.match(html,/rel="canonical" href="https:\/\/meccartplace\.pages\.dev\/guia\?slug=redmi-buds-6-play-vale-a-pena-onibus-trabalho"/);
+ assert.match(html,/rel="canonical" href="https:\/\/meccartplace\.com\.br\/guia\?slug=redmi-buds-6-play-vale-a-pena-onibus-trabalho"/);
 });
 test('atribuição guia por padrão, preservando origem explícita e URL de afiliado exata',async()=>{
  assert.equal(trafficContext(route).src,'guia');
@@ -58,7 +58,7 @@ test('índice descobre guia e rota desconhecida mantém 404',async()=>{
 });
 
 test('sitemap editorial: canonical production, preview consistent, no duplicate database slug', async()=>{
- const prod='https://meccartplace.pages.dev';
+ const prod='https://meccartplace.com.br';
  const path='/guia?slug='+slug;
  const count=(text,needle)=>text.split(needle).length-1;
  const offline=await sitemap({env:{},request:new Request(prod+'/sitemap.xml')});
@@ -72,8 +72,8 @@ test('sitemap editorial: canonical production, preview consistent, no duplicate 
  const previewOrigin=new URL(base).origin;
  const withDb=await sitemap({env:{TRAFFIC_DB:db},request:new Request(previewOrigin+'/sitemap.xml')});
  const xml=await withDb.text();
- assert.equal(count(xml,previewOrigin+path),1);
- assert.ok(xml.includes(previewOrigin+'/guia?slug=guia-antigo'));
+ assert.equal(count(xml,prod+path),1);
+ assert.ok(xml.includes(prod+'/guia?slug=guia-antigo'));
 });
 test('scaffold lista 15 nomes previstos, sem dependência de imagem ou CTA novo',async()=>{
  const expected={
@@ -149,13 +149,14 @@ test('fallback variant does not request any unlicensed photo and keeps all galle
  for(const slot of Object.values(f.slots)){assert.equal(slot.hidden,true);assert.equal(slot.children.length,0);}
 });
 
-test('base 5c2afb8: artigo factual, SEO, JSON-LD, CTA e fontes preservados byte a byte exceto ordem da divulgação',async()=>{
+test('base 5c2afb8: artigo factual, SEO, JSON-LD, CTA e fontes preservados byte a byte exceto ordem da divulgação e identidade pública',async()=>{
  const html=await renderRedmiGuide(new Request(route),'fixture').text();
  const article=html.match(/<article>[^]*?<\/article>/)[0].replace(/(<a class="btn"[^]*?<\/a>)(<p>[^]*?<\/p>)(<\/section>)/g,'$2$1$3');
  const head=html.match(/<title>[^]*?<script type="application\/ld\+json" nonce="fixture">[^]*?<\/script>/)[0];
  const hash=s=>createHash('sha256').update(s).digest('hex');
  assert.equal(hash(article),'88ca02c29120fc3216848a52fdf2283ff76cfa4afb9ad4eb0e4da3359cfed605');
- assert.equal(hash(head),'3b509b37c3d02d9f41e0691e0d721f9f0666af45522281857be193e2d456c391');
+ const legacyHead=head.replaceAll('https://meccartplace.com.br','https://meccartplace.pages.dev').replace(/<meta property="og:(?:url|type|title|description)" content="[^"]*">/g,'');
+ assert.equal(hash(legacyHead),'3b509b37c3d02d9f41e0691e0d721f9f0666af45522281857be193e2d456c391');
 });
 
 test('guia usa pares de contraste WCAG AA da identidade MECCARTPLACE',()=>{

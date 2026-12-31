@@ -21,7 +21,7 @@ const sitemap=await get('/sitemap.xml');
 assert.equal(sitemap.status,200);
 assert.match(sitemap.headers.get('content-type')||'',/xml/);
 assert.match(sitemap.headers.get('x-robots-tag')||'',/noindex/i);
-assert.ok((await sitemap.text()).includes(origin+'/guia'),'Dynamic sitemap should point to the tested deployment');
+assert.ok((await sitemap.text()).includes('https://meccartplace.com.br/guia'),'Dynamic sitemap should point to the canonical public origin');
 const absentGuide=await get('/guia?slug=__preview-smoke-missing__');
 assert.equal(absentGuide.status,404);
 const old=await get('/privacidade.html');assert.ok([301,302,307,308].includes(old.status));assert.equal(new URL(old.headers.get('location'),origin).pathname,'/privacidade');
@@ -51,7 +51,7 @@ try{
   assert.ok(l.name?.includes(l.product),'An offer must identify its product');
  }
  assert.equal(await page.locator('h1').count(),1);
- assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),'https://meccartplace.pages.dev/');
+ assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),'https://meccartplace.com.br/');
  assert.match(await page.locator('meta[property="og:image"]').getAttribute('content'),/^https:\/\//);
  const banner=page.locator('.hero-photo img');
  assert.equal(await banner.getAttribute('fetchpriority'),'high');

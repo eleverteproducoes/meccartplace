@@ -13,7 +13,7 @@ test('production/Preview exact guide passes actual middleware with poisoned D1 a
   assert.equal(res.status,200);assert.equal(res.headers.get('x-content-type-options'),'nosniff');assert.equal(res.headers.get('x-frame-options'),'DENY');
   assert.equal(res.headers.get('x-robots-tag'),host===preview?'noindex, nofollow':null);
   const csp=res.headers.get('content-security-policy');assert.match(csp,/default-src 'none'/);assert.match(csp,/script-src 'nonce-[a-f0-9]+' 'strict-dynamic'/);assert.match(csp,/form-action 'none'/);
-  const text=await res.text();assert.equal((text.match(/href="https:\/\/meli\.la\/1Fj9gQk"/g)||[]).length,2);assert.match(text,/rel="canonical" href="https:\/\/meccartplace\.pages\.dev\/guia\?slug=redmi-buds-6-play-vale-a-pena-onibus-trabalho"/);
+  const text=await res.text();assert.equal((text.match(/href="https:\/\/meli\.la\/1Fj9gQk"/g)||[]).length,2);assert.match(text,/rel="canonical" href="https:\/\/meccartplace\.com\.br\/guia\?slug=redmi-buds-6-play-vale-a-pena-onibus-trabalho"/);
   assert.doesNotMatch(text,/R\$\s*\d|"offers"|aggregateRating/);
  }
  assert.deepEqual(enabledEditorialPhotos,[]);

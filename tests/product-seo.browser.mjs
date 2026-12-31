@@ -41,5 +41,5 @@ try{
   }
  }
  assert.deepEqual(errors,[]);
- if(!server){const r=await fetch(origin+'/sitemap.xml');const xml=await r.text();for(const slug of Object.keys(products))assert.ok(xml.includes(origin+'/produto/'+slug));}
+ if(!server){const r=await fetch(origin+'/sitemap.xml');const xml=await r.text();for(const slug of Object.keys(products))assert.ok(xml.includes('https://meccartplace.com.br/produto/'+slug));}
 }finally{await browser.close();if(server)await new Promise(r=>server.close(r));}

@@ -1,3 +1,4 @@
+import { publicOrigin } from '../lib/editorial/public-domain.js';
 import { automaticVitrine, vitrinePreviewOrigin } from '../lib/automatic-publication.js';
 import { readSite } from '../lib/site.js';
 import { campaignId } from '../assets/marketing-model.js';
@@ -128,6 +129,7 @@ export async function onRequestGet({ env,request }) {
   const html = `<!doctype html><html lang="pt-BR"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${brandName} · Links &amp; Ofertas</title>
+<meta name="description" content="Ofertas conferidas e destaques dos Stories &amp; Reels"><link rel="canonical" href="${publicOrigin}/links"><meta property="og:url" content="${publicOrigin}/links">
 <link rel="icon" href="/assets/favicon.svg">
 <style>
 *{box-sizing:border-box}

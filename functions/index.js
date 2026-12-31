@@ -1,3 +1,4 @@
+import { publicAssetUrl } from '../lib/editorial/public-domain.js';
 import { automaticVitrine, vitrinePreviewOrigin } from '../lib/automatic-publication.js';
 import { applyBrand, brandNonce, brandHeaders } from '../lib/brand-render.js';
 import { reorderMain } from '../lib/page-layout.js';
@@ -121,7 +122,7 @@ export async function onRequestGet({ env, request }) {
     .on('meta[name="description"]', attribute('content', fields.seoDescription))
     .on('meta[property="og:title"]', attribute('content', fields.seoTitle))
     .on('meta[property="og:description"]', attribute('content', fields.seoDescription))
-    .on('meta[property="og:image"]', attribute('content', new URL(fields.banner, 'https://meccartplace.pages.dev/').href))
+    .on('meta[property="og:image"]', attribute('content', publicAssetUrl(fields.banner)))
     .on('.hero-actions .primary-btn', { element(element) {
       const defaultLabel=fields.heroButton === 'EXPLORAR CATEGORIAS';
       element.setInnerContent((defaultLabel ? 'VER PRODUTOS' : fields.heroButton) + ' ↗');
