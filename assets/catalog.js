@@ -21,6 +21,8 @@
   const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
   const collator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
   const title = card => card.querySelector('h3')?.textContent || '';
+  const chips = Array.from(document.querySelectorAll('[data-filter]'));
+  const shortcuts = Array.from(document.querySelectorAll('[data-catalog-action]'));
   function render() {
     const words = normalize(search.value).split(/\s+/);
     const ordered = cards.slice();
@@ -43,10 +45,26 @@
     const count = cards.filter(card => saved.has(card.dataset.product)).length;
     savedButton.textContent = 'Salvos (' + count + ')';
     savedButton.setAttribute('aria-pressed', String(onlySaved));
+    chips.forEach(chip => chip.setAttribute('aria-pressed', String(!onlySaved && chip.dataset.filter === category.value)));
+    shortcuts.filter(el => el.dataset.catalogAction === 'saved').forEach(el => el.setAttribute('aria-pressed', String(onlySaved)));
     results.textContent = (visible === 1 ? '1 produto encontrado.' : visible + ' produtos encontrados.') + (storageAvailable ? '' : ' Os salvos ficam apenas nesta sessão.');
     empty.hidden = visible > 0;
   }
   for (const card of cards) {
+    const official=card.querySelector('.product-image > img[data-editorial-fallback]');
+    if(official){
+      const restore=()=>{
+        const fallback=official.getAttribute('data-editorial-fallback');
+        if(!fallback)return;
+        official.removeAttribute('data-editorial-fallback');
+        official.alt=official.getAttribute('data-fallback-alt')||'Imagem ilustrativa';
+        official.removeAttribute('data-fallback-alt');
+        const label=card.querySelector('.image-note');if(label)label.textContent='Ilustração por IA';
+        official.src=fallback;
+      };
+      official.addEventListener('error',restore,{once:true});
+      if(official.complete&&!official.naturalWidth)restore();
+    }
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'save-product';
@@ -63,18 +81,30 @@
   sort.addEventListener('change', render);
   savedButton.addEventListener('click', () => { onlySaved = !onlySaved; render(); });
   reset.addEventListener('click', () => { search.value = ''; category.value = ''; sort.value = 'featured'; onlySaved = false; render(); search.focus(); });
-  document.querySelectorAll('[data-filter]').forEach(link => link.addEventListener('click', event => {
+  chips.forEach(link => {
+   link.addEventListener('keydown', event => { if (event.key === ' ') { event.preventDefault(); link.click(); } });
+   link.addEventListener('click', event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     search.value = ''; category.value = link.dataset.filter; onlySaved = false;
-    render(); search.focus();
+    render(); grid.scrollIntoView({block:'start'});
+   });
+  });
+  shortcuts.forEach(el => el.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const action = el.dataset.catalogAction;
+    if (action === 'search') { search.focus(); search.scrollIntoView({block:'center'}); return; }
+    if (action !== 'saved' && action !== 'offers') return;
+    search.value = ''; category.value = ''; sort.value = 'featured'; onlySaved = action === 'saved';
+    render(); grid.scrollIntoView({block:'start'});
   }));
   grid.querySelectorAll('.product-thumb').forEach(btn => btn.addEventListener('click', () => {
     const box = btn.closest('.product-image');
     const mainImg = box?.querySelector(':scope > img');
     if (!mainImg || !btn.dataset.src) return;
     mainImg.src = btn.dataset.src;
-    box.querySelectorAll('.product-thumb').forEach(b => b.classList.toggle('is-active', b === btn));
+    box.querySelectorAll('.product-thumb').forEach(b => { b.classList.toggle('is-active', b === btn); b.setAttribute('aria-pressed', String(b === btn)); });
   }));
   // Teste A/B na Vitrine (foto principal quando há 2+ fotos)
   let abVariant = 'A';
@@ -89,9 +119,15 @@
       const altSrc = thumbs[1]?.dataset?.src;
       if (mainImg && altSrc) {
         mainImg.src = altSrc;
-        thumbs.forEach((b, idx) => b.classList.toggle('is-active', idx === 1));
+        thumbs.forEach((b, idx) => { b.classList.toggle('is-active', idx === 1); b.setAttribute('aria-pressed', String(idx === 1)); });
       }
     }
   }
   render(); controls.hidden = false;
+  // Cross-page shortcuts from the editorial guide; keep local saved state.
+  if (location.hash === '#catalog-salvos') {
+    onlySaved = true; render(); grid.scrollIntoView({block:'start'});
+  } else if (location.hash === '#catalog-busca') {
+    search.focus(); search.scrollIntoView({block:'center'});
+  }
 })();

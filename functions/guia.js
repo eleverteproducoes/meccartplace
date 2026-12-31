@@ -1,3 +1,4 @@
+import { redmiGuide, renderRedmiGuide } from '../lib/editorial/redmi-guide.js';
 import { readSite } from '../lib/site.js';
 import { internalTrafficHref, supportedAffiliateUrl, trafficContext } from '../assets/traffic-source.js';
 function sanitizeHtml(html) {
@@ -16,9 +17,10 @@ function esc(v) {
 }
 
 export async function onRequestGet({ env, request }) {
-  const db = env.TRAFFIC_DB;
   const slug = new URL(request.url).searchParams.get('slug') || '';
   const nonce=crypto.randomUUID().replaceAll('-','');
+  if (slug === redmiGuide.slug) return renderRedmiGuide(request, nonce);
+  const db = env.TRAFFIC_DB;
   const context=trafficContext(request.url);
   const internal=href=>internalTrafficHref(href,request.url,context);
   let guide = null;
@@ -97,8 +99,9 @@ details{background:#12141b;border:1px solid #272c38;border-radius:10px;padding:1
   <a href="${esc(internal('/'))}" style="font-weight:800;font-size:18px;text-decoration:none;color:#f8fafc">MECCARTPLACE · Guias</a>
   <a class="btn" href="${esc(internal('/'))}">Abrir Vitrine ↗</a>
 </header>
-${guide ? `<article class="card"><h1>${esc(guide.title)}</h1><p style="color:#94a3b8">${esc(guide.summary)}</p>${sanitizeHtml(guide.body_html)}${faqHtml}</article>` : '<div class="card"><h1>Guias Comparativos MECCARTPLACE</h1><p>' + (slug ? 'Este guia não foi encontrado.' : 'Nenhum guia publicado ainda.') + '</p></div>'}
+${guide ? `<article class="card"><h1>${esc(guide.title)}</h1><p style="color:#94a3b8">${esc(guide.summary)}</p>${sanitizeHtml(guide.body_html)}${faqHtml}</article>` : '<div class="card"><h1>Guias Comparativos MECCARTPLACE</h1><p>' + (slug ? 'Este guia não foi encontrado.' : 'Conheça o guia em destaque abaixo.') + '</p></div>'}
 ${productLinks.length?`<section><h2>Ofertas dos produtos citados</h2><p>Publicidade: podemos receber comissão. Confira preço, estoque e frete na loja.</p><div class="list">${productLinks.map(p=>`<a class="mini" data-traffic-product="${esc(p.id)}" href="${esc(p.link)}" target="_blank" rel="sponsored nofollow noopener">${esc(p.name)} · Ver oferta ↗</a>`).join('')}</div></section>`:''}
+${!slug ? `<section><h2>Guia em destaque</h2><a class="mini" href="${esc(internal('/guia?slug='+redmiGuide.slug))}"><strong>${esc(redmiGuide.title)}</strong><p>${esc(redmiGuide.summary)}</p></a></section>` : ''}
 ${allGuides.length ? `<section><h2>Outros Guias</h2><div class="list">${allGuides.map((g) => `<a class="mini" href="${esc(internal('/guia?slug='+encodeURIComponent(g.slug)))}"><strong>${esc(g.title)}</strong><p style="margin:6px 0 0;color:#94a3b8;font-size:13px">${esc(g.summary)}</p></a>`).join('')}</div></section>` : ''}
 </main><script src="/assets/traffic.js" type="module" nonce="${nonce}"></script></body></html>`;
 

@@ -1,0 +1,50 @@
+/* Editorial guide, built on the same public storefront tokens and shell. */
+.editorial-guide{font-family:'DM Sans',system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+.editorial-guide .guide-wrap{max-width:900px;margin:0 auto;padding:44px 5% 64px}
+.editorial-guide article{min-width:0;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:32px;line-height:1.65;box-shadow:0 6px 24px #17171908}
+.editorial-guide article h1,.editorial-guide article h2{font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-weight:800;letter-spacing:-.025em;line-height:1.2}
+.editorial-guide article h1{font-size:clamp(26px,4vw,38px);margin:6px 0 15px;max-width:760px}
+.editorial-guide article h2{font-size:clamp(20px,2.5vw,25px);margin:30px 0 10px;color:var(--ink)}
+.editorial-guide article .kicker{color:var(--gold-ink);font-size:12px;line-height:1.4;letter-spacing:.10em}
+.editorial-guide .verdict{font-size:17px;background:#f5edda;border:1px solid #e4d6b5;border-left:4px solid #b89545;padding:17px 18px;border-radius:12px;color:#30271b;line-height:1.58}
+.editorial-guide .verdict>strong:first-child{display:inline;color:#725319}
+.editorial-guide article .note{font-size:15px;color:#54545a;line-height:1.6;margin-top:16px}
+.editorial-guide article table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid #d9d6cf;border-radius:10px;overflow:hidden;margin-top:10px;text-align:left}
+.editorial-guide article caption{font-size:14px;color:#54545a;text-align:left;padding-bottom:10px}
+.editorial-guide article th,.editorial-guide article td{padding:12px 14px;border-bottom:1px solid #e9e8e5;vertical-align:top;text-align:left;overflow-wrap:anywhere;font-size:15px;line-height:1.5}
+.editorial-guide article th{width:35%;background:#f7f6f3;color:#40382a;font-weight:700}
+.editorial-guide article tr:nth-child(even) td{background:#fcfbf8}
+.editorial-guide article tr:last-child>*{border-bottom:0}
+.editorial-guide article .offer{border:1px solid #d6c49b;background:#faf7ef;border-radius:13px;padding:18px;margin:24px 0}
+.editorial-guide article .offer h2{margin:0 0 13px}
+.editorial-guide article .offer-quick{margin:10px 0 14px;padding:0;border:0;background:transparent}
+.editorial-guide article .offer p{font-size:13px;line-height:1.5;color:#57545b;margin:8px 0 0}
+.editorial-guide article .offer .btn{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:4px 12px;border-radius:8px;background:var(--gold);color:var(--ink);font-size:16px;font-weight:800;line-height:1.2;text-decoration:none;overflow-wrap:anywhere}
+.editorial-guide article ul,.editorial-guide article ol{padding-left:24px;margin:8px 0 18px}
+.editorial-guide article li{margin:8px 0;overflow-wrap:anywhere}
+.editorial-guide article li::marker{color:var(--gold-ink);font-weight:700}
+.editorial-guide article li>a{display:inline-flex;align-items:center;min-height:44px;color:var(--gold-ink);text-decoration:underline;text-underline-offset:3px;line-height:1.4}
+.editorial-guide article details{background:#f7f6f3;border:1px solid #e3dfd7;border-radius:10px;padding:0 14px 10px;margin-bottom:8px}
+.editorial-guide article details summary{cursor:pointer;min-height:44px;padding:10px 0;font-size:16px}
+.editorial-guide article details summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.editorial-guide article details p{color:#45454c}
+.editorial-guide .guide-photos:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px;margin:16px 0}
+.editorial-guide .guide-photos figure{margin:0;min-width:0}
+.editorial-guide .guide-photos img{display:block;width:100%;height:auto;border-radius:10px;background:#f7f6f3}
+.editorial-guide .guide-photos figcaption{font-size:14px;color:#54545a;margin-top:4px}
+.editorial-guide .guide-photos[data-redmi-photos="hero"] figure{max-width:620px;margin-inline:auto}
+.editorial-guide .mobile-catalog-nav [aria-current=page]{background:#f3e6c7;color:#30230c}
+.editorial-guide .nav [aria-current=page]{color:#f8e3ae}
+.editorial-guide footer .footer-bottom{color:#aaa}
+.editorial-guide footer a{min-height:44px;display:flex;align-items:center}
+@media(max-width:650px){
+ .editorial-guide .guide-wrap{padding:16px 4% 36px}
+ .editorial-guide article{padding:15px;line-height:1.6}
+ .editorial-guide article h1{font-size:clamp(24px,6.4vw,30px);margin:5px 0 12px}
+ .editorial-guide article h2{margin-top:25px}
+ .editorial-guide .verdict{font-size:16px;line-height:1.5;padding:13px}
+ .editorial-guide article th,.editorial-guide article td{font-size:14px;padding:10px 8px}
+ .editorial-guide article .offer{padding:14px}
+ .editorial-guide article .offer-quick{padding:0;margin-top:12px}
+ .editorial-guide .footer-column a{margin:0}
+}

@@ -81,6 +81,7 @@ export function setupAlerts(refresh){
         if(result.state!=='changed')controls.append(action('Ver produto',()=>{
           dialog.close();
           byId('catalog-reset').click();
+          const actions=p.card.querySelector('.product-secondary');if(actions)actions.open=true;
           p.card.scrollIntoView({block:'center'});
           p.trigger.focus({preventScroll:true});
         }));
@@ -106,7 +107,8 @@ export function setupAlerts(refresh){
     const id=card.dataset.product,trigger=action('Criar alerta',()=>show(id));
     trigger.className='pa-trigger';
     trigger.setAttribute('aria-haspopup','dialog');
-    btn.after(trigger);
+    const actions=card.querySelector('.product-secondary-actions');
+    if(actions)actions.prepend(trigger);else btn.after(trigger);
     products.set(id,{card,trigger,name:title.textContent.trim(),link:btn.getAttribute('href')});
   }
   form.onsubmit=e=>{

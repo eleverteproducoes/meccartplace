@@ -7,3 +7,12 @@
 .footer a{color:#dceef0}.related nav{display:flex;gap:12px;flex-wrap:wrap}.related a{display:inline-block;background:white;border:1px solid var(--line);border-radius:12px;padding:10px 14px}.brand{text-decoration:none}header .brand img{object-fit:contain}
 
 .hero figure img{aspect-ratio:3/2;height:auto;max-height:none;object-fit:contain;border-radius:16px}
+
+/* Product mobile conversion: prominent internal CTA, reachable touch targets. */
+.hero-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
+.hero-offer,.jump{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.hero-offer{padding:11px 18px;border-radius:12px;background:var(--navy);color:#fff;font-weight:750;font-size:16px;text-decoration:none;text-align:center}
+.hero-offer:hover{background:var(--deep)}.jump{padding:8px 0;border-bottom:0;text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--teal)}
+header .brand,.related a,.sources a,.footer a,.cta{min-width:44px;min-height:44px;display:inline-flex;align-items:center}.cta{display:flex;justify-content:center}.sources a,.footer a{padding:6px 0}
+.faq details{padding-block:10px}.faq summary{min-height:44px;padding:9px 0}.hero figcaption{color:var(--muted);font-size:13px}.offer .offer-note,.sources,.footer{font-size:14px}
+@media(max-width:760px){.hero h1{font-size:clamp(35px,10vw,43px)}.hero-actions{align-items:stretch;flex-direction:column;gap:2px}.hero-offer{width:100%;min-height:48px}.jump{justify-content:flex-start}.hero .lead{margin-bottom:18px}.pills{margin-bottom:16px}.related nav{align-items:stretch}.related a{width:100%}.sources a,.footer a{overflow-wrap:anywhere}}

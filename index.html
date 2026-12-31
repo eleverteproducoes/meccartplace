@@ -28,11 +28,13 @@
 <header>
  <div class="header-main">
   <a class="logo" href="#inicio" aria-label="MECCARTPLACE"><img src="assets/logo.svg" alt="MECCARTPLACE"></a>
+  <button type="button" class="header-search" data-catalog-action="search" aria-label="Buscar produtos">Buscar</button>
   <button class="menu-toggle" id="menuToggle" type="button" aria-label="Abrir menu" aria-controls="mainNav" aria-expanded="false">☰</button>
   <nav class="nav" id="mainNav" aria-label="Navegação principal">
    <a href="#inicio">Início</a>
    <a href="#categorias">Categorias</a>
    <a href="#destaques">Destaques</a>
+   <a href="/guia">Guias</a>
    <a href="#como-funciona">Como funciona</a>
    <a href="#sobre">Sobre nós</a>
   </nav>
@@ -44,16 +46,17 @@
  <div class="hero-inner">
   <div>
    <div class="eyebrow">UM NOVO JEITO DE DESCOBRIR</div>
-   <h1>Boas escolhas começam com <span>descobertas.</span></h1>
-   <p class="hero-copy">Explore recomendações por categoria e acesse ofertas em lojas parceiras. Preço, disponibilidade, frete e compra são confirmados no site do parceiro.</p>
+   <h1>Descubra boas <span>escolhas.</span></h1>
+   <p class="hero-copy">Explore nossa seleção. Preço, frete e compra são confirmados na loja parceira.</p>
    <div class="hero-actions">
-    <a class="primary-btn" href="#categorias">EXPLORAR CATEGORIAS ↗</a>
-    <a class="text-link" href="#como-funciona">Como funciona</a>
+    <a class="primary-btn" href="#novidades">VER PRODUTOS ↗</a>
+    <a class="text-link hero-guide-link" href="/guia?slug=redmi-buds-6-play-vale-a-pena-onibus-trabalho">Guia do Redmi Buds →</a>
+    <a class="text-link hero-how-link" href="#como-funciona">Como funciona</a>
    </div>
   </div>
   <div class="hero-visual">
    <div class="hero-photo">
-    <img fetchpriority="high" src="https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=1100&q=85" alt="Imagem editorial ilustrativa de perfumaria">
+    <img fetchpriority="high" src="/assets/hero-technology.svg" alt="Arte editorial abstrata de tecnologia">
    </div>
    <div class="hero-stamp"><strong>Descubra.</strong><span>Compare. Escolha.</span></div>
   </div>
@@ -79,27 +82,17 @@
 </div>
 
 <nav class="categories" aria-label="Categorias de produtos">
-<a class="category" href="#lattafa-yara" data-filter="perfumes">
-  <img loading="lazy" src="https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=650&q=80" alt="Perfumes">
-  <span class="category-name">Perfumes ↗</span>
-</a>
-
-<a class="category" href="#apple-usb-c-20w" data-filter="acessorios">
-  <img loading="lazy" src="https://images.unsplash.com/photo-1511709268805-4e9042af9f23?auto=format&fit=crop&w=650&q=80" alt="Acessórios para celular">
-  <span class="category-name">Acessórios ↗</span>
-</a>
-
-<a class="category" href="#redmi-buds-6-play" data-filter="eletronicos">
-  <img loading="lazy" src="https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=650&q=80" alt="Eletrônicos">
-  <span class="category-name">Eletrônicos ↗</span>
-</a>
-
-
+  <a class="category" href="#novidades" data-filter="" role="button" aria-pressed="true"><span class="category-name">Todas</span></a>
+  <a class="category" href="#lattafa-yara" data-filter="perfumes" role="button" aria-pressed="false"><span class="category-name">Perfumes</span></a>
+  <a class="category" href="#apple-usb-c-20w" data-filter="acessorios" role="button" aria-pressed="false"><span class="category-name">Acessórios</span></a>
+  <a class="category" href="#redmi-buds-6-play" data-filter="eletronicos" role="button" aria-pressed="false"><span class="category-name">Eletrônicos</span></a>
 </nav>
 <div class="catalog-controls" hidden>
   <label>Buscar produtos
-    <input id="catalog-search" type="search" placeholder="Ex.: Asad, fones ou carregador">
+    <input id="catalog-search" type="search" placeholder="Ex.: fones ou carregador">
   </label>
+  <details class="catalog-extra">
+    <summary>Filtros e ordenação</summary>
   <label>Categoria
     <select id="catalog-category">
       <option value="">Todas as categorias</option>
@@ -111,7 +104,9 @@
   <label>Ordenar
     <select id="catalog-sort"><option value="featured">Seleção original</option><option value="az">Nome A–Z</option><option value="za">Nome Z–A</option></select>
   </label>
-  <div class="catalog-summary"><p id="catalog-results" role="status"></p><div class="catalog-actions"><button type="button" class="catalog-button" id="catalog-saved" aria-pressed="false">Salvos (0)</button><button type="button" class="catalog-button" id="price-alerts" hidden>Meus alertas</button><button type="button" class="catalog-button" id="catalog-reset">Limpar filtros</button></div></div>
+  <div class="catalog-actions"><button type="button" class="catalog-button" id="catalog-saved" aria-pressed="false">Salvos (0)</button><button type="button" class="catalog-button" id="price-alerts" hidden>Meus alertas</button><button type="button" class="catalog-button" id="catalog-reset">Limpar filtros</button></div>
+  </details>
+  <div class="catalog-summary"><p id="catalog-results" role="status"></p></div>
 </div>
 <div id="price-news" role="status" hidden></div>
 <div class="product-grid" id="novidades">
@@ -177,6 +172,14 @@
 </div>
 
 <div class="catalog-empty" id="catalog-empty" hidden>Nenhum produto corresponde aos filtros. Experimente limpar a busca.</div>
+<details class="catalog-methodology" id="como-avaliamos">
+  <summary>Como avaliamos as ofertas</summary>
+  <div class="methodology-copy">
+    <p>Consideramos preço (30%), vendedor (25%), avaliações do produto (20%), entrega (15%) e garantia e suporte (10%). A comissão não entra na nota.</p>
+    <p>Exigimos preço de menos de 24 horas, 7 dias anteriores com registros nos últimos 30 dias e 10 avaliações. Abaixo de 60 pontos, de 80% de reputação ou de 3 estrelas, orientamos evitar. A partir de 75 pontos, sem bloqueios e sem superar a média de preço, orientamos comprar. Nos demais casos com dados completos, orientamos esperar.</p>
+    <p>A entrega considera uma cotação de referência. Confirme o vendedor, o preço e o frete para seu CEP antes de comprar.</p>
+  </div>
+</details>
 <p class="affiliate-disclosure">
   Alguns links desta página são links de afiliado. Podemos receber uma comissão por compras realizadas, sem custo adicional para você.
 </p>
@@ -213,6 +216,11 @@
  </div>
 </section>
 </main>
+<nav class="mobile-catalog-nav" aria-label="Atalhos da vitrine">
+  <a href="#novidades" data-catalog-action="offers">Ofertas</a>
+  <a href="/guia">Guias</a>
+  <button type="button" data-catalog-action="saved" aria-pressed="false">Salvos</button>
+</nav>
 
 <footer>
  <div class="footer-inner">
@@ -221,7 +229,7 @@
    <p class="footer-copy">Um universo de produtos e descobertas. Explore, compare e encontre novas possibilidades.</p>
   </div>
   <div class="footer-links">
-   <div class="footer-column"><strong>EXPLORE</strong><a href="#inicio">Início</a><a href="#categorias">Categorias</a><a href="#destaques">Destaques</a><a href="/produto/samsung-windfree">Samsung WindFree</a><a href="/produto/redmi-buds-6-play">Redmi Buds 6 Play</a><a href="/produto/apple-usbc-20w">Carregador Apple 20 W</a></div>
+   <div class="footer-column"><strong>EXPLORE</strong><a href="#inicio">Início</a><a href="#categorias">Categorias</a><a href="#destaques">Destaques</a><a href="/guia">Guias editoriais</a><a href="/produto/samsung-windfree">Samsung WindFree</a><a href="/produto/redmi-buds-6-play">Redmi Buds 6 Play</a><a href="/produto/apple-usbc-20w">Carregador Apple 20 W</a></div>
    <div class="footer-column"><strong>MECCARTPLACE</strong><a href="#sobre">Sobre nós</a><a href="#como-funciona">Como funciona</a><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a><a href="mailto:contato@meccartplace.com">Contato</a></div>
   </div>
  </div>

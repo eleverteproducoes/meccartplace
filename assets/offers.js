@@ -64,15 +64,15 @@ async function updateOffers() {
     if(box){
       cancelExpiry(box);
       box.dataset.kind='pending';
-      box.querySelector('strong').textContent='Em análise';
-      box.querySelector('.verdict-reason').textContent='Ainda não há dados confirmados suficientes para orientar a compra deste anúncio.';
+      box.querySelector('strong').textContent='Dados insuficientes';
+      box.querySelector('.verdict-reason').textContent='Ainda não há dados confirmados suficientes para orientar a compra deste anúncio. Confira as condições na loja.';
       box.querySelector('.verdict-meta').hidden=true;
     }
     if(box && button && verdict && verdict.link===button.getAttribute('href')){
       const title=box.querySelector('strong'), reason=box.querySelector('.verdict-reason'), meta=box.querySelector('.verdict-meta');
       const expire=()=>{
         box.dataset.kind='pending';
-        title.textContent='Em análise';
+        title.textContent='Cotação a atualizar';
         reason.textContent='A cotação precisa ser atualizada.';
         meta.hidden=true;
         meta.textContent='';
@@ -226,7 +226,7 @@ function setupComparison(){
    ['Dias registrados em até 90 dias',({r,card})=>r?.link===card.querySelector('.product-button').getAttribute('href')?String(r.points.length):'—'],
    ['Loja',({r,ok})=>ok&&r.trust?.store?r.trust.store:'Não identificada'],
    ['Reputação',({r,ok})=>ok&&r.trust?r.trust.label:'Pendente'],
-   ['Veredito',({card,ok})=>ok?card.querySelector('.buy-verdict strong').textContent:'Em análise'],
+   ['Veredito',({card,ok})=>ok?card.querySelector('.buy-verdict strong').textContent:'Dados insuficientes'],
    ['Sobre o produto',({card})=>card.querySelector('h3 + p')?.textContent||'—']
   ]){
    const row=make('div','');row.className='radar-pair';

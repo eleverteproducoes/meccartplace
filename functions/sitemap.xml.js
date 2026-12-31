@@ -1,3 +1,4 @@
+import { redmiGuide } from '../lib/editorial/redmi-guide.js';
 function esc(v) {
   return String(v || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
@@ -5,11 +6,14 @@ function esc(v) {
 export async function onRequestGet({ env, request }) {
   const origin = new URL(request.url).origin;
   const urls = [`${origin}/`, `${origin}/links`, `${origin}/guia`, `${origin}/privacidade`, `${origin}/termos`,`${origin}/produto/samsung-windfree`,`${origin}/produto/redmi-buds-6-play`,`${origin}/produto/apple-usbc-20w`];
+  const editorialUrl = new URL('/guia', origin);
+  editorialUrl.searchParams.set('slug', redmiGuide.slug);
+  urls.push(editorialUrl.href);
   if (env.TRAFFIC_DB) {
     try {
       const rows = await env.TRAFFIC_DB.prepare('SELECT slug,updated_at FROM seo_guides ORDER BY updated_at DESC LIMIT 250').all();
       for (const r of (rows.results || [])) {
-        if (r.slug) urls.push({ url:`${origin}/guia?slug=${encodeURIComponent(r.slug)}`, updatedAt:r.updated_at });
+        if (r.slug && r.slug !== redmiGuide.slug) urls.push({ url:`${origin}/guia?slug=${encodeURIComponent(r.slug)}`, updatedAt:r.updated_at });
       }
     } catch {}
   }
