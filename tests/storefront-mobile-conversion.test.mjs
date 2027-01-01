@@ -63,11 +63,11 @@ test('resting cards group secondary actions and filter controls without removing
  assert.equal(custom.output.get('.hero h1'),'Minha vitrine <span>personalizada.</span>');
  assert.equal(custom.output.get('.hero-copy'),'Texto próprio do editor.');
  for(const {html:card} of productCards(standard.cards)){
-  assert.match(card,/<details class="product-secondary">\s*<summary>Ficha, alertas e radar<\/summary>\s*<div class="product-secondary-actions">/);
-  assert.ok(card.indexOf('product-button')<card.indexOf('product-secondary'));
-  assert.ok(card.indexOf('card-disclosure')<card.indexOf('product-secondary'));
-  assert.ok(card.indexOf('product-secondary')<card.indexOf('product-detail-link'));
-  assert.ok(card.indexOf('product-secondary')<card.indexOf('radar-box'));
+  assert.match(card,/<details class="product-secondary">\s*<summary>Alertas e radar<\/summary>\s*<div class="product-secondary-actions">/);
+  assert.ok(card.indexOf('product-button')<card.indexOf('<details class="product-secondary">'));
+  assert.ok(card.indexOf('card-disclosure')<card.indexOf('<details class="product-secondary">'));
+  assert.ok(card.indexOf('product-detail-link')<card.indexOf('<details class="product-secondary">')); // intentionally visible before expandable alerts/radar
+  assert.ok(card.indexOf('<details class="product-secondary">')<card.indexOf('radar-box'));
  }
  assert.match(html,/<details class="catalog-extra">[\s\S]*?<div class="catalog-actions">[\s\S]*?id="catalog-reset"[\s\S]*?<\/details>\s*<div class="catalog-summary">/);
  const alerts=file('assets/price-alerts.js');

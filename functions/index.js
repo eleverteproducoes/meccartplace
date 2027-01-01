@@ -78,7 +78,7 @@ export async function onRequestGet({ env, request }) {
     if (!categories.has(product.category)) categories.set(product.category, product);
   }
   const cards = products.map(item => {
-    const path=publishedDetailPath(item.link);const detailsHtml=path?'<a class="product-detail-link" href="'+path+'">Conhecer o produto →</a>':'';
+    const path=publishedDetailPath(item.link);const detailsHtml=path?'<a class="product-detail-link product-secondary-link" href="'+path+'">'+(path==='/produto/apple-usbc-20w'?'Ver análise e compatibilidade':'Ver análise e ficha técnica')+' →</a>':'';
     const official=editorialCardPhoto(item);
     const known=knownProduct(item), benefits=known&&facts[known.slug];
     const benefitsHtml=benefits?`<ul class="product-benefits" aria-label="Características do produto">${benefits.map(fact=>`<li>${escape(fact)}</li>`).join('')}</ul>`+(item.description!==known.description?`<p>${escape(item.description)}</p>`:''):`<p>${escape(item.description)}</p>`;
@@ -93,15 +93,15 @@ export async function onRequestGet({ env, request }) {
     <p class="offer-detail" aria-live="polite" hidden></p><p class="offer-proof" hidden></p><p class="quote-unavailable">Preço a confirmar na loja.</p>
     <details class="buy-verdict" data-kind="pending">
       <summary><span>Veredito</span><strong>Dados insuficientes</strong></summary>
-      <p class="verdict-reason">Ainda não há dados confirmados suficientes para orientar a compra deste anúncio. Confira as condições na loja.</p>
+      <p class="verdict-reason">Sem evidência suficiente para recomendar a compra.</p>
       <p class="verdict-meta" hidden></p>
     </details>
     <a class="product-button" href="${escape(item.link)}" target="_blank" rel="noopener sponsored" aria-label="Ver oferta: ${escape(item.name)} (abre em nova aba)">VER OFERTA ↗</a>
     <p class="card-disclosure">Link de afiliado: podemos receber comissão, sem custo adicional para você.</p>
+    ${detailsHtml}
     <details class="product-secondary">
-      <summary>Ficha, alertas e radar</summary>
+      <summary>Alertas e radar</summary>
       <div class="product-secondary-actions">
-        ${detailsHtml}
         <details class="radar-box">
       <summary>Radar de compra</summary>
       <div class="radar-data">Preço e histórico ainda não confirmados.</div>
@@ -145,7 +145,7 @@ export async function onRequestGet({ env, request }) {
     .on('.hero-copy', text(fields.intro===initialSite.fields.intro ? 'Explore nossa seleção. Preço, frete e compra são confirmados na loja parceira.' : fields.intro))
     .on('.hero-visual', { element(element) { if (bannerStyle === 'text') element.remove(); } })
     .on('.hero-photo img', responsiveHero)
-    .on('#categorias h2', text(fields.catalogTitle))
+    .on('#categorias > .catalog-heading h2', text(fields.catalogTitle))
     .on('.featured-text h2', text(fields.featuredTitle))
     .on('.featured-text p', text(fields.featuredText))
     .on('.featured-image img', attribute('src', fields.featuredImage))

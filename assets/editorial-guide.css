@@ -48,3 +48,23 @@
  .editorial-guide article .offer-quick{padding:0;margin-top:12px}
  .editorial-guide .footer-column a{margin:0}
 }
+/* Shared breadcrumb and guide directory. */
+.editorial-guide .page-breadcrumb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#66666b;margin-bottom:6px}
+.editorial-guide .page-breadcrumb a{min-height:44px;display:inline-flex;align-items:center;color:var(--gold-ink);text-decoration:underline}
+.guide-index .guide-wrap>.card,.guide-index .guide-wrap>section{overflow-wrap:anywhere;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:24px;margin-bottom:16px}
+.guide-index .guide-wrap>section h2{font-size:22px;margin-bottom:12px}
+.guide-index .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.guide-index .mini{min-height:48px;background:#faf7ef;border:1px solid #d6c49b;border-radius:12px;padding:14px;color:#30271b;display:block;text-decoration:none}
+.guide-index .mini:hover{border-color:#B89545}
+.guide-index article{margin-bottom:16px;overflow-wrap:anywhere}
+.guide-index article a{color:#725319;text-decoration:underline}
+@media(max-width:650px){.guide-index .guide-wrap>.card,.guide-index .guide-wrap>section{padding:16px}}
+.editorial-guide .page-breadcrumb a,.editorial-guide header .nav a{min-width:44px;justify-content:center}
+
+/* Keep the same full navigation as the storefront without changing mobile shortcuts. */
+.guide-index .guide-product-offer{display:flex;flex-direction:column;gap:10px;padding:16px;background:#faf7ef;border:1px solid #d6c49b;border-radius:12px}
+.guide-index .guide-product-offer h3{font-size:17px;color:#30271b}
+.guide-index .guide-product-cta{min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center;background:#D6B66B;color:#171719;padding:8px 12px;border-radius:8px;font-weight:800;line-height:1.25}
+.editorial-guide .page-breadcrumb span[aria-current]{overflow-wrap:anywhere;max-width:100%}
+
+.editorial-guide header .nav a{display:inline-flex;align-items:center;min-height:44px}

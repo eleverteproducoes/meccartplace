@@ -1,4 +1,5 @@
 import {setupAlerts} from './price-alerts.js';
+import {pendingQuoteLabel} from './quote-presentation.js';
 const timers=new WeakMap();
 const expiryPreview=['https://meccartplace.pages.dev','https://feature-control-theme.meccartplace.pages.dev'].includes(location.origin);
 const priceDeadlines=new Map();
@@ -65,7 +66,7 @@ async function updateOffers() {
       cancelExpiry(box);
       box.dataset.kind='pending';
       box.querySelector('strong').textContent='Dados insuficientes';
-      box.querySelector('.verdict-reason').textContent='Ainda não há dados confirmados suficientes para orientar a compra deste anúncio. Confira as condições na loja.';
+      box.querySelector('.verdict-reason').textContent='Sem evidência suficiente para recomendar a compra.';
       box.querySelector('.verdict-meta').hidden=true;
     }
     if(box && button && verdict && verdict.link===button.getAttribute('href')){
@@ -73,13 +74,19 @@ async function updateOffers() {
       const expire=()=>{
         box.dataset.kind='pending';
         title.textContent='Cotação a atualizar';
-        reason.textContent='A cotação precisa ser atualizada.';
+        reason.textContent='O prazo da conferência terminou.';
         meta.hidden=true;
         meta.textContent='';
       };
       const deadline=expiryPreview?Math.min(verdict.expires,verdict.checked+86400000):verdict.expires;
       const ttl=deadline-Date.now();
-      if(verdict.kind==='pending')reason.textContent=verdict.reason;
+      if(verdict.kind==='pending'){
+        // A price can be known historically without a current recommendation.
+        // Label stale quotations accurately; never turn "pending" into a score.
+        const previous=radar?.[card.dataset.product];
+        title.textContent=pendingQuoteLabel(previous,button.getAttribute('href'),Date.now(),radarValidity(previous));
+        reason.textContent=verdict.reason;
+      }
       else if(ttl>0 && ttl<=86400000 && (!expiryPreview||Number.isFinite(verdict.checked)&&verdict.checked<=Date.now())){
         box.dataset.kind=verdict.kind;
         title.textContent=verdict.title;

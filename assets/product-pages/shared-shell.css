@@ -1,0 +1,27 @@
+/* Shared storefront shell for static product editorial pages. */
+.product-page{font-family:'DM Sans',system-ui,sans-serif;background:#f7f6f3;color:#171719;padding-bottom:0}
+.product-page header{background:#171719;position:relative}
+.product-page header .brand{white-space:nowrap;min-height:44px;display:flex;align-items:center}
+.product-page header .brand img{width:250px;max-width:100%;height:auto}
+.product-page .hero{background:#f7f6f3;color:#171719;padding:28px 0 44px}
+.product-page .hero h1,.product-page .section h2{font-family:'Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:-.035em}
+.product-page .hero h1 span{color:#725319}
+.product-page .hero-offer,.product-page .offer .cta{background:#D6B66B;color:#171719;border:1px solid #B89545;border-radius:8px;min-height:48px;text-align:center;font-weight:800}
+.product-page .hero-offer:hover,.product-page .offer .cta:hover{background:#e6ca89;color:#171719}
+.product-page #oferta .offer{background:#faf7ef;color:#171719;border:1px solid #d6c49b;border-radius:18px;box-shadow:0 6px 24px #17171908}
+.product-page #oferta .offer :is(h2,p,.proof,.price,.eyebrow,.offer-note,.offer-guide-link){color:#30271b}
+.product-page #oferta .offer .cta-white{background:#fff;color:#171719}
+.product-page #oferta .offer .offer-guide-link{text-decoration:underline;color:#725319}
+.product-page main .section{padding-block:0}
+.product-page .page-breadcrumb{max-width:1130px;margin:auto;padding:4px 28px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#66666b}
+.product-page .page-breadcrumb a{min-height:44px;display:inline-flex;align-items:center;color:#725319;text-decoration:underline}
+.product-page footer a{min-height:44px;display:flex;align-items:center}
+.product-page .footer-bottom{color:#aaa}
+.product-page .header-main .nav a{color:#ddd}
+.product-page .header-main .header-search,.product-page .header-main .header-cta,.product-page .header-main .menu-toggle,.product-page .header-main .nav a{min-height:44px;align-items:center}
+@media(max-width:850px){.product-page header .brand img{width:min(220px,47vw)}.product-page{padding-bottom:64px}.product-page .hero{padding:12px 0 38px}.product-page .page-breadcrumb{padding-inline:16px}.product-page .footer-column a{margin:0}}
+.product-page .page-breadcrumb a,.product-page header .nav a{min-width:44px;justify-content:center}
+
+@media(max-width:350px){.product-page .hero .lead{font-size:16px;line-height:1.5;margin-bottom:12px}.product-page .hero .pills{margin-bottom:8px}.product-page .hero-actions{margin-top:12px}}
+
+.product-page main a[href]{min-height:44px;min-width:44px;align-items:center}.product-page main .panel a[href]{display:inline-flex;overflow-wrap:anywhere}
